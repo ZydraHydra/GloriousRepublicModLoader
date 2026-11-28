@@ -1884,14 +1884,19 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     const std::filesystem::path loaderDir = getExeDir();
 
     bool hasDevFlag = false;
+    bool forceBrowser = false;
     bool onlyGuiFlags = true;
+
     for (int i = 1; i < argc; ++i) {
         if (std::wcscmp(argv[i], L"--dev") == 0) {
             hasDevFlag = true;
+        } else if (std::wcscmp(argv[i], L"--browser") == 0) {
+            forceBrowser = true;
         } else {
             onlyGuiFlags = false;
         }
     }
+    
     if (hasDevFlag) {
         SetEnvironmentVariableW(L"GRML_DEV", L"1");
     }
@@ -1903,7 +1908,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
             if (argv) LocalFree(argv);
             return 1;
         }
-        const int rc = grml::webview_host::runWindow(hInstance, port);
+        const int rc = grml::webview_host::runWindow(hInstance, port, forceBrowser);
         grml::http_server::stop();
         if (argv) LocalFree(argv);
         return rc;
