@@ -1,4 +1,5 @@
 #include "runtime/save_events.hpp"
+#include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
 #include "runtime/vfs_redirect.hpp"
 #include "common/ini_util.hpp"
@@ -39,6 +40,7 @@ std::vector<WriteSub>      g_writeSubs;
 
 std::mutex       g_dirMutex;
 std::wstring     g_activeSaveDir;
+std::atomic<bool> g_isInGame{false};
 std::atomic<bool> g_wasInGame{false};
 std::atomic<bool> g_installed{false};
 void*             g_hookTarget = nullptr;
@@ -238,7 +240,17 @@ bool endsWithFileNameNoAlloc(std::wstring_view path, std::wstring_view targetLow
     return true;
 }
 
-std::wstring extractSaveDir(std::wstring_view rawPath)
+bool endsWithZipExtNoAlloc(std::wstring_view path) noexcept
+{
+    if (path.size() < 5) return false;
+    const size_t off = path.size() - 4;
+    return path[off] == L'.' &&
+           std::towlower(path[off + 1]) == L'z' &&
+           std::towlower(path[off + 2]) == L'i' &&
+           std::towlower(path[off + 3]) == L'p';
+}
+
+std::wstring extractSaveDir(std::wstring_view rawPath, bool isZipArchive = false)
 {
     std::wstring norm(rawPath);
     for (auto& c : norm) {
@@ -270,10 +282,17 @@ std::wstring extractSaveDir(std::wstring_view rawPath)
     }
     if (nameStart == std::wstring::npos) return {};
 
-    const size_t nextSlash = lower.find(L'\\', nameStart);
-    if (nextSlash == std::wstring::npos || nextSlash == nameStart) return {};
+    std::wstring relOrFull;
+    if (isZipArchive) {
+        if (lower.find(L'\\', nameStart) != std::wstring::npos) return {};
+        if (norm.size() <= nameStart + 4) return {};
+        relOrFull = norm.substr(0, norm.size() - 4);
+    } else {
+        const size_t nextSlash = lower.find(L'\\', nameStart);
+        if (nextSlash == std::wstring::npos || nextSlash == nameStart) return {};
+        relOrFull = norm.substr(0, nextSlash);
+    }
 
-    std::wstring relOrFull = norm.substr(0, nextSlash);
     wchar_t fullBuf[MAX_PATH * 4]{};
     const DWORD fullLen = GetFullPathNameW(relOrFull.c_str(), _countof(fullBuf), fullBuf, nullptr);
     if (fullLen > 0 && fullLen < _countof(fullBuf)) {
@@ -358,25 +377,37 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
         return h;
     }
 
-    // Zero-alloc hot-path filter: ignore >99.9% of file opens immediately
+// Zero-alloc hot-path filter: ignore >99.9% of file opens immediately
     const std::wstring_view pathView(lpFileName);
-    const bool isWrite = (dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
-    const bool isHeader = endsWithFileNameNoAlloc(pathView, L"header.bin");
-    const bool isBuildings = !isWrite && !isHeader && endsWithFileNameNoAlloc(pathView, L"buildings.bin");
-    if (isWrite) {
-        if (!isHeader) {
-            return h;
-        }
-    } else {
-        if (!isHeader && !isBuildings) {
-            return h;
+    const bool isWrite     = (dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
+    const bool isZipSave   = endsWithZipExtNoAlloc(pathView);
+    const bool isHeader    = !isZipSave && endsWithFileNameNoAlloc(pathView, L"header.bin");
+    const bool isBuildings = !isZipSave && !isWrite && !isHeader && endsWithFileNameNoAlloc(pathView, L"buildings.bin");
+
+    if (!isZipSave) {
+        if (isWrite) {
+            if (!isHeader) return h;
+        } else {
+            if (!isHeader && !isBuildings) return h;
         }
     }
 
-    const std::wstring saveDir = redirectedByDevSave
-        ? std::filesystem::path(pathView).parent_path().wstring()
-        : extractSaveDir(pathView);
+    std::wstring saveDir;
+    if (redirectedByDevSave) {
+        std::filesystem::path p(pathView);
+        saveDir = isZipSave
+            ? (p.parent_path() / p.stem()).wstring()
+            : p.parent_path().wstring();
+    } else {
+        saveDir = extractSaveDir(pathView, isZipSave);
+    }
     if (saveDir.empty()) {
+        return h;
+    }
+
+    if (!isWrite && isZipSave &&
+        !g_isInGame.load(std::memory_order_acquire) &&
+        !overlay::isSaveLoadActive()) {
         return h;
     }
 
@@ -388,6 +419,10 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
     }
 
     t_inHook = true;
+
+    if (!isWrite && isZipSave) {
+        queueSessionBreadcrumb(saveDir);
+    }
 
     bool dirChanged = false;
     bool hadPrevDir = false;
@@ -408,7 +443,9 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
         }
         g_wasInGame.store(true, std::memory_order_relaxed);
         invokeLoadCallbacks(saveDir);
-        logger::logMessage(GRML_LOG_INFO, "SaveEvents", "Loaded save detected (buildings.bin)");
+        logger::logMessage(GRML_LOG_INFO, "SaveEvents",
+                           isZipSave ? "Loaded zipped save detected (.zip)"
+                                     : "Loaded save detected (buildings.bin)");
     }
 
     t_inHook = false;
@@ -530,6 +567,8 @@ void publishOffsetDiagnostics(SessionDiagnosticsSnapshot snapshot)
 
 void notifyInGameState(bool inGame)
 {
+    g_isInGame.store(inGame, std::memory_order_release);
+    
     const bool prev = g_wasInGame.exchange(inGame, std::memory_order_relaxed);
     if (prev && !inGame) {
         {

@@ -1,6 +1,6 @@
 # Direct-to-Save Launch & Intro Skip (`SOVIET64.exe` `1.2.0.9`)
 
-This document records the reverse-engineered save-loading, Main Menu readiness, and intro-logo timer symbols in `SOVIET64.exe` (`1.2.0.9`, `PE TimeDateStamp = 0x6B05A574`, `SizeOfImage = 0xAE9000`), verified via Cheat Engine and `dumpbin /disasm`. All targets are resolved at runtime via single-match (`count == 1`) wildcarded AOB patterns in `[signatures]` inside [grml_offsets.ini](../config/grml_offsets.ini).
+This document records the reverse-engineered save-loading, Main Menu readiness, and intro-logo timer symbols in `SOVIET64.exe` (`1.2.0.9`, `PE TimeDateStamp = 0x6B05A574`, `SizeOfImage = 0xAE9000`), verified via Cheat Engine, `dumpbin /disasm`, and runtime memory telemetry. All targets are resolved at runtime via single-match (`count == 1`) wildcarded AOB patterns in `[signatures]` inside [grml_offsets.ini](../config/grml_offsets.ini).
 
 ---
 
@@ -32,18 +32,18 @@ E8 E1 4E 02 00           call MainMenu_Draw                   ; RVA 0x2A1910
 
 ---
 
-## 2. `LoadSaveHeaderAndCheckItems` & Save Load Trigger
+## 2. `LoadSaveHeaderAndCheckItems` & Save Load Trigger (Folder & `.zip`)
 
-Inside `MainMenu_Draw` (`RVA 0x2A4514..0x2A4846`), clicking **Load** on a local save performs three steps:
+Inside `MainMenu_Draw` (`RVA 0x2A4514..0x2A4846`), clicking **Load** on either an uncompressed folder save (`media_soviet/save/<SaveName>/`) or a compressed archive save (`media_soviet/save/<SaveName>.zip`) performs three steps:
 
 1. **Populate active save strings on `g_mainMenuObj` and globals:**
-   - `g_mainMenuObj + 0xA20` (`char[260]`): relative save folder path (`"save/<SaveFolderName>"`, relative to `media_soviet/` — WRSR prepends `media_soviet/` internally; passing `"media_soviet/save/..."` causes `Save_CheckForMissingItems` and `C3D_TERRAIN::InitializeFromFolder` to fail and crash at `+0x6A70`).
+   - `g_mainMenuObj + 0xA20` (`char[260]`): relative save base path (`"save/<SaveName>"`, relative to `media_soviet/` — WRSR prepends `media_soviet/` internally and omits the `.zip` extension even for compressed saves; passing `"media_soviet/save/..."` or `"save/<SaveName>.zip"` causes path resolution to fail and crash at `+0x6A70`).
    - `g_mainMenuObj + 0x720` (`wchar_t[128]`): display name.
-   - `g_saveLoadRelPath` (`RVA 0x9DECA0`, `g_loadRequested + 6`, `char[260]`): `"save/<SaveFolderName>"` (also populated by the game's **Continue** handler at `RVA 0x84CCDC` and read by `LoadWorld` at `RVA 0x2A8497`).
+   - `g_saveLoadRelPath` (`RVA 0x9DECA0`, `g_loadRequested + 6`, `char[260]`): `"save/<SaveName>"` (also populated by the game's **Continue** handler at `RVA 0x84CCDC` and read by `LoadWorld` at `RVA 0x2A8497`).
 2. **Call `LoadSaveHeaderAndCheckItems(MainMenuObj* rcx, const SaveEntry* rdx)` (`RVA 0x45EB00`, `load_save_header_aob`):**
-   - x64 `__fastcall` (`rcx = g_mainMenuObj`, `rdx = &entry` where `entry` is `0x20C` bytes: `+0x004` `wchar_t[128]` display name, `+0x104` `char[260]` `"save/<SaveFolderName>"`).
-   - Opens `media_soviet/<entry+0x104>/header.bin`, parses header metadata, and checks Workshop dependencies.
-3. **Trigger the main-loop map/save transition (`RVA 0x2A4820`, `load_save_trigger_aob`):**
+   - x64 `__fastcall` (`rcx = g_mainMenuObj`, `rdx = &entry` where `entry` is `0x20C` bytes: `+0x004` `wchar_t[128]` display name, `+0x104` `char[260]` `"save/<SaveName>"`).
+   - Opens `header.bin` (from the folder or `.zip` archive), parses header metadata, and checks Workshop dependencies.
+3. **Set archive mode & trigger the main-loop map/save transition (`RVA 0x2A4820`, `load_save_trigger_aob`):**
    ```asm
    41 8B 86 78 50 00 00     mov  eax, [r14 + 5078h]
    FF C8                    dec  eax
@@ -53,16 +53,19 @@ Inside `MainMenu_Draw` (`RVA 0x2A4514..0x2A4846`), clicking **Load** on a local 
    0F 94 C0                 sete al
    41 88 86 C0 10 00 00     mov  [r14 + 10C0h], al
    ```
-   Also clear `g_isWorkshopOrCloudFlag` (`RVA 0x9DDC77`, `g_newGameFlag + 3`) to `0` and `g_mainMenuObj + 0x10C0` to `0`. On the next main-loop iteration (`RVA 0x11CCAF`), `g_loadRequested != 0` invokes the world-load transition (`RVA 0x11D190`), which tears down the Main Menu, calls `LoadWorld` (`RVA 0x2A83E0`), clears `g_loadRequested = 0`, and sets `g_inGameFlag = 1` (`RVA 0x9DEC98`).
+   - Set `g_isZipSaveFlag` (`RVA 0x9DDC77`, `g_newGameFlag + 3`) to `1` when loading a `.zip` save archive, or `0` when loading an uncompressed folder save. Leaving `g_isZipSaveFlag == 0` on a `.zip` save causes `LoadWorld` (`RVA 0x2A83E0`) to look for loose files on disk and dereference a null `minizip` (`unzFile`) handle, faulting with `0xC0000005` at `SOVIET64.exe+0x6A70`.
+   - Clear `g_mainMenuObj + 0x10C0` to `0`.
+   - On the next main-loop iteration (`RVA 0x11CCAF`), `g_loadRequested != 0` invokes the world-load transition (`RVA 0x11D190`), which tears down the Main Menu, calls `LoadWorld` (`RVA 0x2A83E0`), clears `g_loadRequested = 0`, and sets `g_inGameFlag = 1` (`RVA 0x9DEC98`).
 
 ---
 
-## 3. One-Shot Anti-Crash-Loop Contract (`grml_session.json`)
+## 3. One-Shot Anti-Crash-Loop Contract & Lifecycle Hooks (`grml_session.json`)
 
-1. Launcher writes `"auto_load_save": "<SaveFolderName>"` when **Continue** or **Launch Save** is clicked (and clears it on standard **Play**).
-2. `grml_runtime.dll` reads `"auto_load_save"` once during startup (`save_events::install`), immediately rewrites `grml_session.json` with `"auto_load_save": ""` and `"last_loaded_save": "<SaveFolderName>"` **before** any save deserialization begins, and arms a `std::atomic<bool>` one-shot request.
-3. Inside `overlay_hub`'s main-thread `Present` hook (zero overhead once the `std::atomic<bool>` guard is cleared), GRML waits for the Main Menu readiness condition, verifies `<GameDir>\media_soviet\save\<SaveFolderName>\header.bin` exists on disk, and executes the load sequence once on the main thread.
-4. The launcher UI polls `GET /api/latest-save` every 5 seconds while open, comparing `header.bin` modification times against `grml_session.json` (`last_loaded_save`) so the **Continue `<SaveName>`** button stays up to date.
+1. Launcher writes `"auto_load_save": "<SaveName>"` (folder name or `.zip` stem) when **Continue** or **Launch Save** is clicked, and clears it on standard **Play**.
+2. `grml_runtime.dll` reads `"auto_load_save"` once during startup (`save_events::install`), immediately rewrites `grml_session.json` with `"auto_load_save": ""` and `"last_loaded_save": "<SaveName>"` **before** any save deserialization begins, and arms a `std::atomic<bool>` one-shot request.
+3. Inside `overlay_hub`'s main-thread `Present` hook (zero overhead once the `std::atomic<bool>` guard is cleared), GRML waits for the Main Menu readiness condition, verifies either `<SaveRoot>\<SaveName>\header.bin` or `<SaveRoot>\<SaveName>.zip` (central-directory check via `grml::vfs::zip::hasSaveHeader`) exists on disk, sets `g_isZipSaveFlag` (`g_newGameFlag + 3`) accordingly, and executes the load sequence once on the main thread.
+4. Because WRSR opens `.zip` archives on the Main Menu merely to enumerate `header.bin` entries, `save_events`'s `CreateFileW` hook gates `.zip` read-open triggers on `g_isInGame || overlay::isSaveLoadActive()` so menu header scans do not falsely fire `onLoad` callbacks or overwrite `last_loaded_save`.
+5. The launcher UI polls `GET /api/latest-save` every 5 seconds while open, comparing `header.bin` and `.zip` archive modification times against `grml_session.json` (`last_loaded_save`) so the **Continue `<SaveName>`** button stays up to date.
 
 ---
 

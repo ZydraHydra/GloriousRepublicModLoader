@@ -6,6 +6,7 @@
 #include "common/json_min.hpp"
 #include "common/offset_resolver.hpp"
 #include "common/pe_scanner.hpp"
+#include "common/zip_reader.hpp"
 #include "embedded_grml_offsets.hpp"
 #include "embedded_ui_assets.hpp"
 
@@ -168,23 +169,35 @@ std::string findMostRecentSaveFolderFromGameDir(const std::filesystem::path& gam
 
     if (std::filesystem::exists(savesRoot, ec)) {
         for (const auto& entry : std::filesystem::directory_iterator(savesRoot, ec)) {
-            if (!entry.is_directory(ec)) continue;
-            const std::filesystem::path hdr = entry.path() / L"header.bin";
-            if (!std::filesystem::exists(hdr, ec)) continue;
-            const auto wt = std::filesystem::last_write_time(hdr, ec);
-            if (!ec && (bestName.empty() || wt > bestTime)) {
-                bestTime = wt;
-                bestName = grml::wideToUtf8(entry.path().filename().wstring());
+            if (entry.is_directory(ec)) {
+                const std::filesystem::path hdr = entry.path() / L"header.bin";
+                if (!std::filesystem::exists(hdr, ec)) continue;
+                const auto wt = std::filesystem::last_write_time(hdr, ec);
+                if (!ec && (bestName.empty() || wt > bestTime)) {
+                    bestTime = wt;
+                    bestName = grml::wideToUtf8(entry.path().filename().wstring());
+                }
+            } else if (entry.is_regular_file(ec) && grml::vfs::zip::isZipFilePath(entry.path())) {
+                if (!grml::vfs::zip::hasSaveHeader(entry.path().wstring())) continue;
+                const auto wt = std::filesystem::last_write_time(entry.path(), ec);
+                if (!ec && (bestName.empty() || wt > bestTime)) {
+                    bestTime = wt;
+                    bestName = grml::wideToUtf8(entry.path().stem().wstring());
+                }
             }
         }
     }
 
     const std::string sessionSave = readSessionLastSave(dataDir);
-    if (!sessionSave.empty() &&
-        std::filesystem::exists(savesRoot / grml::utf8ToWide(sessionSave) / L"header.bin", ec)) {
-        const auto sessTime = std::filesystem::last_write_time(dataDir / L"grml_session.json", ec);
-        if (bestName.empty() || (!ec && sessTime > bestTime)) {
-            return sessionSave;
+    if (!sessionSave.empty()) {
+        const std::wstring sessW = grml::utf8ToWide(sessionSave);
+        const bool existsDir = std::filesystem::exists(savesRoot / sessW / L"header.bin", ec);
+        const bool existsZip = !existsDir && std::filesystem::exists(savesRoot / (sessW + L".zip"), ec);
+        if (existsDir || existsZip) {
+            const auto sessTime = std::filesystem::last_write_time(dataDir / L"grml_session.json", ec);
+            if (bestName.empty() || (!ec && sessTime > bestTime)) {
+                return sessionSave;
+            }
         }
     }
     return bestName;

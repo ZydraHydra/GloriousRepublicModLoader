@@ -4,6 +4,7 @@
 #include "runtime/vfs_redirect.hpp"
 #include "common/ini_util.hpp"
 #include "common/vfs_index.hpp"
+#include "common/zip_reader.hpp"
 
 #ifndef DIRECTINPUT_VERSION
 #define DIRECTINPUT_VERSION 0x0800
@@ -2330,6 +2331,7 @@ static_assert(sizeof(WrsrSaveEntry0x20C) == 0x20C, "SaveEntry size must match WR
 bool sehInvokeDirectSaveLoad(const DirectSaveLoadTargets* t,
                              const wchar_t*               saveFolderW,
                              const char*                  relPathUtf8,
+                             bool                         isZipSave,
                              DWORD*                       outExc) noexcept
 {
     __try {
@@ -2350,7 +2352,7 @@ bool sehInvokeDirectSaveLoad(const DirectSaveLoadTargets* t,
 
         *reinterpret_cast<uint8_t*>(t->mainMenuObj + 0x10C0) = 0;
         *t->newGameFlagPtr       = 0;
-        *(t->newGameFlagPtr + 3) = 0;
+        *(t->newGameFlagPtr + 3) = isZipSave ? 1 : 0;
         *t->loadRequestedPtr     = 1;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -2390,9 +2392,14 @@ void processPendingDirectSaveLoad()
         ? (g_gameDir / L"media_soviet" / L"save")
         : g_saveRootOverride;
     const std::filesystem::path headerPath = saveBase / saveFolder / L"header.bin";
-    if (!std::filesystem::exists(headerPath, ec)) {
+    const std::filesystem::path zipPath    = saveBase / (saveFolder + L".zip");
+    const bool hasFolderSave = std::filesystem::exists(headerPath, ec);
+    const bool hasZipSave    = !hasFolderSave && std::filesystem::exists(zipPath, ec) &&
+                               grml::vfs::zip::hasSaveHeader(zipPath.wstring());
+
+    if (!hasFolderSave && !hasZipSave) {
         logger::logMessage(GRML_LOG_WARN, "DirectLoad",
-                           "Save '%s' not found on disk (%s) — staying at Main Menu",
+                           "Save '%s' not found on disk (%s) - staying at Main Menu",
                            wideToUtf8(saveFolder).c_str(),
                            wideToUtf8(headerPath.wstring()).c_str());
         return;
@@ -2400,12 +2407,14 @@ void processPendingDirectSaveLoad()
 
     const std::string relPathUtf8 = "save/" + wideToUtf8(saveFolder);
     DWORD exc = 0;
-    if (sehInvokeDirectSaveLoad(&t, saveFolder.c_str(), relPathUtf8.c_str(), &exc)) {
+    if (sehInvokeDirectSaveLoad(&t, saveFolder.c_str(), relPathUtf8.c_str(), hasZipSave, &exc)) {
         logger::logMessage(GRML_LOG_INFO, "DirectLoad",
-                           "Triggered direct save load for '%s'", wideToUtf8(saveFolder).c_str());
+                           "Triggered direct save load for '%s' (%s)",
+                           wideToUtf8(saveFolder).c_str(),
+                           hasZipSave ? "zip" : "folder");
     } else {
         logger::logMessage(GRML_LOG_ERROR, "DirectLoad",
-                           "LoadSaveHeaderAndCheckItems faulted (0x%08lX) for '%s' — staying at Main Menu",
+                           "LoadSaveHeaderAndCheckItems faulted (0x%08lX) for '%s' - staying at Main Menu",
                            exc, wideToUtf8(saveFolder).c_str());
     }
 }
@@ -2526,6 +2535,12 @@ void setDirectSaveLoadTargets(const DirectSaveLoadTargets& targets,
                     targets.loadSaveHeaderFn && targets.loadRequestedPtr && targets.newGameFlagPtr;
     g_directLoadConfigured.store(ok, std::memory_order_release);
     g_directLoadScanCompleted.store(true, std::memory_order_release);
+}
+
+bool isSaveLoadActive() noexcept
+{
+    const auto* ptr = g_directLoadTargets.loadRequestedPtr;
+    return ptr && (*ptr != 0);
 }
 
 void setPluginsDirectory(const std::filesystem::path& pluginsDir)

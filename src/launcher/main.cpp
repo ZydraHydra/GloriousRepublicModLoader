@@ -35,6 +35,7 @@
 #include "common/pe_scanner.hpp"
 #include "common/ui_schema.hpp"
 #include "common/vfs_index.hpp"
+#include "common/zip_reader.hpp"
 #include "embedded_grml_ini.hpp"
 #include "embedded_grml_offsets.hpp"
 #include "launcher/http_server.hpp"
@@ -774,25 +775,10 @@ struct HeaderInspection {
     std::unordered_map<std::string, std::vector<std::string>> assetsByWorkshopId;
 };
 
-HeaderInspection inspectHeaderBin(const std::filesystem::path& headerPath)
+HeaderInspection inspectHeaderBinBytes(std::string_view buf)
 {
     HeaderInspection out;
-    HANDLE hf = CreateFileW(headerPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hf == INVALID_HANDLE_VALUE) return out;
-
-    LARGE_INTEGER sz{};
-    if (!GetFileSizeEx(hf, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 8LL * 1024LL * 1024LL) {
-        CloseHandle(hf);
-        return out;
-    }
-
-    std::string buf(static_cast<size_t>(sz.QuadPart), '\0');
-    DWORD bytesRead = 0;
-    const BOOL ok = ReadFile(hf, buf.data(), static_cast<DWORD>(buf.size()), &bytesRead, nullptr);
-    CloseHandle(hf);
-    if (!ok || bytesRead == 0) return out;
-    buf.resize(bytesRead);
+    if (buf.empty()) return out;
 
     if (buf.size() >= 6) {
         std::memcpy(&out.headerVersion, buf.data(), sizeof(uint32_t));
@@ -833,14 +819,14 @@ HeaderInspection inspectHeaderBin(const std::filesystem::path& headerPath)
             const bool validNext = (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z') ||
                                    (next >= '0' && next <= '9') || next == '_';
             if (validNext) {
-                const std::string wsId = buf.substr(i, len);
+                const std::string wsId(buf.substr(i, len));
                 ids.insert(wsId);
                 size_t aEnd = j + 1;
                 while (aEnd < n && static_cast<unsigned char>(buf[aEnd]) >= 32 &&
                        static_cast<unsigned char>(buf[aEnd]) < 127 && (aEnd - (j + 1)) < 96) {
                     ++aEnd;
                 }
-                std::string asset = buf.substr(j + 1, aEnd - (j + 1));
+                std::string asset(buf.substr(j + 1, aEnd - (j + 1)));
                 if (!asset.empty()) {
                     auto& vec = out.assetsByWorkshopId[wsId];
                     if (std::find(vec.begin(), vec.end(), asset) == vec.end() && vec.size() < 8) {
@@ -853,6 +839,27 @@ HeaderInspection inspectHeaderBin(const std::filesystem::path& headerPath)
     }
     out.workshopIds.assign(ids.begin(), ids.end());
     return out;
+}
+
+HeaderInspection inspectHeaderBin(const std::filesystem::path& headerPath)
+{
+    HANDLE hf = CreateFileW(headerPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return {};
+
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(hf, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 8LL * 1024LL * 1024LL) {
+        CloseHandle(hf);
+        return {};
+    }
+
+    std::string buf(static_cast<size_t>(sz.QuadPart), '\0');
+    DWORD bytesRead = 0;
+    const BOOL ok = ReadFile(hf, buf.data(), static_cast<DWORD>(buf.size()), &bytesRead, nullptr);
+    CloseHandle(hf);
+    if (!ok || bytesRead == 0) return {};
+    buf.resize(bytesRead);
+    return inspectHeaderBinBytes(buf);
 }
 
 std::string readWorkshopItemTypeLabel(const std::filesystem::path& itemDir)
@@ -887,32 +894,10 @@ struct SaveStatsMeta {
     std::string originalMapName;
 };
 
-SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
+SaveStatsMeta readStatsIniTailBytes(std::string_view tail)
 {
     SaveStatsMeta out;
-    HANDLE hf = CreateFileW(statsPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hf == INVALID_HANDLE_VALUE) return out;
-
-    LARGE_INTEGER sz{};
-    if (!GetFileSizeEx(hf, &sz) || sz.QuadPart <= 0) {
-        CloseHandle(hf);
-        return out;
-    }
-
-    constexpr LONGLONG kTailBytes = 262144;
-    const LONGLONG offset = (sz.QuadPart > kTailBytes) ? (sz.QuadPart - kTailBytes) : 0;
-    LARGE_INTEGER liOff{};
-    liOff.QuadPart = offset;
-    SetFilePointerEx(hf, liOff, nullptr, FILE_BEGIN);
-
-    const DWORD toRead = static_cast<DWORD>(sz.QuadPart - offset);
-    std::string tail(toRead, '\0');
-    DWORD bytesRead = 0;
-    const BOOL ok = ReadFile(hf, tail.data(), toRead, &bytesRead, nullptr);
-    CloseHandle(hf);
-    if (!ok || bytesRead == 0) return out;
-    tail.resize(bytesRead);
+    if (tail.empty()) return out;
 
     auto extractStr = [](std::string_view src, std::string_view key) -> std::string {
         size_t searchFrom = 0;
@@ -936,11 +921,11 @@ SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
     out.originalMapName = extractStr(tail, "$OriginalMapName");
 
     const size_t recPos = tail.rfind("$STAT_RECORD");
-    if (recPos == std::string::npos) return out;
+    if (recPos == std::string_view::npos) return out;
     const size_t curPos = tail.find("$STAT_CURRENT", recPos);
-    const std::string_view rec = (curPos != std::string::npos)
-        ? std::string_view(tail).substr(recPos, curPos - recPos)
-        : std::string_view(tail).substr(recPos);
+    const std::string_view rec = (curPos != std::string_view::npos)
+        ? tail.substr(recPos, curPos - recPos)
+        : tail.substr(recPos);
 
     auto extractInt = [&](std::string_view key) -> int {
         const std::string v = extractStr(rec, key);
@@ -958,22 +943,56 @@ SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
     return out;
 }
 
-void readScriptIniMeta(const std::filesystem::path& scriptPath, std::string& worldSize)
+SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
 {
-    std::string raw;
-    if (!grml::readFileBytesW(scriptPath, raw)) return;
+    HANDLE hf = CreateFileW(statsPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return {};
+
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(hf, &sz) || sz.QuadPart <= 0) {
+        CloseHandle(hf);
+        return {};
+    }
+
+    constexpr LONGLONG kTailBytes = 262144;
+    const LONGLONG offset = (sz.QuadPart > kTailBytes) ? (sz.QuadPart - kTailBytes) : 0;
+    LARGE_INTEGER liOff{};
+    liOff.QuadPart = offset;
+    SetFilePointerEx(hf, liOff, nullptr, FILE_BEGIN);
+
+    const DWORD toRead = static_cast<DWORD>(sz.QuadPart - offset);
+    std::string tail(toRead, '\0');
+    DWORD bytesRead = 0;
+    const BOOL ok = ReadFile(hf, tail.data(), toRead, &bytesRead, nullptr);
+    CloseHandle(hf);
+    if (!ok || bytesRead == 0) return {};
+    tail.resize(bytesRead);
+    return readStatsIniTailBytes(tail);
+}
+
+void readScriptIniMetaBytes(std::string_view raw, std::string& worldSize)
+{
     const size_t pos = raw.find("$WORLDSIZE");
-    if (pos == std::string::npos) return;
+    if (pos == std::string_view::npos) return;
     size_t s = pos + 10;
     while (s < raw.size() && (raw[s] == ' ' || raw[s] == '\t')) ++s;
     size_t e = s;
     while (e < raw.size() && raw[e] != '\r' && raw[e] != '\n') ++e;
     double wx = 0, wy = 0;
-    if (std::sscanf(raw.substr(s, e - s).c_str(), "%lf %lf", &wx, &wy) == 2 && wx > 0 && wy > 0) {
+    const std::string line(raw.substr(s, e - s));
+    if (std::sscanf(line.c_str(), "%lf %lf", &wx, &wy) == 2 && wx > 0 && wy > 0) {
         char buf[48]{};
         std::snprintf(buf, sizeof(buf), "%.0f x %.0f km", wx / 1000.0, wy / 1000.0);
         worldSize = buf;
     }
+}
+
+void readScriptIniMeta(const std::filesystem::path& scriptPath, std::string& worldSize)
+{
+    std::string raw;
+    if (!grml::readFileBytesW(scriptPath, raw)) return;
+    readScriptIniMetaBytes(raw, worldSize);
 }
 
 std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride, bool& outOk)
@@ -1051,53 +1070,97 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
 
     if (std::filesystem::is_directory(saveRoot, ec)) {
         for (const auto& entry : std::filesystem::directory_iterator(saveRoot, ec)) {
-            if (!entry.is_directory(ec)) continue;
-            const std::filesystem::path headerPath = entry.path() / L"header.bin";
-            WIN32_FILE_ATTRIBUTE_DATA fad{};
-            if (!GetFileAttributesExW(headerPath.c_str(), GetFileExInfoStandard, &fad)) continue;
-
-            ULARGE_INTEGER ft{};
-            ft.LowPart  = fad.ftLastWriteTime.dwLowDateTime;
-            ft.HighPart = fad.ftLastWriteTime.dwHighDateTime;
-            const uint64_t epochMs = (ft.QuadPart >= 116444736000000000ULL)
-                ? (ft.QuadPart - 116444736000000000ULL) / 10000ULL
-                : 0ULL;
-
-            FILETIME localFt{};
-            SYSTEMTIME st{};
-            char tsBuf[32]{};
-            if (FileTimeToLocalFileTime(&fad.ftLastWriteTime, &localFt) &&
-                FileTimeToSystemTime(&localFt, &st)) {
-                std::snprintf(tsBuf, sizeof(tsBuf), "%04u-%02u-%02u %02u:%02u:%02u",
-                              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-            }
+            const bool isDir = entry.is_directory(ec);
+            const bool isZip = !isDir && entry.is_regular_file(ec) && grml::vfs::zip::isZipFilePath(entry.path());
+            if (!isDir && !isZip) continue;
 
             SaveInfo info;
-            info.name                = grml::wideToUtf8(entry.path().filename().wstring());
-            info.path                = grml::wideToUtf8(entry.path().wstring());
-            info.lastModifiedMs      = epochMs;
-            info.lastModifiedDisplay = tsBuf;
+            HeaderInspection hi;
 
-            for (const auto& f : std::filesystem::directory_iterator(entry.path(), ec)) {
-                if (f.is_regular_file(ec)) {
-                    ++info.fileCount;
-                    const auto fsz = f.file_size(ec);
-                    if (!ec) info.totalBytes += fsz;
+            if (isDir) {
+                const std::filesystem::path headerPath = entry.path() / L"header.bin";
+                WIN32_FILE_ATTRIBUTE_DATA fad{};
+                if (!GetFileAttributesExW(headerPath.c_str(), GetFileExInfoStandard, &fad)) continue;
+
+                ULARGE_INTEGER ft{};
+                ft.LowPart  = fad.ftLastWriteTime.dwLowDateTime;
+                ft.HighPart = fad.ftLastWriteTime.dwHighDateTime;
+                info.lastModifiedMs = (ft.QuadPart >= 116444736000000000ULL)
+                    ? (ft.QuadPart - 116444736000000000ULL) / 10000ULL
+                    : 0ULL;
+
+                FILETIME localFt{};
+                SYSTEMTIME st{};
+                char tsBuf[32]{};
+                if (FileTimeToLocalFileTime(&fad.ftLastWriteTime, &localFt) &&
+                    FileTimeToSystemTime(&localFt, &st)) {
+                    std::snprintf(tsBuf, sizeof(tsBuf), "%04u-%02u-%02u %02u:%02u:%02u",
+                                  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
                 }
-            }
-            if (!std::filesystem::exists(entry.path() / L"buildings.bin", ec)) {
-                info.errors.push_back("Missing buildings.bin");
-            }
-            if (fad.nFileSizeLow < 16 && fad.nFileSizeHigh == 0) {
-                info.errors.push_back("header.bin appears truncated");
-            }
-            readScriptIniMeta(entry.path() / L"script.ini", info.worldSize);
-            info.stats = readStatsIniTail(entry.path() / L"stats.ini");
 
-            HeaderInspection hi = inspectHeaderBin(headerPath);
-            info.headerVersion  = hi.headerVersion;
-            info.displayName    = std::move(hi.displayName);
-            info.referencedIds  = std::move(hi.workshopIds);
+                info.name                = grml::wideToUtf8(entry.path().filename().wstring());
+                info.path                = grml::wideToUtf8(entry.path().wstring());
+                info.lastModifiedDisplay = tsBuf;
+
+                for (const auto& f : std::filesystem::directory_iterator(entry.path(), ec)) {
+                    if (f.is_regular_file(ec)) {
+                        ++info.fileCount;
+                        const auto fsz = f.file_size(ec);
+                        if (!ec) info.totalBytes += fsz;
+                    }
+                }
+                if (!std::filesystem::exists(entry.path() / L"buildings.bin", ec)) {
+                    info.errors.push_back("Missing buildings.bin");
+                }
+                if (fad.nFileSizeLow < 16 && fad.nFileSizeHigh == 0) {
+                    info.errors.push_back("header.bin appears truncated");
+                }
+                readScriptIniMeta(entry.path() / L"script.ini", info.worldSize);
+                info.stats = readStatsIniTail(entry.path() / L"stats.ini");
+                hi         = inspectHeaderBin(headerPath);
+            } else {
+                grml::vfs::zip::SaveArchiveContents arc;
+                if (!grml::vfs::zip::readSaveArchive(entry.path().wstring(), arc)) continue;
+
+                WIN32_FILE_ATTRIBUTE_DATA fad{};
+                if (!GetFileAttributesExW(entry.path().c_str(), GetFileExInfoStandard, &fad)) continue;
+
+                ULARGE_INTEGER ft{};
+                ft.LowPart  = fad.ftLastWriteTime.dwLowDateTime;
+                ft.HighPart = fad.ftLastWriteTime.dwHighDateTime;
+                info.lastModifiedMs = (ft.QuadPart >= 116444736000000000ULL)
+                    ? (ft.QuadPart - 116444736000000000ULL) / 10000ULL
+                    : 0ULL;
+
+                FILETIME localFt{};
+                SYSTEMTIME st{};
+                char tsBuf[32]{};
+                if (FileTimeToLocalFileTime(&fad.ftLastWriteTime, &localFt) &&
+                    FileTimeToSystemTime(&localFt, &st)) {
+                    std::snprintf(tsBuf, sizeof(tsBuf), "%04u-%02u-%02u %02u:%02u:%02u",
+                                  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                }
+
+                info.name                = grml::wideToUtf8(entry.path().stem().wstring());
+                info.path                = grml::wideToUtf8(entry.path().wstring());
+                info.lastModifiedDisplay = tsBuf;
+                info.fileCount           = 1;
+                info.totalBytes          = (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+
+                if (!arc.hasBuildings) {
+                    info.errors.push_back("Missing buildings.bin");
+                }
+                if (arc.headerTruncated) {
+                    info.errors.push_back("header.bin appears truncated");
+                }
+                readScriptIniMetaBytes(arc.scriptIniBytes, info.worldSize);
+                info.stats = readStatsIniTailBytes(arc.statsIniTailBytes);
+                hi         = inspectHeaderBinBytes(arc.headerBytes);
+            }
+
+            info.headerVersion = hi.headerVersion;
+            info.displayName   = std::move(hi.displayName);
+            info.referencedIds = std::move(hi.workshopIds);
             for (const auto& id : info.referencedIds) {
                 auto it = installedIds.find(id);
                 if (it == installedIds.end()) {

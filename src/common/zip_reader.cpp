@@ -672,4 +672,149 @@ bool extractMediaEntries(const std::wstring& zipPath,
     return extractedCount > 0;
 }
 
+bool matchesSaveMember(const std::string& entryName, std::string_view targetLower)
+{
+    if (entryName.empty() || entryName.back() == '/' || entryName.back() == '\\') {
+        return false;
+    }
+    std::string norm;
+    norm.reserve(entryName.size());
+    for (char c : entryName) {
+        if (c == '\\') c = '/';
+        else if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+        if (c == '/' && !norm.empty() && norm.back() == '/') continue;
+        norm.push_back(c);
+    }
+    while (norm.rfind("./", 0) == 0) norm.erase(0, 2);
+    while (!norm.empty() && norm.front() == '/') norm.erase(0, 1);
+
+    if (norm == targetLower) return true;
+    if (norm.size() <= targetLower.size() + 1) return false;
+    const size_t slashPos = norm.size() - targetLower.size() - 1;
+    if (norm[slashPos] != '/') return false;
+    if (norm.compare(slashPos + 1, targetLower.size(), targetLower) != 0) return false;
+    return norm.find('/') == slashPos;
+}
+
+bool extractEntryToString(const uint8_t* data, size_t dataSize, const ZipEntryMeta& e, std::string& out)
+{
+    out.clear();
+    if (static_cast<uint64_t>(e.localHeaderOffset) + 30 > dataSize ||
+        readU32(data + e.localHeaderOffset) != 0x04034B50u) {
+        return false;
+    }
+    const uint16_t lNameLen  = readU16(data + e.localHeaderOffset + 26);
+    const uint16_t lExtraLen = readU16(data + e.localHeaderOffset + 28);
+    const size_t   dataStart = static_cast<size_t>(e.localHeaderOffset) + 30 + lNameLen + lExtraLen;
+    if (dataStart + e.compSize > dataSize) {
+        return false;
+    }
+
+    const uint8_t* payload = data + dataStart;
+    if (e.method == 0) {
+        out.assign(reinterpret_cast<const char*>(payload), e.compSize);
+        return true;
+    }
+    if (e.method == 8) {
+        std::vector<uint8_t> decomp;
+        if (!inflateDeflate(payload, e.compSize, e.uncompSize, decomp)) {
+            return false;
+        }
+        out.assign(reinterpret_cast<const char*>(decomp.data()), decomp.size());
+        return true;
+    }
+    return false;
+}
+
+bool inspectSaveZipImpl(const std::wstring& zipPath, bool extractPayloads, SaveArchiveContents& out)
+{
+    out = {};
+    HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+
+    LARGE_INTEGER fsz{};
+    if (!GetFileSizeEx(hFile, &fsz) || fsz.QuadPart < 22 || fsz.QuadPart > 2LL * 1024LL * 1024LL * 1024LL) {
+        CloseHandle(hFile);
+        return false;
+    }
+    const size_t fileSize = static_cast<size_t>(fsz.QuadPart);
+
+    HANDLE hMap = CreateFileMappingW(hFile, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    if (!hMap) {
+        CloseHandle(hFile);
+        return false;
+    }
+    const auto* view = static_cast<const uint8_t*>(MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0));
+    if (!view) {
+        CloseHandle(hMap);
+        CloseHandle(hFile);
+        return false;
+    }
+
+    bool ok = false;
+    std::vector<ZipEntryMeta> entries;
+    if (parseCentralDirectory(view, fileSize, entries)) {
+        const ZipEntryMeta* hdrEntry    = nullptr;
+        const ZipEntryMeta* scriptEntry = nullptr;
+        const ZipEntryMeta* statsEntry  = nullptr;
+
+        for (const auto& e : entries) {
+            if (matchesSaveMember(e.name, "header.bin")) {
+                out.hasHeader       = true;
+                out.headerTruncated = (e.uncompSize < 16);
+                hdrEntry            = &e;
+            } else if (matchesSaveMember(e.name, "buildings.bin")) {
+                out.hasBuildings = true;
+            } else if (matchesSaveMember(e.name, "script.ini")) {
+                scriptEntry = &e;
+            } else if (matchesSaveMember(e.name, "stats.ini")) {
+                statsEntry = &e;
+            }
+        }
+
+        if (out.hasHeader && hdrEntry) {
+            ok = true;
+            if (extractPayloads) {
+                if (hdrEntry->uncompSize > 0 && hdrEntry->uncompSize <= 8u * 1024u * 1024u) {
+                    extractEntryToString(view, fileSize, *hdrEntry, out.headerBytes);
+                }
+                if (scriptEntry && scriptEntry->uncompSize > 0 && scriptEntry->uncompSize <= 2u * 1024u * 1024u) {
+                    extractEntryToString(view, fileSize, *scriptEntry, out.scriptIniBytes);
+                }
+                if (statsEntry && statsEntry->uncompSize > 0 && statsEntry->uncompSize <= 64u * 1024u * 1024u) {
+                    std::string fullStats;
+                    if (extractEntryToString(view, fileSize, *statsEntry, fullStats)) {
+                        constexpr size_t kTailBytes = 262144;
+                        if (fullStats.size() > kTailBytes) {
+                            out.statsIniTailBytes.assign(
+                                fullStats.data() + (fullStats.size() - kTailBytes), kTailBytes);
+                        } else {
+                            out.statsIniTailBytes = std::move(fullStats);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    UnmapViewOfFile(view);
+    CloseHandle(hMap);
+    CloseHandle(hFile);
+    return ok;
+}
+
+bool hasSaveHeader(const std::wstring& zipPath)
+{
+    SaveArchiveContents ignored{};
+    return inspectSaveZipImpl(zipPath, false, ignored);
+}
+
+bool readSaveArchive(const std::wstring& zipPath, SaveArchiveContents& out)
+{
+    return inspectSaveZipImpl(zipPath, true, out);
+}
+
 } // namespace grml::vfs::zip

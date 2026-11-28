@@ -37,6 +37,7 @@ void setInGameFlagPtr(const volatile uint8_t* ptr) noexcept;
 void setDirectSaveLoadTargets(const DirectSaveLoadTargets& targets,
                               const std::filesystem::path& gameDir,
                               const std::filesystem::path& saveRootOverride = {});
+bool isSaveLoadActive() noexcept;
 void setPluginsDirectory(const std::filesystem::path& pluginsDir);
 void publishLoadedMods(std::vector<LoadedModSummary> mods);
 bool hasRegisteredTabForPlugin(const std::string& pluginId);

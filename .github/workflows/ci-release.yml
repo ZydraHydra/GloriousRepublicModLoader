@@ -70,7 +70,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve Release Metadata
+      - name: Resolve Release Metadata & Generate Steam Changelog
         id: meta
         shell: pwsh
         run: |
@@ -90,10 +90,21 @@ jobs:
           }
           $isPrerelease = ($version -match '-(alpha|beta|rc)') ? "true" : "false"
 
-          "version=$version"       | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "visibility=$visibility" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "publish=$publish"       | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=$tagName"           | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          New-Item -ItemType Directory -Force -Path "build" | Out-Null
+          if ([string]::IsNullOrWhiteSpace($changenote)) {
+            $tagExists = git rev-parse -q --verify "refs/tags/$tagName" 2>$null
+            $targetRef = if ($LASTEXITCODE -eq 0 -and $tagExists) { $tagName } else { "HEAD" }
+            python scripts/generate_steam_changelog.py --tag $targetRef --out build/steam_changelog.txt
+            if ($LASTEXITCODE -ne 0) { throw "Failed to generate Steam changelog" }
+            $changenote = (Get-Content "build/steam_changelog.txt" -Raw).Trim()
+          } else {
+            [IO.File]::WriteAllText("$PWD/build/steam_changelog.txt", $changenote, [Text.Encoding]::UTF8)
+          }
+
+          "version=$version"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "visibility=$visibility"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "publish=$publish"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tagName"             | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           @(
             "changenote<<GRML_CHANGENOTE_EOF"
@@ -158,6 +169,7 @@ jobs:
           name: grml-win64-release
           path: |
             release/GRML_v*/GRML-v*-win64.zip
+            build/steam_changelog.txt
           retention-days: 14
 
       - name: Publish GitHub Release
@@ -170,6 +182,7 @@ jobs:
           generate_release_notes: true
           files: |
             release/GRML_v*/GRML-v*-win64.zip
+            build/steam_changelog.txt
 
       - name: Check SteamCMD CI Secrets
         id: steam_check
