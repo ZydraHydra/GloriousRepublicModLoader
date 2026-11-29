@@ -122,6 +122,8 @@ export interface DiscoveryData {
 	loaderVersion: string;
 	loaderDir: string;
 	dataDir?: string;
+	isProton?: boolean;
+	protonScriptPath?: string;
 	gameExe: string;
 	gameVersion: string;
 	gameLanguage?: string;
@@ -218,6 +220,27 @@ export interface UpdateCheckInfo {
 	error?: string;
 }
 
+/**
+ * grml.ini stores env-var lists as a single `;`-separated line (INI values
+ * cannot contain newlines); the Settings UI edits them one per line.
+ */
+function iniListToLines(value?: string): string {
+	if (!value) return '';
+	return value
+		.split(';')
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.join('\n');
+}
+
+function linesToIniList(value: string): string {
+	return value
+		.split(/\r?\n/)
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.join(';');
+}
+
 class AppStore {
 	activeView = $state<ViewId>('mods');
 	statusToast = $state('');
@@ -259,6 +282,14 @@ class AppStore {
 	mcpPort = $state(38420);
 	mcpLiveUrl = $state('');
 	mcpLiveEnabled = $state(false);
+
+	// Game launch options ([Launcher] / [Proton] sections of grml.ini)
+	gameLaunchArgs = $state('');
+	gameEnvVars = $state('');
+	protonUseGameMode = $state(false);
+	protonUseMangoHud = $state(false);
+	protonCustomWrapper = $state('');
+	protonEnvVars = $state('');
 
 	// Saves state
 	savesData = $state<SavesResponse | null>(null);
@@ -348,6 +379,14 @@ class AppStore {
 		this.chkMcpEnabled = gen.mcp_enabled === '1';
 		const parsedMcpPort = Number.parseInt(gen.mcp_port ?? '38420', 10);
 		this.mcpPort = Number.isFinite(parsedMcpPort) && parsedMcpPort > 0 && parsedMcpPort <= 65535 ? parsedMcpPort : 38420;
+		const lch = this.grmlIni.launcher ?? {};
+		const prt = this.grmlIni.proton ?? {};
+		this.gameLaunchArgs = lch.game_launch_args ?? '';
+		this.gameEnvVars = iniListToLines(lch.game_env_vars);
+		this.protonUseGameMode = prt.use_gamemode === '1';
+		this.protonUseMangoHud = prt.use_mangohud === '1';
+		this.protonCustomWrapper = prt.custom_wrapper ?? '';
+		this.protonEnvVars = iniListToLines(prt.proton_env_vars);
 		await this.fetchMcpInfo();
 
 		this.setStatus(t('status.loadedMods', { count: data.discovery?.mods?.length ?? 0 }));
@@ -427,10 +466,20 @@ class AppStore {
 			mcp_enabled: this.chkMcpEnabled ? '1' : '0',
 			mcp_port: String(Math.max(1024, Math.min(65535, Math.round(Number(this.mcpPort) || 38420))))
 		};
+		const launcher = {
+			game_launch_args: this.gameLaunchArgs.trim(),
+			game_env_vars: linesToIniList(this.gameEnvVars)
+		};
+		const proton = {
+			use_gamemode: this.protonUseGameMode ? '1' : '0',
+			use_mangohud: this.protonUseMangoHud ? '1' : '0',
+			custom_wrapper: this.protonCustomWrapper.trim(),
+			proton_env_vars: linesToIniList(this.protonEnvVars)
+		};
 		const resp = await fetch('/api/config', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ general, plugins })
+			body: JSON.stringify({ general, plugins, launcher, proton })
 		});
 		if ((await resp.json()).ok) {
 			await this.fetchMcpInfo();

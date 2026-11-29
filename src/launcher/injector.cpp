@@ -49,7 +49,46 @@ uint32_t findLocalExportRva(const std::filesystem::path& dllPath, const char* ex
     return rva;
 }
 
-std::vector<wchar_t> buildSanitizedChildEnvIfNeeded(const std::vector<std::string>& tempDisabledIds)
+// A single KEY=VALUE override parsed from [Launcher] game_env_vars.
+struct EnvOverride {
+    std::wstring key;
+    std::wstring value;
+};
+
+std::wstring trimCopy(const std::wstring& s)
+{
+    const wchar_t* ws = L" \t\r\n";
+    const size_t b = s.find_first_not_of(ws);
+    if (b == std::wstring::npos) return std::wstring{};
+    const size_t e = s.find_last_not_of(ws);
+    return s.substr(b, e - b + 1);
+}
+
+// Parses "A=1;B=2" / newline-separated KEY=VALUE pairs into overrides.
+// Entries without '=' (or with an empty key) are ignored; values may contain '='.
+std::vector<EnvOverride> parseGameEnvOverrides(const std::wstring& raw)
+{
+    std::vector<EnvOverride> out;
+    size_t start = 0;
+    auto flush = [&](size_t end) {
+        const std::wstring entry = trimCopy(raw.substr(start, end - start));
+        start = end + 1;
+        if (entry.empty()) return;
+        const size_t eq = entry.find(L'=');
+        if (eq == std::wstring::npos || eq == 0) return;
+        std::wstring key = trimCopy(entry.substr(0, eq));
+        if (key.empty()) return;
+        out.push_back({std::move(key), entry.substr(eq + 1)});
+    };
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == L';' || raw[i] == L'\n' || raw[i] == L'\r') flush(i);
+    }
+    flush(raw.size());
+    return out;
+}
+
+std::vector<wchar_t> buildChildEnvBlock(const std::vector<std::string>& tempDisabledIds,
+                                         const std::vector<EnvOverride>& overrides)
 {
     auto getEnvStr = [](const wchar_t* name) -> std::wstring {
         wchar_t buf[256]{};
@@ -63,7 +102,10 @@ std::vector<wchar_t> buildSanitizedChildEnvIfNeeded(const std::vector<std::strin
     const std::wstring appId     = getEnvStr(L"SteamAppId");
     const std::wstring gameId    = getEnvStr(L"SteamGameId");
     const std::wstring overlayId = getEnvStr(L"SteamOverlayGameId");
-    if (!isForeign(appId) && !isForeign(gameId) && !isForeign(overlayId) && tempDisabledIds.empty()) {
+    const bool needSanitize = isForeign(appId) || isForeign(gameId) || isForeign(overlayId) ||
+                              !tempDisabledIds.empty();
+    // Nothing to strip and no per-game overrides → let the child inherit our environment.
+    if (!needSanitize && overrides.empty()) {
         return {};
     }
 
@@ -76,13 +118,15 @@ std::vector<wchar_t> buildSanitizedChildEnvIfNeeded(const std::vector<std::strin
         std::wstring entry(p, len);
         p += len + 1;
 
-        const size_t eq = entry.find(L'=');
-        const std::wstring key = (eq != std::wstring::npos) ? entry.substr(0, eq) : entry;
-        if (_wcsicmp(key.c_str(), L"SteamAppId") == 0 ||
-            _wcsicmp(key.c_str(), L"SteamGameId") == 0 ||
-            _wcsicmp(key.c_str(), L"SteamOverlayGameId") == 0 ||
-            _wcsicmp(key.c_str(), L"GRML_TEMP_DISABLED_MODS") == 0) {
-            continue;
+        if (needSanitize) {
+            const size_t eq = entry.find(L'=');
+            const std::wstring key = (eq != std::wstring::npos) ? entry.substr(0, eq) : entry;
+            if (_wcsicmp(key.c_str(), L"SteamAppId") == 0 ||
+                _wcsicmp(key.c_str(), L"SteamGameId") == 0 ||
+                _wcsicmp(key.c_str(), L"SteamOverlayGameId") == 0 ||
+                _wcsicmp(key.c_str(), L"GRML_TEMP_DISABLED_MODS") == 0) {
+                continue;
+            }
         }
         entries.push_back(std::move(entry));
     }
@@ -96,6 +140,31 @@ std::vector<wchar_t> buildSanitizedChildEnvIfNeeded(const std::vector<std::strin
         }
         entries.push_back(L"GRML_TEMP_DISABLED_MODS=" + grml::utf8ToWide(joined));
     }
+
+    // Per-game [Launcher] game_env_vars: replace existing keys case-insensitively, else append.
+    for (const auto& ov : overrides) {
+        bool replaced = false;
+        for (auto& e : entries) {
+            const size_t eq = e.find(L'=');
+            const std::wstring key = (eq != std::wstring::npos) ? e.substr(0, eq) : e;
+            if (!key.empty() && _wcsicmp(key.c_str(), ov.key.c_str()) == 0) {
+                e = ov.key + L'=' + ov.value;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            entries.push_back(ov.key + L'=' + ov.value);
+        }
+    }
+
+    std::sort(entries.begin(), entries.end(), [](const std::wstring& a, const std::wstring& b) {
+        const size_t eqA = a.find(L'=');
+        const size_t eqB = b.find(L'=');
+        const std::wstring kA = (eqA != std::wstring::npos) ? a.substr(0, eqA) : a;
+        const std::wstring kB = (eqB != std::wstring::npos) ? b.substr(0, eqB) : b;
+        return _wcsicmp(kA.c_str(), kB.c_str()) < 0;
+    });
 
     std::vector<wchar_t> block;
     for (const auto& e : entries) {
@@ -134,7 +203,19 @@ LaunchResult launchAndInjectWrsr(const std::filesystem::path& loaderDir,
     std::wstring cmdLine = L"\"" + gameExe.wstring() + L"\"";
     std::wstring workDir = gameExe.parent_path().wstring();
 
-    std::vector<wchar_t> envBlock = buildSanitizedChildEnvIfNeeded(tempDisabledIds);
+    // Per-game launch options from grml.ini [Launcher] — applied to SOVIET64.exe only.
+    grml::IniFile launchCfg;
+    launchCfg.loadFromFile(grml::getAppDataDir(loaderDir) / L"grml.ini");
+    const std::wstring extraArgs =
+        trimCopy(grml::utf8ToWide(launchCfg.getString("launcher", "game_launch_args", "")));
+    const auto envOverrides = parseGameEnvOverrides(
+        grml::utf8ToWide(launchCfg.getString("launcher", "game_env_vars", "")));
+    if (!extraArgs.empty()) {
+        cmdLine += L' ';
+        cmdLine += extraArgs;
+    }
+
+    std::vector<wchar_t> envBlock = buildChildEnvBlock(tempDisabledIds, envOverrides);
     DWORD flags = NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED;
     LPVOID envPtr = nullptr;
     if (!envBlock.empty()) {

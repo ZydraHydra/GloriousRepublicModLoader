@@ -219,6 +219,13 @@ add_custom_command(TARGET grml_runtime POST_BUILD
         "${CMAKE_BINARY_DIR}/bin/grml_offsets.ini"
 )
 
+# ── Stage Proton wrapper next to binaries ──────────────────────────────────────
+add_custom_command(TARGET grml_runtime POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/grml-proton.sh"
+        "${CMAKE_BINARY_DIR}/bin/grml-proton.sh"
+)
+
 # ── Pure-C ABI compile check (C11 compiler validation of include/grml_api.h) ──
 add_library(grml_api_c_check OBJECT src/common/grml_api_c_check.c)
 set_target_properties(grml_api_c_check PROPERTIES

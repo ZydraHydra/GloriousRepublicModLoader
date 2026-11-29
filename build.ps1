@@ -43,11 +43,17 @@ $BinDir     = Join-Path $CmakeDir "bin"
 $ReleaseDir = Join-Path $BuildDir "release"
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
-foreach ($f in @("GloriousRepublicModLoader.exe", "grml_runtime.dll", "grml_offsets.ini")) {
+foreach ($f in @("GloriousRepublicModLoader.exe", "grml_runtime.dll", "grml_offsets.ini", "grml-proton.sh")) {
     $src = Join-Path $BinDir $f
     if (Test-Path $src) {
         Move-Item -Force $src (Join-Path $ReleaseDir $f)
     }
+}
+
+$stagedSh = Join-Path $ReleaseDir "grml-proton.sh"
+if (Test-Path $stagedSh) {
+    $lfText = (Get-Content $stagedSh -Raw) -replace "`r`n", "`n"
+    [System.IO.File]::WriteAllText($stagedSh, $lfText, [System.Text.UTF8Encoding]::new($false))
 }
 
 Write-Host "==> Clean build complete: $ReleaseDir" -ForegroundColor Green

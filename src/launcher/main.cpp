@@ -115,6 +115,25 @@ std::string serializeGrmlIniJson(const grml::IniFile& cfg)
     return out;
 }
 
+// Wine/Proton detection: wine's ntdll always exports wine_get_version.
+bool isWineOrProton()
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll != nullptr && GetProcAddress(ntdll, "wine_get_version") != nullptr;
+}
+
+// Absolute path to the bundled Steam/Proton wrapper (always sits next to the loader exe).
+// Under Proton the Linux root is mapped to Z:\ → strip it so the path can be pasted
+// straight into Steam's Launch Options on the host.
+std::string protonScriptPathUtf8(const std::filesystem::path& loaderDir, bool isProton)
+{
+    std::string s = grml::wideToUtf8((loaderDir / L"grml-proton.sh").generic_wstring());
+    if (isProton && s.size() >= 3 && (s[0] == 'z' || s[0] == 'Z') && s[1] == ':' && s[2] == '/') {
+        s = s.substr(2);
+    }
+    return s;
+}
+
 std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride)
 {
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
@@ -303,6 +322,9 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
     out += "{\n";
     out += "  \"loaderVersion\": \"" + jsonEsc(GRML_BUILD_VERSION) + "\",\n";
     out += "  \"loaderDir\": \"" + jsonEsc(grml::wideToUtf8(loaderDir.wstring())) + "\",\n";
+    const bool protonDetected = isWineOrProton();
+    out += "  \"isProton\": " + std::string(protonDetected ? "true" : "false") + ",\n";
+    out += "  \"protonScriptPath\": \"" + jsonEsc(protonScriptPathUtf8(loaderDir, protonDetected)) + "\",\n";
     out += "  \"dataDir\": \"" + jsonEsc(grml::wideToUtf8(dataDir.wstring())) + "\",\n";
     out += "  \"gameExe\": \"" + jsonEsc(grml::wideToUtf8(gameExe.wstring())) + "\",\n";
     out += "  \"gameVersion\": \"" + jsonEsc(gameVer) + "\",\n";
@@ -549,6 +571,16 @@ int runSaveConfig(const std::filesystem::path& loaderDir)
     if (const auto* gen = root->get("general"); gen && gen->isObject()) {
         for (const auto& [k, v] : std::get<grml::JsonObject>(gen->data)) {
             updates.push_back({"general", k, v.asString()});
+        }
+    }
+    if (const auto* lch = root->get("launcher"); lch && lch->isObject()) {
+        for (const auto& [k, v] : std::get<grml::JsonObject>(lch->data)) {
+            updates.push_back({"launcher", k, v.asString()});
+        }
+    }
+    if (const auto* prt = root->get("proton"); prt && prt->isObject()) {
+        for (const auto& [k, v] : std::get<grml::JsonObject>(prt->data)) {
+            updates.push_back({"proton", k, v.asString()});
         }
     }
     if (const auto* plugs = root->get("plugins"); plugs && plugs->isObject()) {
@@ -1325,12 +1357,16 @@ std::vector<uint32_t> getRunningSovietPids()
 std::string buildStatusJson()
 {
     const auto pids = getRunningSovietPids();
+    const bool protonDetected = isWineOrProton();
     std::string out = "{\"pids\":[";
     for (size_t i = 0; i < pids.size(); ++i) {
         if (i > 0) out += ",";
         out += std::to_string(pids[i]);
     }
-    out += "]}\n";
+    out += "]";
+    out += ",\"isProton\":" + std::string(protonDetected ? "true" : "false");
+    out += ",\"protonScriptPath\":\"" + ::jsonEsc(protonScriptPathUtf8(getExeDir(), protonDetected)) + "\"";
+    out += "}\n";
     return out;
 }
 
@@ -1750,6 +1786,16 @@ bool saveConfigFromJson(const std::filesystem::path& loaderDir, const std::strin
     if (const auto* plugs = root->get("plugins"); plugs && plugs->isObject()) {
         for (const auto& [k, v] : std::get<grml::JsonObject>(plugs->data)) {
             updates.push_back({"plugins", k, v.asBool(false) ? "1" : "0"});
+        }
+    }
+    if (const auto* lch = root->get("launcher"); lch && lch->isObject()) {
+        for (const auto& [k, v] : std::get<grml::JsonObject>(lch->data)) {
+            updates.push_back({"launcher", k, v.asString()});
+        }
+    }
+    if (const auto* prt = root->get("proton"); prt && prt->isObject()) {
+        for (const auto& [k, v] : std::get<grml::JsonObject>(prt->data)) {
+            updates.push_back({"proton", k, v.asString()});
         }
     }
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);

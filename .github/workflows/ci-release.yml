@@ -152,6 +152,7 @@ jobs:
           Copy-Item "build/cmake/bin/GloriousRepublicModLoader.exe" "build/release/" -Force
           Copy-Item "build/cmake/bin/grml_runtime.dll" "build/release/" -Force
           Copy-Item "build/cmake/bin/grml_offsets.ini" "build/release/" -Force
+          Copy-Item "build/cmake/bin/grml-proton.sh" "build/release/" -Force
 
       - name: Stage Release & Steam Workshop Package
         shell: pwsh

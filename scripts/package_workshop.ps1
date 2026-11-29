@@ -123,7 +123,7 @@ if ($Build) {
 }
 
 $ReleaseBinDir = Join-Path $Root "build\release"
-$CoreFiles = @("GloriousRepublicModLoader.exe", "grml_runtime.dll", "grml_offsets.ini")
+$CoreFiles = @("GloriousRepublicModLoader.exe", "grml_runtime.dll", "grml_offsets.ini", "grml-proton.sh")
 foreach ($f in $CoreFiles) {
     $p = Join-Path $ReleaseBinDir $f
     if (-not (Test-Path $p) -or (Get-Item $p).Length -le 0) {

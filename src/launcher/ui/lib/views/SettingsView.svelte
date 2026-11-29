@@ -176,6 +176,24 @@
 			await onDevPathsChange();
 		}
 	}
+
+	// Steam / Proton card: expanded by default when running under Proton,
+	// collapsible (with a manual override) everywhere else.
+	let protonOpenOverride = $state<boolean | null>(null);
+	const protonOpen = $derived(protonOpenOverride ?? (app.discovery?.isProton ?? false));
+	const protonScriptPath = $derived(app.discovery?.protonScriptPath ?? '');
+	const protonCommand = $derived(protonScriptPath ? `"${protonScriptPath}" %command%` : '');
+
+	function toggleProton() {
+		protonOpenOverride = !protonOpen;
+	}
+
+	async function copyProtonCommand() {
+		if (!protonCommand) return;
+		await navigator.clipboard.writeText(protonCommand);
+		app.setStatus(t('settings.protonCopiedStatus'));
+	}
+
 </script>
 
 <div class="panel">
@@ -287,6 +305,127 @@
 			<div class="control-tip">
 				{@html t('settings.vfsTip')}
 			</div>
+		</PanelCard>
+
+		<SectionHeader title={t('settings.sectionGameLaunch')} />
+
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.gameArgsLabel')}</div>
+			</div>
+			<div class="control-tip">
+				{@html t('settings.gameArgsTip')}
+			</div>
+			<div class="control-input-row">
+				<TextInput
+					bind:value={app.gameLaunchArgs}
+					mono={true}
+					placeholder={t('settings.gameArgsPlaceholder')}
+					onchange={() => app.saveGrmlIni()}
+				/>
+			</div>
+		</PanelCard>
+
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.gameEnvLabel')}</div>
+			</div>
+			<div class="control-tip">
+				{@html t('settings.gameEnvTip')}
+			</div>
+			<div class="control-input-row">
+				<textarea
+					class="game-env-textarea"
+					bind:value={app.gameEnvVars}
+					placeholder={t('settings.gameEnvPlaceholder')}
+					onchange={() => app.saveGrmlIni()}
+				></textarea>
+			</div>
+		</PanelCard>
+
+		<PanelCard>
+			<button
+				class="proton-toggle"
+				aria-expanded={protonOpen}
+				onclick={toggleProton}
+			>
+				<span class="proton-caret">{protonOpen ? '\u25BC' : '\u25B6'}</span>
+				{t('settings.protonLabel')}
+			</button>
+
+			{#if protonOpen}
+			<div class="proton-panel">
+				<div class="control-top">
+					<div class="control-label">{t('settings.protonLaunchOptLabel')}</div>
+					<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">
+						<TextInput
+							value={protonCommand}
+							mono={true}
+							readonly={true}
+							width="100%"
+						/>
+						<Button size="sm" onclick={copyProtonCommand}>
+							{t('settings.protonCopyBtn')}
+						</Button>
+					</div>
+				</div>
+				<div class="control-tip">
+					{@html t('settings.protonTip')}
+				</div>
+
+				<div class="control-top">
+					<div class="control-label">{@html t('settings.protonGameModeLabel')}</div>
+					<ToggleSwitch
+						bind:checked={app.protonUseGameMode}
+						onchange={() => app.saveGrmlIni()}
+					/>
+				</div>
+				<div class="control-tip">
+					{@html t('settings.protonGameModeTip')}
+				</div>
+
+				<div class="control-top">
+					<div class="control-label">{@html t('settings.protonMangoHudLabel')}</div>
+					<ToggleSwitch
+						bind:checked={app.protonUseMangoHud}
+						onchange={() => app.saveGrmlIni()}
+					/>
+				</div>
+				<div class="control-tip">
+					{@html t('settings.protonMangoHudTip')}
+				</div>
+
+				<div class="control-top">
+					<div class="control-label">{t('settings.protonCustomWrapperLabel')}</div>
+				</div>
+				<div class="control-tip">
+					{@html t('settings.protonCustomWrapperTip')}
+				</div>
+				<div class="control-input-row">
+					<TextInput
+						bind:value={app.protonCustomWrapper}
+						placeholder={t('settings.protonCustomWrapperPlaceholder')}
+						onchange={() => app.saveGrmlIni()}
+					/>
+				</div>
+
+				<div class="control-top">
+					<div class="control-label">{t('settings.protonEnvLabel')}</div>
+				</div>
+				<div class="control-tip">
+					{@html t('settings.protonEnvTip')}
+				</div>
+				<div class="control-input-row">
+					<textarea
+						class="game-env-textarea"
+						bind:value={app.protonEnvVars}
+						placeholder={t('settings.protonEnvPlaceholder')}
+						onchange={() => app.saveGrmlIni()}
+					></textarea>
+				</div>
+
+			</div>
+			{/if}
 		</PanelCard>
 
 		<SectionHeader title={t('settings.sectionInGame')} />
@@ -585,5 +724,53 @@
 	}
 	.backup-count-input:disabled {
 		opacity: 0.5;
+	}
+	.game-env-textarea {
+		background: #0f1114;
+		color: var(--text);
+		border: 1px solid var(--border);
+		border-radius: 4px;
+		padding: 5px 9px;
+		font-family: var(--mono);
+		font-size: 12px;
+		min-height: 72px;
+		width: 100%;
+		resize: vertical;
+	}
+	.game-env-textarea:focus {
+		outline: none;
+		border-color: var(--gold);
+	}
+	.proton-toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		padding: 10px 12px;
+		background: rgba(255, 255, 255, 0.04);
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		color: var(--text);
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+		text-align: left;
+	}
+	.proton-toggle:hover {
+		background: rgba(255, 255, 255, 0.08);
+	}
+	.proton-caret {
+		display: inline-block;
+		width: 16px;
+		font-size: 11px;
+		transition: transform 0.15s ease;
+	}
+	.proton-panel {
+		margin-top: 10px;
+		padding-top: 10px;
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
 	}
 </style>
