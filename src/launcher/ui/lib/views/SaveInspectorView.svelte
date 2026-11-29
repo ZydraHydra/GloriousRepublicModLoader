@@ -62,7 +62,7 @@
 		{:else if filteredSaves.length === 0}
 			<EmptyState message={t('saves.noMatching')} />
 		{:else}
-			{#each filteredSaves as save (save.name)}
+			{#each filteredSaves as save (save.path)}
 				{@const missingCount = (save.missingWorkshopIds || []).length}
 				{@const errCount = (save.errors || []).length}
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
