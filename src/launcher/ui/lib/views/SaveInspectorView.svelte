@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
-	import { openExternalUrl } from '$lib/utils';
+	import { openExternalUrl, openFolder, copyText } from '$lib/utils';
 	import {
 		Badge,
 		Button,
@@ -40,6 +40,10 @@
 	async function copyMissing(ids: string[]) {
 		await navigator.clipboard.writeText(ids.join('\n'));
 		app.setStatus(t('saves.copiedMissingStatus', { count: ids.length }));
+	}
+
+	async function copyPath(p: string) {
+		if (await copyText(p)) app.setStatus(t('common.copiedPath'));
 	}
 </script>
 
@@ -108,7 +112,7 @@
 					: ''}
 
 			<div class="insp-header">
-				<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+				<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:10px;">
 					<h2 style="margin:0;">
 						{selectedSave.displayName || selectedSave.name}
 						<Badge variant={hasIssue ? 'warn' : 'ready'}>{selectedSave.status}</Badge>
@@ -127,7 +131,27 @@
 					<span>{t('saves.folderLabel', { name: selectedSave.name })}</span>
 					<span>·</span>
 					<span>{t('saves.lastPlayedLabel', { time: selectedSave.lastModifiedDisplay || t('common.unknown') })}</span>
-					<span class="insp-link-chip" title={selectedSave.path || ''}>{t('saves.pathChip')}</span>
+					<span>·</span>
+					<button
+						type="button"
+						class="insp-link-chip"
+						style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
+						title={selectedSave.path || ''}
+						onclick={() => copyPath(selectedSave.path)}
+					>
+						{t('saves.pathChip')}
+					</button>
+					{#if selectedSave.path}
+						<span>·</span>
+						<button
+							type="button"
+							class="insp-link-chip"
+							style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
+							onclick={() => openFolder(selectedSave.path)}
+						>
+							{t('common.openFolder')}
+						</button>
+					{/if}
 				</div>
 			</div>
 

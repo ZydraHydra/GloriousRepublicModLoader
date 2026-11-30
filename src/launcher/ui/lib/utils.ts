@@ -23,3 +23,22 @@ export async function openExternalUrl(targetUrl: string): Promise<void> {
 		body: JSON.stringify({ url: targetUrl })
 	});
 }
+
+export async function openFolder(path: string): Promise<void> {
+	if (!path) return;
+	await fetch('/api/open-folder', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ path })
+	});
+}
+
+export async function copyText(text: string): Promise<boolean> {
+	if (!text) return false;
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		return false;
+	}
+}

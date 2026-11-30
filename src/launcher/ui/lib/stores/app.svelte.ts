@@ -72,6 +72,8 @@ export interface VfsPack {
 	displayName: string;
 	source: string;
 	enabled: boolean;
+	rootDir?: string;
+	zipPath?: string;
 	indexedFiles: number;
 	totalFiles: number;
 	conflictCount: number;

@@ -12,6 +12,8 @@
 		"refresh": "Refresh",
 		"reload": "Reload",
 		"unknown": "Unknown",
+		"openFolder": "Open Folder",
+		"copiedPath": "Copied path to clipboard.",
 		"local": "Local",
 		"workshop": "Workshop",
 		"updating": "Updating...",

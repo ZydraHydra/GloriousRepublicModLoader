@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
-	import { openExternalUrl } from '$lib/utils';
+	import { openExternalUrl, openFolder } from '$lib/utils';
 	import { Badge, Button, PanelCard, SectionHeader, ToggleSwitch, TextInput } from '$lib/components/ui';
 	import type { VfsPack, VfsPackFile } from '$lib/stores/app.svelte';
 
@@ -259,6 +259,19 @@
 									<code>{pk.id}</code> · {t('overrides.packFiles', { indexed: pk.indexedFiles, total: pk.totalFiles })}
 									{#if files.length > 0}
 										· {t('overrides.filesEnabled', { enabled: enabledCount, total: files.length })}
+									{/if}
+									{#if pk.rootDir || pk.zipPath}
+										· <button
+											type="button"
+											class="insp-link-chip"
+											style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
+											onclick={(e) => {
+												e.stopPropagation();
+												openFolder(pk.rootDir || pk.zipPath || '');
+											}}
+										>
+											{t('common.openFolder')}
+										</button>
 									{/if}
 									{#if wsId}
 										· <button

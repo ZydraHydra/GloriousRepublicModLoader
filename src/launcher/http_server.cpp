@@ -1390,6 +1390,18 @@ void handleClient(SOCKET client)
             sendHttpResponse(client, 200, "OK", "application/json",
                              std::string("{\"ok\":true,\"openedInSteam\":") + (openedInSteam ? "true" : "false") + "}");
         }
+    } else if (method == "POST" && path == "/api/open-folder") {
+        const auto root = grml::parseJson(body);
+        const std::string targetPath = (root && root->get("path")) ? root->get("path")->asString() : "";
+        std::error_code ec;
+        const std::filesystem::path wpath = grml::utf8ToWide(targetPath);
+        if (targetPath.empty() || (!std::filesystem::is_directory(wpath, ec) && !std::filesystem::is_regular_file(wpath, ec))) {
+            sendHttpResponse(client, 400, "Bad Request", "application/json",
+                             "{\"ok\":false,\"error\":\"Path not found\"}");
+        } else {
+            ShellExecuteW(nullptr, L"open", wpath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            sendHttpResponse(client, 200, "OK", "application/json", "{\"ok\":true}");
+        }
     } else if (method == "POST" && path == "/api/playlists") {
         std::lock_guard lock(g_apiMutex);
         const auto req = grml::parseJson(body);

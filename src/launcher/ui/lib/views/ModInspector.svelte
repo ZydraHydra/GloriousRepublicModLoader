@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app, type ModItem, type UiControl } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
-	import { abiBadgeVariant, compareVersionsDesc, openExternalUrl } from '$lib/utils';
+	import { abiBadgeVariant, compareVersionsDesc, openExternalUrl, openFolder, copyText } from '$lib/utils';
 	import { Badge, Button, EmptyState, PanelCard, SectionHeader, Select, TextInput, ToggleSwitch } from '$lib/components/ui';
 
 	interface IniEntry {
@@ -61,6 +61,10 @@
 			tooltip: t('inspector.supportedWrsr', { versions: allText })
 		};
 	});
+
+	const modFolder = $derived(
+		mod?.dllPath ? mod.dllPath.split(/[\\/]/).slice(0, -1).join('\\') : ''
+	);
 
 	const details = $derived.by(() => {
 		if (!mod) return [] as { label: string; value: string }[];
@@ -168,6 +172,10 @@
 		});
 	});
 
+	async function copyPath(p: string) {
+		if (await copyText(p)) app.setStatus(t('common.copiedPath'));
+	}
+
 	function isBoolTrue(v: string): boolean {
 		const lo = (v || '').toLowerCase();
 		return lo === '1' || lo === 'true' || lo === 'yes' || lo === 'on';
@@ -256,17 +264,42 @@
 				</h2>
 				<div class="insp-subline">
 					<span>{subParts.length > 0 ? subParts.join(' · ') : mod.id}</span>
-					<span class="insp-link-chip" title={t('inspector.dllTooltip', { id: mod.id, dllPath: mod.dllPath })}>DLL</span>
-					<span
+					<span>·</span>
+					<button
+						type="button"
 						class="insp-link-chip"
+						style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
+						title={t('inspector.dllTooltip', { id: mod.id, dllPath: mod.dllPath })}
+						onclick={() => copyPath(mod.dllPath)}
+					>
+						DLL
+					</button>
+					<span>·</span>
+					<button
+						type="button"
+						class="insp-link-chip"
+						style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
 						title={t('inspector.iniTooltip', {
 							iniPath: mod.iniPath || t('inspector.iniNone'),
 							state: iniData.exists ? t('inspector.iniFound') : t('inspector.iniCreatedOnSave')
 						})}
+						onclick={() => copyPath(mod.iniPath)}
 					>
 						INI
-					</span>
+					</button>
+					{#if modFolder}
+						<span>·</span>
+						<button
+							type="button"
+							class="insp-link-chip"
+							style="background:none;border-top:none;border-left:none;border-right:none;padding:0;cursor:pointer;"
+							onclick={() => openFolder(modFolder)}
+						>
+							{t('common.openFolder')}
+						</button>
+					{/if}
 					{#if wsUrl}
+						<span>·</span>
 						<button
 							type="button"
 							class="insp-link-url"
