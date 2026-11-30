@@ -892,6 +892,20 @@ std::string readWorkshopItemTypeLabel(const std::filesystem::path& itemDir)
     return val;
 }
 
+// Reads the human-readable workshop item name ($ITEM_NAME) from workshopconfig.ini.
+std::string readWorkshopItemTitle(const std::filesystem::path& itemDir)
+{
+    std::string raw;
+    if (!grml::readFileBytesW(itemDir / L"workshopconfig.ini", raw)) return {};
+    const size_t pos = raw.find("$ITEM_NAME");
+    if (pos == std::string::npos) return {};
+    const size_t q1 = raw.find('"', pos);
+    if (q1 == std::string::npos) return {};
+    const size_t q2 = raw.find('"', q1 + 1);
+    if (q2 == std::string::npos || q2 <= q1 + 1) return {};
+    return raw.substr(q1 + 1, q2 - (q1 + 1));
+}
+
 struct SaveStatsMeta {
     int         year{0};
     int         day{0};
@@ -1022,6 +1036,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
 
     struct InstalledWorkshopInfo {
         std::string itemType;
+        std::string title;
     };
     std::unordered_map<std::string, InstalledWorkshopInfo> installedIds;
     std::error_code ec;
@@ -1054,6 +1069,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
     struct InstalledModRef {
         std::string              id;
         std::string              itemType;
+        std::string              title;
         std::vector<std::string> assets;
     };
     struct SaveInfo {
@@ -1175,9 +1191,13 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                     if (it->second.itemType.empty()) {
                         it->second.itemType = readWorkshopItemTypeLabel(workshopRoot / grml::utf8ToWide(id));
                     }
+                    if (it->second.title.empty()) {
+                        it->second.title = readWorkshopItemTitle(workshopRoot / grml::utf8ToWide(id));
+                    }
                     InstalledModRef im;
                     im.id       = id;
                     im.itemType = it->second.itemType;
+                    im.title    = it->second.title;
                     auto ait    = hi.assetsByWorkshopId.find(id);
                     if (ait != hi.assetsByWorkshopId.end()) im.assets = ait->second;
                     info.installedMods.push_back(std::move(im));
@@ -1240,7 +1260,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
             const auto& im = s.installedMods[j];
             if (j > 0) out += ",";
             out += "{\"id\":\"" + jsonEsc(im.id) + "\",\"itemType\":\"" + jsonEsc(im.itemType) +
-                   "\",\"assets\":" + jsonStrArray(im.assets) + "}";
+                   "\",\"title\":\"" + jsonEsc(im.title) + "\",\"assets\":" + jsonStrArray(im.assets) + "}";
         }
         out += "],\n";
         out += "      \"status\": \"" + jsonEsc(status) + "\"\n";

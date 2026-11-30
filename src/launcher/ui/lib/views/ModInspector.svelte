@@ -62,6 +62,50 @@
 		};
 	});
 
+	const details = $derived.by(() => {
+		if (!mod) return [] as { label: string; value: string }[];
+		const list = (mod.supportedGameVersions || []).filter(Boolean);
+		const req = (mod.requiredOffsets || []).length;
+		const opt = (mod.optionalOffsets || []).length;
+		const miss =
+			(mod.missingRequiredOffsets || []).length + (mod.missingOptionalOffsets || []).length;
+		const manifest = mod.hasGrmlManifest
+			? t('inspector.manifestGrml')
+			: mod.manifestPath
+				? t('inspector.manifestRml')
+				: mod.offsetCompatibility === 'legacy'
+					? t('inspector.manifestLegacy')
+					: t('inspector.manifestNone');
+		const items: { label: string; value: string }[] = [
+			{
+				label: t('inspector.sourceLabel'),
+				value: mod.workshopId ? t('inspector.sourceWorkshop') : t('inspector.sourceLocal')
+			},
+			{ label: t('inspector.idLabel'), value: mod.id },
+			{
+				label: t('inspector.versionLabel'),
+				value:
+					mod.version && mod.version !== 'unversioned'
+						? `v${mod.version}`
+						: t('common.unknown')
+			}
+		];
+		if (mod.author && mod.author !== 'Unknown')
+			items.push({ label: t('inspector.authorLabel'), value: mod.author });
+		if (mod.workshopId)
+			items.push({ label: t('inspector.workshopIdLabel'), value: mod.workshopId });
+		items.push({ label: t('inspector.abiLabel'), value: mod.abi || '—' });
+		if (list.length)
+			items.push({ label: t('inspector.supportedVersionsLabel'), value: list.join(', ') });
+		items.push({
+			label: t('inspector.offsetsLabel'),
+			value: `${req} req · ${opt} opt` + (miss ? ` · ${miss} missing` : '')
+		});
+		items.push({ label: t('inspector.loadOrderLabel'), value: String(mod.loadOrder) });
+		items.push({ label: t('inspector.manifestLabel'), value: manifest });
+		return items;
+	});
+
 	function getIniVal(sections: IniSection[], secName: string, keyName: string, fallback: string): string {
 		const sec = sections.find((s) => s.name.toLowerCase() === (secName || '').toLowerCase());
 		const ent = sec?.entries.find((e) => e.key.toLowerCase() === (keyName || '').toLowerCase());
@@ -259,6 +303,16 @@
 				{/if}
 			</div>
 		</div>
+	</div>
+
+	<SectionHeader title={t('inspector.detailsSection')} />
+	<div class="save-details-grid">
+		{#each details as d (d.label)}
+			<div class="save-detail-card">
+				<div class="save-detail-label">{d.label}</div>
+				<div class="save-detail-val">{d.value}</div>
+			</div>
+		{/each}
 	</div>
 
 	<div class="insp-tabs-row">

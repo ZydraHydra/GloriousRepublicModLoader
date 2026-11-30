@@ -26,7 +26,7 @@
 	});
 
 	const selectedSave = $derived(
-		(app.savesData?.saves || []).find((s) => s.name === app.selectedSaveName) ?? null
+		(app.savesData?.saves || []).find((s) => s.path === app.selectedSavePath) ?? null
 	);
 
 	const modNameByWsId = $derived.by(() => {
@@ -47,7 +47,7 @@
 	{#snippet toolbar()}
 		<TextInput bind:value={searchQuery} placeholder={t('saves.searchPlaceholder')} />
 		<ToggleSwitch bind:checked={missingOnly} label={t('saves.missingOnly')} />
-		<Button size="sm" onclick={() => app.fetchSaves(app.selectedSaveName)}>{t('saves.refreshBtn')}</Button>
+		<Button size="sm" onclick={() => app.fetchSaves()}>{t('saves.refreshBtn')}</Button>
 	{/snippet}
 
 	{#snippet list()}
@@ -69,8 +69,11 @@
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
 					class="save-row"
-					class:selected={save.name === app.selectedSaveName}
-					onclick={() => (app.selectedSaveName = save.name)}
+					class:selected={save.path === app.selectedSavePath}
+					onclick={() => {
+						app.selectedSavePath = save.path;
+						app.selectedSaveName = save.name;
+					}}
 				>
 					<div class="save-row-main">
 						<div class="mod-title">{save.name}</div>
@@ -211,18 +214,23 @@
 						: t('saves.noRefsInstalled')}
 				</div>
 			{:else}
-				<div class="schema-form" style="margin-top:8px;">
+				<div class="installed-list">
 					{#each installed as im (im.id)}
 						{@const knownName = modNameByWsId.get(String(im.id))}
-						{@const assetsText = (im.assets || []).length > 0 ? t('saves.assetsPrefix', { assets: im.assets.join(', ') }) : ''}
-						{@const metaParts = [im.itemType || t('saves.workshopItemFallback'), assetsText].filter(Boolean)}
+						{@const title = im.title || knownName || t('saves.workshopItemFallback')}
+						{@const assetCount = (im.assets || []).length}
 						<div class="missing-ws-row">
-							<div style="min-width:0;">
-								<div style="font-size:12px;font-weight:600;color:var(--text);">
-									{#if knownName}{knownName} {/if}
-									<span style="font-family:var(--mono);color:var(--muted);">{im.id}</span>
-								</div>
-								<div class="insp-meta" style="margin-top:2px;">{metaParts.join(' · ')}</div>
+							<div class="installed-main">
+								<span class="installed-title" title={title}>{title}</span>
+								<span class="installed-id">{im.id}</span>
+							</div>
+							<div class="installed-badges">
+								{#if im.itemType}
+									<Badge variant="grml">{im.itemType}</Badge>
+								{/if}
+								{#if assetCount > 0}
+									<Badge>{t('saves.assetsPrefix', { assets: assetCount })}</Badge>
+								{/if}
 							</div>
 							<div class="missing-ws-actions">
 								<Button

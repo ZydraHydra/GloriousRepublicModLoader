@@ -187,6 +187,11 @@ html, body {
   background: var(--panel); border: 1px solid var(--border);
 }
 .missing-ws-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.installed-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.installed-main { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.installed-title { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.installed-id { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: 0 0 auto; }
+.installed-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; }
 .save-details-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px; margin-bottom: 14px;
@@ -217,6 +222,12 @@ html, body {
 .mod-row.selected { border-color: var(--gold); background: #232730; box-shadow: inset 0 0 0 1px rgba(212, 168, 83, 0.22); }
 .mod-row.disabled .mod-title { color: #cfd3dc; }
 .mod-row > div:nth-child(3) { min-width: 0; }
+.mod-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mod-name {
+  font-weight: 700; color: var(--text); font-size: 14px; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mod-row.disabled .mod-name { color: #cfd3dc; }
 .mod-thumb {
   width: 34px; height: 34px; border-radius: 5px; object-fit: cover;
   border: 1px solid var(--border-strong); background: #101215; flex-shrink: 0;
@@ -235,7 +246,7 @@ html, body {
   font-size: 11px; color: var(--muted); margin-top: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.mod-badges { display: flex; gap: 5px; align-items: center; flex-shrink: 0; flex-wrap: nowrap; }
+.mod-badges { display: flex; gap: 5px; align-items: center; justify-content: flex-end; justify-self: end; flex-shrink: 0; flex-wrap: nowrap; }
 
 /* ── Sleek Pill Toggle Switch ─────────────────────────────────────────── */
 .switch {

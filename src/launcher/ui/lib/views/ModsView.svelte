@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app, type ModItem } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
-	import { abiBadgeVariant, compareVersionsDesc } from '$lib/utils';
+	import { compareVersionsDesc } from '$lib/utils';
 	import { Badge, Button, Select, SplitLayout, TextInput, ToggleSwitch } from '$lib/components/ui';
 	import ModInspector from './ModInspector.svelte';
 
@@ -113,9 +113,11 @@
 		{#each filteredMods as mod (mod.id)}
 			{@const supportedVersions = (mod.supportedGameVersions || []).filter(Boolean)}
 			{@const hasBadVersion = Boolean(mod.gameVersionMismatch) || supportedVersions.length === 0}
+			{@const displayName = mod.name && mod.name.trim() ? mod.name.trim() : mod.id}
 			{@const subParts = [
 				mod.author && mod.author !== 'Unknown' ? mod.author : '',
 				mod.version && mod.version !== 'unversioned' ? `v${mod.version}` : '',
+				mod.abi ? `ABI ${mod.abi}` : '',
 				mod.workshopId ? t('mods.workshopLabel', { id: mod.workshopId }) : t('common.local')
 			].filter(Boolean)}
 
@@ -141,39 +143,33 @@
 						alt=""
 					/>
 				{:else}
-					<div class="mod-thumb-fallback">{(mod.name || 'M').slice(0, 2).toUpperCase()}</div>
+					<div class="mod-thumb-fallback">{displayName.slice(0, 2).toUpperCase()}</div>
 				{/if}
 
-				<div style="min-width:0;">
-					<div class="mod-title">{mod.name}</div>
+				<div class="mod-main">
+					<div class="mod-name" title={displayName}>{displayName}</div>
 					<div class="mod-sub">{subParts.join(' · ')}</div>
 				</div>
 
 				<div class="mod-badges">
-					{#if mod.offsetCompatibility === 'ready'}
-						<Badge variant="ready" title="All required and optional offsets verified.">Ready</Badge>
-					{:else if mod.offsetCompatibility === 'degraded'}
+					{#if mod.blocked || mod.warning}
+						<Badge variant="warn" title={mod.warning || t('mods.dependencyWarning')}>
+							{mod.blocked ? t('mods.builtIntoGrml') : t('mods.warningBadge')}
+						</Badge>
+					{/if}
+					{#if mod.offsetCompatibility === 'degraded'}
 						<Badge
 							variant="grml"
 							title={`Missing optional offset(s): ${(mod.missingOptionalOffsets || []).join(', ')}`}
 						>
-							Degraded (Missing Optional: {(mod.missingOptionalOffsets || [])[0] || 'offset'})
+							Degraded
 						</Badge>
 					{:else if mod.offsetCompatibility === 'needs_update'}
 						<Badge
 							variant="warn"
 							title={`Missing required offset(s): ${(mod.missingRequiredOffsets || []).join(', ')}`}
 						>
-							Needs Offset Update (Missing: {(mod.missingRequiredOffsets || [])[0] || 'offset'})
-						</Badge>
-					{:else}
-						<Badge variant="default" title="Legacy *.rml.json or manifestless DLL — checked at runtime.">
-							Legacy Manifest (Runtime Checked)
-						</Badge>
-					{/if}
-					{#if mod.blocked || mod.warning}
-						<Badge variant="warn" title={mod.warning || t('mods.dependencyWarning')}>
-							{mod.blocked ? t('mods.builtIntoGrml') : t('mods.warningBadge')}
+							Needs Update
 						</Badge>
 					{/if}
 					{#if hasBadVersion}
@@ -186,7 +182,6 @@
 							{t('mods.versionBadge')}
 						</Badge>
 					{/if}
-					<Badge variant={abiBadgeVariant(mod.abi)}>{mod.abi}</Badge>
 				</div>
 			</div>
 		{/each}

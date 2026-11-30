@@ -175,6 +175,7 @@ export interface DiagnosticsData {
 export interface SaveInstalledMod {
 	id: string;
 	itemType: string;
+	title?: string;
 	assets: string[];
 }
 
@@ -272,6 +273,7 @@ class AppStore {
 	savesData = $state<SavesResponse | null>(null);
 	savesLoading = $state(false);
 	selectedSaveName = $state<string | null>(null);
+	selectedSavePath = $state<string | null>(null);
 	latestSave = $state('');
 
 	// Diagnostics & crash banner state
@@ -408,6 +410,7 @@ class AppStore {
 		}
 		this.selectedModId = null;
 		this.selectedSaveName = null;
+		this.selectedSavePath = null;
 		this.savesData = null;
 		await this.saveGrmlIni();
 		await this.fetchState();
@@ -550,18 +553,24 @@ class AppStore {
 				this.setStatus(`Save scan failed: ${data.error || 'Unknown error'}`);
 				return;
 			}
+			const saves = data.saves || [];
+			const findByName = (n: string | null) => (n ? saves.find((s) => s.name === n) : undefined);
+			const findByPath = (p: string | null) => (p ? saves.find((s) => s.path === p) : undefined);
 			if (preselectName) {
-				this.selectedSaveName = preselectName;
-			} else if (
-				this.selectedSaveName &&
-				!(data.saves || []).some((s) => s.name === this.selectedSaveName)
-			) {
-				this.selectedSaveName = null;
+				const s = findByName(preselectName);
+				this.selectedSavePath = s ? s.path : null;
+				this.selectedSaveName = s ? s.name : preselectName;
+			} else if (this.selectedSavePath && !findByPath(this.selectedSavePath)) {
+				// Previously selected path is gone — try to follow it by name, else clear.
+				const s = findByName(this.selectedSaveName);
+				this.selectedSavePath = s ? s.path : null;
+				this.selectedSaveName = s ? s.name : null;
 			}
-			if (!this.selectedSaveName && (data.saves || []).length > 0) {
-				this.selectedSaveName = data.saves[0].name;
+			if (!this.selectedSavePath && !this.selectedSaveName && saves.length > 0) {
+				this.selectedSavePath = saves[0].path;
+				this.selectedSaveName = saves[0].name;
 			}
-			this.setStatus(t('status.scannedSaves', { count: (data.saves || []).length }));
+			this.setStatus(t('status.scannedSaves', { count: saves.length }));
 		} finally {
 			this.savesLoading = false;
 		}
