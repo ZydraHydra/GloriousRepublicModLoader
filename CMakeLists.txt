@@ -227,3 +227,25 @@ set_target_properties(grml_api_c_check PROPERTIES
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
 target_include_directories(grml_api_c_check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+# ── Unit tests ──────────────────────────────────────────────────────────────
+add_executable(grml_tests
+    tests/ini_path_test.cpp
+)
+target_link_libraries(grml_tests PRIVATE grml_common)
+target_include_directories(grml_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+set_target_properties(grml_tests PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+if(MSVC)
+    target_compile_options(grml_tests PRIVATE /W4 /WX- /MP /wd4100)
+endif()
+add_custom_target(run_tests
+    COMMAND grml_tests
+    DEPENDS grml_tests
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)

@@ -743,6 +743,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
             ? g_loaderRoot.parent_path() / L"plugins"
             : g_loaderRoot / L"plugins";
     overlay::setPluginsDirectory(pluginsDir);
+    overlay::setDataRoot(g_dataRoot);
 
     // Resolve dev-mode / shared path overrides (saves, workshop, workshop_wip, media_overrides)
     const EffectiveGamePaths effPaths = resolveEffectiveGamePaths(g_gameExePath, grmlIni);
@@ -1294,6 +1295,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         s.version   = rec.meta.version;
         s.author    = rec.meta.author;
         s.loaderApi = loaderKindDisplayName(rec.meta);
+        s.dllPath   = rec.meta.dllPath;
         s.loadOrder = rec.loadOrder;
         s.loaded    = rec.loaded;
         s.failed    = rec.failed;

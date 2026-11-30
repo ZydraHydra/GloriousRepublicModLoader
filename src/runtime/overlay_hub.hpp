@@ -18,6 +18,7 @@ struct LoadedModSummary {
     std::string version;
     std::string author;
     std::string loaderApi;
+    std::filesystem::path dllPath;
     uint32_t    loadOrder{0};
     bool        loaded{false};
     bool        failed{false};
@@ -39,6 +40,7 @@ void setDirectSaveLoadTargets(const DirectSaveLoadTargets& targets,
                               const std::filesystem::path& saveRootOverride = {});
 bool isSaveLoadActive() noexcept;
 void setPluginsDirectory(const std::filesystem::path& pluginsDir);
+void setDataRoot(const std::filesystem::path& dataRoot);
 void publishLoadedMods(std::vector<LoadedModSummary> mods);
 bool hasRegisteredTabForPlugin(const std::string& pluginId);
 int32_t registerExternalUiSchemaTab(const std::string& pluginId,

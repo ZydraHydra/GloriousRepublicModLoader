@@ -63,6 +63,14 @@ std::filesystem::path findModIniPath(const std::filesystem::path& dllPath,
                                      const std::filesystem::path& manifestPath,
                                      const UiSchema* schema = nullptr);
 
+// Resolves a relative INI filename against the plugin's DLL directory (if known)
+// or the GRML plugins directory as fallback.
+std::filesystem::path resolveRelativeIniPath(
+    const std::string& pluginId,
+    const std::string& iniFilename,
+    const std::unordered_map<std::string, std::filesystem::path>& pluginDllDirs,
+    const std::filesystem::path& pluginsDir);
+
 // Scans a mod's .ini file (sections, keys, values, and preceding comments) and
 // builds a ready-to-render UiSchema with inferred control types, labels, and tooltips.
 UiSchema buildUiSchemaFromIniFile(const std::filesystem::path& iniPath,

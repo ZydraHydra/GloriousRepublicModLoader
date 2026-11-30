@@ -235,6 +235,8 @@ std::atomic<bool>               g_anyExtWindowVisible{false};
 std::mutex                      g_telemetryMutex;
 std::vector<HookTelemetryEntry> g_telemetry;
 std::filesystem::path           g_pluginsDir;
+std::filesystem::path           g_dataRoot;
+std::unordered_map<std::string, std::filesystem::path> g_pluginDllDirs;
 
 HANDLE            g_ipcMapHandle = nullptr;
 SharedOverlayHub* g_ipcHub       = nullptr;
@@ -398,7 +400,10 @@ void syncDeclarativeLivePtrs(RegisteredTab& tab) noexcept
 void loadDeclarativeIni(RegisteredTab& tab)
 {
     IniFile ini;
-    ini.loadFromFile(tab.iniPath);
+    if (!ini.loadFromFile(tab.iniPath) && !g_dataRoot.empty() && !tab.pluginId.empty()) {
+        const auto backupPath = g_dataRoot / L"configs" / L"backup" / (utf8ToWide(tab.pluginId) + L".ini");
+        ini.loadFromFile(backupPath);
+    }
     for (auto& f : tab.iniFields) {
         switch (f.type) {
         case UiControlType::Bool:
@@ -494,6 +499,19 @@ bool saveDeclarativeIni(RegisteredTab& tab)
     }
     syncDeclarativeLivePtrs(tab);
     const bool ok = updateIniFilePreservingComments(tab.iniPath, updates);
+
+    // Best-effort backup to GRML config folder
+    if (!g_dataRoot.empty() && !tab.pluginId.empty()) {
+        const auto backupPath = g_dataRoot / L"configs" / L"backup" / (utf8ToWide(tab.pluginId) + L".ini");
+        std::error_code ec;
+        std::filesystem::create_directories(backupPath.parent_path(), ec);
+        if (!updateIniFilePreservingComments(backupPath, updates)) {
+            logger::logMessage(GRML_LOG_WARN, "OverlayHub",
+                "Backup INI write failed for '%s' -> %s",
+                tab.pluginId.c_str(), wideToUtf8(backupPath.wstring()).c_str());
+        }
+    }
+
     if (ok && tab.onIniApplied) {
         tab.onIniApplied(tab.iniUserData);
     }
@@ -518,11 +536,10 @@ int32_t GRML_CALL uiRegisterDeclarativeIniTab(const GrmlDeclarativeIniTabDesc* d
     std::string fname = (desc->ini_filename && *desc->ini_filename)
                             ? std::string(desc->ini_filename)
                             : (std::string(desc->plugin_id) + ".ini");
-    std::filesystem::path p = utf8ToWide(fname);
-    if (p.is_relative() && !g_pluginsDir.empty()) {
-        p = g_pluginsDir / p;
+    {
+        std::lock_guard lock(g_tabsMutex);
+        tab.iniPath = grml::resolveRelativeIniPath(desc->plugin_id, fname, g_pluginDllDirs, g_pluginsDir);
     }
-    tab.iniPath = p;
 
     for (uint32_t i = 0; i < desc->field_count; ++i) {
         const auto& src = desc->fields[i];
@@ -2549,9 +2566,19 @@ void setPluginsDirectory(const std::filesystem::path& pluginsDir)
     g_pluginsDir = pluginsDir;
 }
 
+void setDataRoot(const std::filesystem::path& dataRoot)
+{
+    std::lock_guard lock(g_tabsMutex);
+    g_dataRoot = dataRoot;
+}
+
 void publishLoadedMods(std::vector<LoadedModSummary> mods)
 {
     std::lock_guard lock(g_tabsMutex);
+    for (const auto& m : mods) {
+        if (!m.id.empty() && !m.dllPath.empty())
+            g_pluginDllDirs[m.id] = m.dllPath;
+    }
     g_loadedMods = std::move(mods);
 }
 

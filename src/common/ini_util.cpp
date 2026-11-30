@@ -237,7 +237,7 @@ int IniFile::getInt(std::string_view section, std::string_view key, int fallback
         return fallback;
     }
     int v = fallback;
-    auto res = std::from_chars(s.data(), s.data() + s.size(), v, 0);
+    auto res = std::from_chars(s.data(), s.data() + s.size(), v, 10);
     if (res.ec == std::errc{}) {
         return v;
     }

@@ -596,6 +596,25 @@ UiControlDesc makeAutoIniControl(std::string_view section,
 
 } // namespace
 
+std::filesystem::path resolveRelativeIniPath(
+    const std::string& pluginId,
+    const std::string& iniFilename,
+    const std::unordered_map<std::string, std::filesystem::path>& pluginDllDirs,
+    const std::filesystem::path& pluginsDir)
+{
+    std::filesystem::path p = utf8ToWide(iniFilename);
+    if (p.is_absolute()) return p;
+
+    auto it = pluginDllDirs.find(pluginId);
+    if (it != pluginDllDirs.end() && !it->second.empty())
+        return it->second.parent_path() / p;
+
+    if (!pluginsDir.empty())
+        return pluginsDir / p;
+
+    return p;
+}
+
 std::filesystem::path findModIniPath(const std::filesystem::path& dllPath,
                                      const std::filesystem::path& manifestPath,
                                      const UiSchema* schema)
