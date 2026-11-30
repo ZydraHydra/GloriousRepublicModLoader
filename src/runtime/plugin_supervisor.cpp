@@ -1084,31 +1084,43 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         rec.module = mod;
 
         bool ok = true;
-        if (p.hasRmlQuery && p.hasRmlLoad) {
-            ok = compat::invokeRmlPlugin(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.meta.author, rec.status);
-        }
-        if (ok && (p.hasTsmInit || p.hasTsmApiVer)) {
-            ok = compat::invokeTesmioInit(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.status);
-        }
-
-        auto grmlInitFn = reinterpret_cast<GrmlPluginInitFn>(GetProcAddress(mod, "GrmlPluginInit"));
-        if (ok && grmlInitFn) {
-            {
-                std::lock_guard lock(g_i18nMutex);
-                g_pluginDirs[rec.meta.id] = rec.meta.dllPath.parent_path();
+        // Exactly one init path runs, chosen by loader precedence
+        // (GRML -> Tesmio -> RML -> Raw). A mod may export several entry points
+        // purely for cross-loader compatibility, but only the active loader's
+        // path is invoked — never more than one.
+        switch (p.loaderKind) {
+            case PluginLoaderKind::GrmlNative: {
+                auto grmlInitFn = reinterpret_cast<GrmlPluginInitFn>(GetProcAddress(mod, "GrmlPluginInit"));
+                if (grmlInitFn) {
+                    {
+                        std::lock_guard lock(g_i18nMutex);
+                        g_pluginDirs[rec.meta.id] = rec.meta.dllPath.parent_path();
+                    }
+                    DWORD initExc = 0;
+                    if (!sehCallGrmlInit(grmlInitFn, &g_hostApi, &initExc)) {
+                        ok = false;
+                        char buf[96]{};
+                        std::snprintf(buf, sizeof(buf), "GrmlPluginInit exception 0x%08lX", initExc);
+                        rec.status = buf;
+                        logger::logMessage(GRML_LOG_ERROR, "Supervisor", "%s: %s", rec.meta.id.c_str(), buf);
+                    } else {
+                        rec.status = "Loaded (GRML)";
+                    }
+                } else {
+                    rec.status = "Loaded (Raw DLL)";
+                }
+                break;
             }
-            DWORD initExc = 0;
-            if (!sehCallGrmlInit(grmlInitFn, &g_hostApi, &initExc)) {
-                ok = false;
-                char buf[96]{};
-                std::snprintf(buf, sizeof(buf), "GrmlPluginInit exception 0x%08lX", initExc);
-                rec.status = buf;
-                logger::logMessage(GRML_LOG_ERROR, "Supervisor", "%s: %s", rec.meta.id.c_str(), buf);
-            } else {
-                rec.status = "Loaded (GRML)";
-            }
-        } else if (ok && rec.status.empty()) {
-            rec.status = "Loaded (Raw DLL)";
+            case PluginLoaderKind::TesmioLegacy:
+                ok = compat::invokeTesmioInit(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.status);
+                break;
+            case PluginLoaderKind::RmlNative:
+                ok = compat::invokeRmlPlugin(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.meta.author, rec.status);
+                break;
+            case PluginLoaderKind::RawNative:
+            default:
+                rec.status = "Loaded (Raw DLL)";
+                break;
         }
 
         rec.loaded = ok;
@@ -1275,7 +1287,10 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         }
     }
     for (auto& rec : records) {
-        if (rec.loaded && rec.module && rec.meta.hasTsmStart) {
+        // TsmPluginStart only applies to mods initialized through the Tesmio path.
+        // GRML/RML/Raw mods never receive a Tesmio start (no matching init ran).
+        if (rec.loaded && rec.module && rec.meta.loaderKind == PluginLoaderKind::TesmioLegacy &&
+            rec.meta.hasTsmStart) {
             if (!compat::invokeTesmioStart(rec.module, rec.meta.id, rec.status)) {
                 hooks::rollbackPluginHooks(rec.meta.id);
                 compat::rollbackPluginHooks(rec.meta.id);

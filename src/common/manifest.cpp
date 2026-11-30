@@ -332,12 +332,16 @@ DiscoveryResult discoverAllPlugins(const std::filesystem::path& loaderBaseDir,
             p.hasTsmInit   = hasExp("TsmPluginInit");
             p.hasTsmStart  = hasExp("TsmPluginStart");
 
+            // Loader precedence: GRML -> Tesmio -> RML -> Raw. Only one loader is
+            // ever active in a process, and a mod may export several entry points
+            // purely for cross-loader compatibility, so the first match wins.
+            // Tesmio is preferred over RML because RML is effectively abandoned.
             if (p.hasGrmlInit) {
                 p.loaderKind = PluginLoaderKind::GrmlNative;
-            } else if (p.hasRmlQuery && p.hasRmlLoad) {
-                p.loaderKind = PluginLoaderKind::RmlNative;
             } else if (p.hasTsmInit || p.hasTsmApiVer || p.hasTsmStart) {
                 p.loaderKind = PluginLoaderKind::TesmioLegacy;
+            } else if (p.hasRmlQuery && p.hasRmlLoad) {
+                p.loaderKind = PluginLoaderKind::RmlNative;
             } else {
                 p.loaderKind = PluginLoaderKind::RawNative;
             }
