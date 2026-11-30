@@ -5,15 +5,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = $PSScriptRoot
-$BuildScript = Join-Path $Root "build.ps1"
 $ReleaseDir = Join-Path $Root "build\release"
 $LauncherExe = Join-Path $ReleaseDir "GloriousRepublicModLoader.exe"
-
-Write-Host "==> Running full rebuild before launching..." -ForegroundColor Cyan
-& $BuildScript
-if ($LASTEXITCODE -ne 0) {
-    exit $LASTEXITCODE
-}
 
 if (-not (Test-Path $LauncherExe)) {
     throw "Launcher executable not found after build: $LauncherExe"
