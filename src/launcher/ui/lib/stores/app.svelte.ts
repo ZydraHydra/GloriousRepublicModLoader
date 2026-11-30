@@ -241,6 +241,9 @@ class AppStore {
 		conflicts: []
 	});
 	logTail = $state<string[]>([]);
+	logFiles = $state<{ name: string; size: number; runtime: boolean }[]>([]);
+	selectedLogName = $state<string>('grml.log');
+	selectedLogLines = $state<string[] | null>(null);
 	playlists = $state<PlaylistEntry[]>([]);
 	selectedModId = $state<string | null>(null);
 
@@ -401,6 +404,35 @@ class AppStore {
 			// Ignore transient poll errors while server shuts down
 		} finally {
 			this.latestSavePollInFlight = false;
+		}
+	}
+
+	async fetchLogFiles() {
+		try {
+			const resp = await fetch('/api/logs', { cache: 'no-store' });
+			if (resp.ok) {
+				this.logFiles = (await resp.json()) as { name: string; size: number; runtime: boolean }[];
+			}
+		} catch {
+			// ignore transient errors
+		}
+	}
+
+	async selectLog(name: string) {
+		this.selectedLogName = name;
+		if (name === 'grml.log') {
+			this.selectedLogLines = null; // live tail
+			return;
+		}
+		try {
+			const resp = await fetch(`/api/log?name=${encodeURIComponent(name)}`, { cache: 'no-store' });
+			const data = await resp.json();
+			this.selectedLogLines =
+				data.ok && typeof data.content === 'string'
+					? data.content.split(/\r?\n/).filter((l: string) => l.length > 0)
+					: [];
+		} catch {
+			this.selectedLogLines = [];
 		}
 	}
 

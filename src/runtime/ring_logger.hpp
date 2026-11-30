@@ -18,7 +18,7 @@ struct LogEntry {
     std::string message;
 };
 
-void init(const std::filesystem::path& logFilePath);
+void init(const std::filesystem::path& logFilePath, size_t keepArchivedLogs = 0);
 void flush();
 void shutdown();
 

@@ -406,9 +406,9 @@ html, body {
 .diag-log-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .diag-log-controls input, .diag-log-controls select {
   background: #0f1114; color: var(--text); border: 1px solid var(--border);
-  border-radius: 4px; padding: 4px 8px; font-size: 11px;
+  border-radius: 4px; padding: 4px 8px; font-size: 11px; height: 28px;
 }
-.diag-log-controls input { width: 190px; }
+.diag-log-controls input, .diag-log-controls select { width: 190px; }
 
 .log-viewer, .code-block {
   background: #0c0e11; border: 1px solid var(--border); border-radius: 6px;

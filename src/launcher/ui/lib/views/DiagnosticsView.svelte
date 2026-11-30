@@ -15,7 +15,15 @@
 		{ value: 'error', label: t('diagnostics.levelError') }
 	]);
 
-	const logLines = $derived(app.diagData?.logTail ?? app.logTail ?? []);
+	const logLines = $derived(app.selectedLogLines ?? app.diagData?.logTail ?? app.logTail ?? []);
+
+	const logFileOptions = $derived.by(() => {
+		const opts = [{ value: 'grml.log', label: 'grml.log' }];
+		for (const f of app.logFiles) {
+			if (f.name !== 'grml.log') opts.push({ value: f.name, label: f.name });
+		}
+		return opts;
+	});
 
 	const filteredLines = $derived.by(() => {
 		const q = logSearch.trim().toLowerCase();
@@ -58,6 +66,7 @@
 
 	onMount(() => {
 		app.startDiagnosticsPolling(() => autoRefresh);
+		app.fetchLogFiles();
 	});
 
 	async function copySha() {
@@ -81,6 +90,12 @@
 		app.setStatus(t('diagnostics.disabledModStatus', { name: modName }));
 	}
 
+	async function refreshLogs(checkEvents = false) {
+		await app.pollDiagnostics(checkEvents, true);
+		await app.fetchLogFiles();
+		await app.selectLog(app.selectedLogName);
+	}
+
 	function lineClass(line: string): string {
 		const up = line.toUpperCase();
 		if (up.includes('[ERROR]') || up.includes('[FATAL]') || up.includes('[CRASHGUARD]')) {
@@ -102,8 +117,8 @@
 		<div class="diag-header-actions">
 			<Badge variant={statusBadgeInfo.variant}>{statusBadgeInfo.text}</Badge>
 			<ToggleSwitch bind:checked={autoRefresh} label={t('diagnostics.autoRefresh')} />
-			<Button size="sm" onclick={() => app.pollDiagnostics(true, true)}>{t('diagnostics.scanCrashEvents')}</Button>
-			<Button size="sm" onclick={() => app.pollDiagnostics(false, true)}>{t('diagnostics.refreshBtn')}</Button>
+			<Button size="sm" onclick={() => refreshLogs(true)}>{t('diagnostics.scanCrashEvents')}</Button>
+			<Button size="sm" onclick={() => refreshLogs(false)}>{t('diagnostics.refreshBtn')}</Button>
 		</div>
 	</div>
 
@@ -197,6 +212,7 @@
 	<div class="diag-log-toolbar">
 		<div class="diag-section-hdr" style="margin:0;">{@html t('diagnostics.runtimeLogTitle')}</div>
 		<div class="diag-log-controls">
+			<Select value={app.selectedLogName} options={logFileOptions} onchange={(v) => app.selectLog(v)} />
 			<TextInput bind:value={logSearch} width="190px" placeholder={t('diagnostics.filterLogPlaceholder')} />
 			<Select bind:value={logLevel} options={levelOptions} />
 			<Button size="sm" onclick={copyLog}>{t('diagnostics.copyLog')}</Button>

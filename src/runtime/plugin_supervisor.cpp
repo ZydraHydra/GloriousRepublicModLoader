@@ -16,6 +16,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -684,7 +685,12 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     g_loaderRoot = loaderRootDir;
     const std::filesystem::path dataRoot = getAppDataDir(g_loaderRoot);
     g_dataRoot = dataRoot;
-    logger::init(dataRoot / L"grml.log");
+    // Rotate grml.log into <dataRoot>\logs on each start, keeping 10x the
+    // configured "Maximum Backups to Keep" (max_save_backups).
+    grml::IniFile logCfg;
+    logCfg.loadFromFile(dataRoot / L"grml.ini");
+    const int maxBackups = std::max(1, logCfg.getInt("general", "max_save_backups", 3));
+    logger::init(dataRoot / L"grml.log", static_cast<size_t>(maxBackups) * 10);
     logger::logMessage(GRML_LOG_INFO, "Core", "Glorious Republic Mod Loader (GRML v%s) starting...",
                        GRML_BUILD_VERSION);
 

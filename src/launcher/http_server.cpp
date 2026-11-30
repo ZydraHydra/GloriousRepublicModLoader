@@ -144,6 +144,69 @@ std::string readPlaylistsRawJson(const std::filesystem::path& dataDir)
     return raw;
 }
 
+// Lists the runtime log (grml.log) plus archived logs under <dataDir>\logs.
+std::string buildLogsListJson(const std::filesystem::path& dataDir)
+{
+    std::string out = "[";
+    bool first = true;
+    auto add = [&](const std::string& name, uint64_t size, bool runtime) {
+        if (!first) out += ',';
+        first = false;
+        out += "{\"name\":\"" + grml::launcher_api::jsonEscape(name) + "\",";
+        out += "\"size\":" + std::to_string(size) + ",";
+        out += "\"runtime\":" + std::string(runtime ? "true" : "false") + "}";
+    };
+
+    std::error_code ec;
+    const auto runtimePath = dataDir / L"grml.log";
+    if (std::filesystem::exists(runtimePath, ec)) {
+        const auto sz = std::filesystem::file_size(runtimePath, ec);
+        add("grml.log", ec ? 0 : static_cast<uint64_t>(sz), true);
+    }
+
+    const auto logsDir = dataDir / L"logs";
+    if (std::filesystem::is_directory(logsDir, ec)) {
+        std::vector<std::pair<std::string, uint64_t>> files;
+        for (const auto& e : std::filesystem::directory_iterator(logsDir, ec)) {
+            if (!e.is_regular_file(ec)) continue;
+            const auto p = e.path();
+            if (p.extension() != L".log") continue;
+            const auto sz = e.file_size(ec);
+            files.emplace_back(grml::wideToUtf8(p.filename().wstring()), ec ? 0 : static_cast<uint64_t>(sz));
+        }
+        std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {
+            return a.first > b.first;  // newest (timestamped) first
+        });
+        for (const auto& [n, s] : files) add(n, s, false);
+    }
+
+    out += "]";
+    return out;
+}
+
+// Reads a single log file's content (runtime grml.log or an archived logs\<name>).
+std::string readLogFileJson(const std::filesystem::path& dataDir, const std::string& name)
+{
+    std::filesystem::path p;
+    if (name == "grml.log") {
+        p = dataDir / L"grml.log";
+    } else {
+        std::string base = name;
+        const auto slash = base.find_last_of("/\\");
+        if (slash != std::string::npos) base = base.substr(slash + 1);
+        if (base.empty() || base.find("..") != std::string::npos || base.find('/') != std::string::npos) {
+            return "{\"ok\":false,\"error\":\"Invalid log name\"}";
+        }
+        p = dataDir / L"logs" / grml::utf8ToWide(base);
+    }
+    std::string raw;
+    if (!grml::readFileBytesW(p, raw)) {
+        return "{\"ok\":false,\"error\":\"Log not found\"}";
+    }
+    return "{\"ok\":true,\"name\":\"" + grml::launcher_api::jsonEscape(name) +
+           "\",\"content\":\"" + grml::launcher_api::jsonEscape(raw) + "\"}";
+}
+
 std::string readSessionLastSave(const std::filesystem::path& dataDir)
 {
     std::string raw;
@@ -1156,6 +1219,14 @@ void handleClient(SOCKET client)
         resp += "\"checkedAt\":\"" + std::string(timeBuf) + "\"";
         resp += "}";
         sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", resp);
+    } else if (method == "GET" && path == "/api/logs") {
+        std::lock_guard lock(g_apiMutex);
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", buildLogsListJson(dataDir));
+    } else if (method == "GET" && path == "/api/log") {
+        std::lock_guard lock(g_apiMutex);
+        const auto it = query.find("name");
+        const std::string name = (it != query.end()) ? it->second : std::string("grml.log");
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", readLogFileJson(dataDir, name));
     } else if (method == "POST" && path == "/api/config") {
         std::lock_guard lock(g_apiMutex);
         std::string outJson;
