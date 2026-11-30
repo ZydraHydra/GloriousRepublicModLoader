@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Изтрити {count} списъка."
 	},
 	"overrides": {
+		"expandPack": "Разгъване на списъка с файлове",
+		"collapsePack": "Свиване на списъка с файлове",
+		"expandAll": "Разгъване на всички",
+		"collapseAll": "Свиване на всички",
+		"selectAll": "Включване на всички",
+		"selectNone": "Изключване на всички",
+		"searchFiles": "Филтриране на файлове…",
+		"filesEnabled": "{enabled}/{total} включени",
+		"noFiles": "Този пакет няма индексирани файлове.",
+		"noMatchingFiles": "Няма файлове, отговарящи на филтъра.",
+		"fileConflict": "конфликт",
 		"title": "Заместване на ресурси (Media VFS)",
 		"summaryBadge": "{packs} пакета · {files} файла · {conflicts} конфликта",
 		"reloadPacks": "↻ Презареди пакетите",

@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} 個のリストを削除しました。"
 	},
 	"overrides": {
+		"expandPack": "ファイル一覧を展開",
+		"collapsePack": "ファイル一覧を折りたたむ",
+		"expandAll": "すべて展開",
+		"collapseAll": "すべて折りたたむ",
+		"selectAll": "すべて有効化",
+		"selectNone": "すべて無効化",
+		"searchFiles": "ファイルを絞り込み…",
+		"filesEnabled": "{enabled}/{total} 有効",
+		"noFiles": "このパックにはインデックス化されたファイルがありません。",
+		"noMatchingFiles": "フィルターに一致するファイルがありません。",
+		"fileConflict": "競合",
 		"title": "アセット上書き (Media VFS)",
 		"summaryBadge": "{packs} パック · {files} ファイル · {conflicts} 競合",
 		"reloadPacks": "↻ パックを再読み込み",

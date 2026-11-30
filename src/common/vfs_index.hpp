@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace grml::vfs {
@@ -16,6 +17,13 @@ namespace grml::vfs {
 enum class PackSource {
     Local,
     Workshop,
+};
+
+struct PackFile {
+    std::string  key;       // normalized relKey used in the VFS map (lowercase, '\\')
+    std::string  display;   // original-case path shown in UI (leading "media_soviet\" stripped)
+    uint64_t     size{0};   // file size in bytes (best-effort; 0 for unknown)
+    bool         enabled{true};
 };
 
 struct PackInfo {
@@ -28,6 +36,7 @@ struct PackInfo {
     size_t       indexedFiles{0};
     size_t       totalFiles{0};
     size_t       conflictCount{0};
+    std::vector<PackFile> files;  // per-file list (populated during build)
 };
 
 struct ConflictEntry {
@@ -65,10 +74,12 @@ public:
                const std::filesystem::path& overridesRootOverride = {});
 
     // Persists updated settings + pack order/enabled flags to <loaderDir>\grml_vfs.ini.
+    // enabledFiles is the allowlist of relative paths to load (the VFS map keys).
     static bool saveConfig(const std::filesystem::path& loaderDir,
                            bool enabled,
                            const std::vector<std::string>& orderedIds,
-                           const std::unordered_map<std::string, bool>& enabledMap);
+                           const std::unordered_map<std::string, bool>& enabledMap,
+                           const std::unordered_set<std::string>& enabledFiles = {});
 
     [[nodiscard]] bool isEnabled() const noexcept { return m_enabled.load(std::memory_order_relaxed); }
     void setEnabled(bool on) noexcept { m_enabled.store(on, std::memory_order_relaxed); }

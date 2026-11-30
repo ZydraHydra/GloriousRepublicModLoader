@@ -82,6 +82,68 @@ std::string jsonEscape(std::string_view s)
     return out;
 }
 
+// Reads a section whose entries are bare keys (one path per line, no '='),
+// e.g. the [EnabledFiles] allowlist. Lines may optionally use "key = value";
+// only the key (text before '=') is taken. Matching is case-insensitive.
+std::vector<std::string> readBareSectionKeys(const std::string& text, std::string_view targetLower)
+{
+    std::vector<std::string> out;
+    bool in = false;
+    size_t pos = 0;
+    if (text.size() >= 3 &&
+        static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        pos = 3;
+    }
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        if (eol == std::string::npos) eol = text.size();
+        std::string line = text.substr(pos, eol - pos);
+        pos = eol + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        size_t b = 0;
+        while (b < line.size() && (line[b] == ' ' || line[b] == '\t')) ++b;
+        std::string t = line.substr(b);
+        if (t.empty() || t[0] == ';' || t[0] == '#') continue;
+        if (t.front() == '[' && t.back() == ']') {
+            std::string name = t.substr(1, t.size() - 2);
+            for (char& c : name) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            in = (name == targetLower);
+            continue;
+        }
+        if (!in) continue;
+        const size_t eq = t.find('=');
+        std::string rawKey = (eq == std::string::npos) ? t : t.substr(0, eq);
+        while (!rawKey.empty() && (rawKey.back() == ' ' || rawKey.back() == '\t')) rawKey.pop_back();
+
+        std::string norm;
+        norm.reserve(rawKey.size());
+        for (char c : rawKey) {
+            if (c == '/') c = '\\';
+            if (c == '\\' && (norm.empty() || norm.back() == '\\')) continue;
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            norm.push_back(c);
+        }
+        while (!norm.empty() && norm.back() == '\\') norm.pop_back();
+        if (!norm.empty()) out.push_back(std::move(norm));
+    }
+    return out;
+}
+
+// Appends a "[name]" section of bare keys (sorted for stable, readable output).
+void appendBareSection(std::string& text, std::string_view name, const std::unordered_set<std::string>& keys)
+{
+    if (keys.empty()) return;
+    std::vector<std::string> sorted(keys.begin(), keys.end());
+    std::sort(sorted.begin(), sorted.end());
+    text += "\n[" + std::string(name) + "]\n";
+    for (const auto& k : sorted) {
+        text += k;
+        text += '\n';
+    }
+}
+
 std::string parseWorkshopTitle(const std::wstring& workshopDir)
 {
     std::string content;
@@ -113,9 +175,17 @@ size_t countFilesRecursive(const std::wstring& baseDir)
     return count;
 }
 
+// A file discovered inside a pack: normalized map key, original-case display
+// path (still including the "media_soviet\" prefix), and the on-disk target.
+struct CollectedFile {
+    std::wstring key;
+    std::wstring display;
+    std::wstring fullPath;
+};
+
 void collectFilesRecursive(const std::wstring& baseDir,
                            const std::wstring& relPrefix,
-                           std::vector<std::pair<std::wstring, std::wstring>>& outFiles)
+                           std::vector<CollectedFile>& outFiles)
 {
     WIN32_FIND_DATAW ffd{};
     HANDLE hFind = FindFirstFileW((baseDir + L"\\*").c_str(), &ffd);
@@ -127,10 +197,35 @@ void collectFilesRecursive(const std::wstring& baseDir,
         if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
             collectFilesRecursive(fullPath, relPath, outFiles);
         } else {
-            outFiles.emplace_back(normalizeRelKey(relPath), fullPath);
+            outFiles.push_back(CollectedFile{normalizeRelKey(relPath), relPath, fullPath});
         }
     } while (FindNextFileW(hFind, &ffd));
     FindClose(hFind);
+}
+
+// Strips a leading "media_soviet\" (case-insensitive) from a display path.
+std::wstring stripMediaPrefix(const std::wstring& display)
+{
+    const std::wstring prefix = L"media_soviet\\";
+    if (display.size() >= prefix.size()) {
+        bool match = true;
+        for (size_t i = 0; i < prefix.size(); ++i) {
+            wchar_t a = display[i];
+            wchar_t b = prefix[i];
+            if (a >= L'A' && a <= L'Z') a = static_cast<wchar_t>(a - L'A' + L'a');
+            if (b >= L'A' && b <= L'Z') b = static_cast<wchar_t>(b - L'A' + L'a');
+            if (a != b) { match = false; break; }
+        }
+        if (match) return display.substr(prefix.size());
+    }
+    return display;
+}
+
+uint64_t fileSizeBytes(const std::wstring& path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad)) return 0;
+    return (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
 }
 
 std::wstring findFirstMediaZipInDir(const std::wstring& dir, size_t& outZipCount)
@@ -338,19 +433,40 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
 
     m_packs = std::move(ordered);
 
+    // Per-file allowlist: [EnabledFiles] holds the relative paths to load (one
+    // bare path per line). Anything not listed is irrelevant and never enters
+    // the VFS map.
+    std::unordered_set<std::string> enabledFiles;
+    {
+        std::string iniRaw;
+        if (grml::readFileBytesW(iniPath, iniRaw)) {
+            for (auto& k : readBareSectionKeys(iniRaw, "enabledfiles")) {
+                enabledFiles.insert(std::move(k));
+            }
+        }
+    }
+
     std::unordered_map<std::wstring, size_t, TransparentWStringHash, std::equal_to<>> winnerPackIdx;
     std::unordered_map<std::wstring, size_t, TransparentWStringHash, std::equal_to<>> conflictIdxByRel;
 
     for (size_t packIdx = 0; packIdx < m_packs.size(); ++packIdx) {
         auto& pack = m_packs[packIdx];
-        if (!pack.enabled) continue;
 
-        std::vector<std::pair<std::wstring, std::wstring>> files;
+        // Collect the file list for every pack (so the UI can show/select files
+        // even before the pack is enabled). Zip packs are only listed when
+        // extraction is allowed.
+        std::vector<CollectedFile> files;
         if (!pack.zipPath.empty()) {
-            if (!extractZips) continue;
-            const std::wstring cacheDir =
-                overridesDirW + L"\\.vfs_cache\\" + sanitizeIdForPath(pack.id);
-            zip::extractMediaEntries(pack.zipPath, cacheDir, files);
+            if (extractZips) {
+                const std::wstring cacheDir =
+                    overridesDirW + L"\\.vfs_cache\\" + sanitizeIdForPath(pack.id);
+                std::vector<std::pair<std::wstring, std::wstring>> extracted;
+                zip::extractMediaEntries(pack.zipPath, cacheDir, extracted);
+                files.reserve(extracted.size());
+                for (auto& [key, full] : extracted) {
+                    files.push_back(CollectedFile{key, key, std::move(full)});
+                }
+            }
         } else {
             const std::wstring mediaSub    = pack.rootDir + L"\\media_soviet";
             const std::wstring overrideSub = pack.rootDir + L"\\override";
@@ -359,24 +475,43 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         }
 
         pack.totalFiles = files.size();
-        for (auto& [relKey, fullTarget] : files) {
-            auto existing = m_map.find(relKey);
+        pack.files.clear();
+        pack.files.reserve(files.size());
+        for (auto& f : files) {
+            PackFile pf;
+            pf.key     = wideToUtf8(f.key);
+            pf.display = wideToUtf8(stripMediaPrefix(f.display));
+            pf.size    = fileSizeBytes(f.fullPath);
+            // A file only counts as enabled when its pack is enabled AND it is
+            // in the allowlist. This keeps disabled packs from showing (or
+            // re-saving) stale child selections.
+            pf.enabled = pack.enabled && (enabledFiles.find(pf.key) != enabledFiles.end());
+            pack.files.push_back(std::move(pf));
+        }
+
+        // Only enabled packs contribute to the effective VFS map / conflicts.
+        if (!pack.enabled) continue;
+
+        for (auto& f : files) {
+            if (enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end()) continue;  // not enabled
+
+            auto existing = m_map.find(f.key);
             if (existing == m_map.end()) {
-                m_map.emplace(relKey, std::move(fullTarget));
-                winnerPackIdx.emplace(std::move(relKey), packIdx);
+                m_map.emplace(f.key, std::move(f.fullPath));
+                winnerPackIdx.emplace(std::move(f.key), packIdx);
                 ++pack.indexedFiles;
             } else {
-                const size_t winIdx = winnerPackIdx[relKey];
+                const size_t winIdx = winnerPackIdx[f.key];
                 if (winIdx == packIdx) continue;
                 ++pack.conflictCount;
-                auto cIt = conflictIdxByRel.find(relKey);
+                auto cIt = conflictIdxByRel.find(f.key);
                 if (cIt == conflictIdxByRel.end()) {
                     ++m_packs[winIdx].conflictCount;
                     ConflictEntry entry;
-                    entry.relativePath = wideToUtf8(relKey);
+                    entry.relativePath = wideToUtf8(f.key);
                     entry.winningPack  = m_packs[winIdx].displayName;
                     entry.overriddenPacks.push_back(pack.displayName);
-                    conflictIdxByRel.emplace(relKey, m_conflicts.size());
+                    conflictIdxByRel.emplace(f.key, m_conflicts.size());
                     m_conflicts.push_back(std::move(entry));
                 } else {
                     m_conflicts[cIt->second].overriddenPacks.push_back(pack.displayName);
@@ -391,7 +526,8 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
 bool VfsIndex::saveConfig(const std::filesystem::path& loaderDir,
                           bool enabled,
                           const std::vector<std::string>& orderedIds,
-                          const std::unordered_map<std::string, bool>& enabledMap)
+                          const std::unordered_map<std::string, bool>& enabledMap,
+                          const std::unordered_set<std::string>& enabledFiles)
 {
     IniFile cfg;
     cfg.setBool("settings", "enabled", enabled);
@@ -404,7 +540,17 @@ bool VfsIndex::saveConfig(const std::filesystem::path& loaderDir,
         const bool isOn = (it != enabledMap.end()) ? it->second : false;
         cfg.setBool("Enabled", orderedIds[i], isOn);
     }
-    return cfg.saveToFile(loaderDir / L"grml_vfs.ini");
+
+    const std::filesystem::path iniPath = loaderDir / L"grml_vfs.ini";
+
+    // Write the standard sections first, then append [EnabledFiles] as a plain
+    // list of paths (no "= 1") by post-processing the serialized file.
+    if (!cfg.saveToFile(iniPath)) return false;
+
+    std::string text;
+    if (!grml::readFileBytesW(iniPath, text)) return false;
+    appendBareSection(text, "EnabledFiles", enabledFiles);
+    return grml::writeFileBytesW(iniPath, text);
 }
 
 std::string VfsIndex::serializeJson() const
@@ -427,7 +573,17 @@ std::string VfsIndex::serializeJson() const
         out += "\"enabled\":" + std::string(p.enabled ? "true" : "false") + ",";
         out += "\"indexedFiles\":" + std::to_string(p.indexedFiles) + ",";
         out += "\"totalFiles\":" + std::to_string(p.totalFiles) + ",";
-        out += "\"conflictCount\":" + std::to_string(p.conflictCount);
+        out += "\"conflictCount\":" + std::to_string(p.conflictCount) + ",";
+        out += "\"files\":[";
+        for (size_t j = 0; j < p.files.size(); ++j) {
+            if (j > 0) out += ',';
+            const auto& f = p.files[j];
+            out += "{\"key\":\"" + jsonEscape(f.key) + "\",";
+            out += "\"display\":\"" + jsonEscape(f.display) + "\",";
+            out += "\"size\":" + std::to_string(f.size) + ",";
+            out += "\"enabled\":" + std::string(f.enabled ? "true" : "false") + "}";
+        }
+        out += "]";
         out += "}";
     }
     out += "],\"conflicts\":[";

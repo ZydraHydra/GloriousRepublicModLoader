@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Eliminate {count} playlist."
 	},
 	"overrides": {
+		"expandPack": "Espandi elenco file",
+		"collapsePack": "Comprimi elenco file",
+		"expandAll": "Espandi tutto",
+		"collapseAll": "Comprimi tutto",
+		"selectAll": "Attiva tutti",
+		"selectNone": "Disattiva tutti",
+		"searchFiles": "Filtra file…",
+		"filesEnabled": "{enabled}/{total} attivi",
+		"noFiles": "Questo pacchetto non ha file indicizzati.",
+		"noMatchingFiles": "Nessun file corrisponde al filtro.",
+		"fileConflict": "conflitto",
 		"title": "Sostituzioni risorse (Media VFS)",
 		"summaryBadge": "{packs} pacchetti · {files} file · {conflicts} conflitti",
 		"reloadPacks": "↻ Ricarica pacchetti",

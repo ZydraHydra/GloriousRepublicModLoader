@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} liste silindi."
 	},
 	"overrides": {
+		"expandPack": "Dosya listesini genişlet",
+		"collapsePack": "Dosya listesini daralt",
+		"expandAll": "Tümünü genişlet",
+		"collapseAll": "Tümünü daralt",
+		"selectAll": "Tümünü etkinleştir",
+		"selectNone": "Tümünü devre dışı bırak",
+		"searchFiles": "Dosyaları filtrele…",
+		"filesEnabled": "{enabled}/{total} etkin",
+		"noFiles": "Bu pakette dizine eklenmiş dosya yok.",
+		"noMatchingFiles": "Filtreyle eşleşen dosya yok.",
+		"fileConflict": "çakışma",
 		"title": "Varlık Geçersiz Kılmaları (Media VFS)",
 		"summaryBadge": "{packs} paket · {files} dosya · {conflicts} çakışma",
 		"reloadPacks": "↻ Paketleri Yenile",

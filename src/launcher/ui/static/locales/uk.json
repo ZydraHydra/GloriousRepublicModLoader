@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Видалено списків: {count}."
 	},
 	"overrides": {
+		"expandPack": "Розгорнути список файлів",
+		"collapsePack": "Згорнути список файлів",
+		"expandAll": "Розгорнути все",
+		"collapseAll": "Згорнути все",
+		"selectAll": "Увімкнути все",
+		"selectNone": "Вимкнути все",
+		"searchFiles": "Фільтр файлів…",
+		"filesEnabled": "{enabled}/{total} увімкнено",
+		"noFiles": "У цьому пакеті немає проіндексованих файлів.",
+		"noMatchingFiles": "Немає файлів, що відповідають фільтру.",
+		"fileConflict": "конфлікт",
 		"title": "Перевизначення ресурсів (Media VFS)",
 		"summaryBadge": "{packs} пакет(ів) · {files} файл(ів) · {conflicts} конфлікт(ів)",
 		"reloadPacks": "↻ Оновити пакети",

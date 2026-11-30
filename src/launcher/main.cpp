@@ -577,8 +577,14 @@ int runSaveVfs(const std::filesystem::path& loaderDir)
             enabledMap[k] = v.asBool(false);
         }
     }
+    std::unordered_set<std::string> enabledFiles;
+    if (const auto* ef = root->get("enabledFiles"); ef && ef->isArray()) {
+        for (const auto& v : std::get<grml::JsonArray>(ef->data)) {
+            if (v.isString()) enabledFiles.insert(v.asString());
+        }
+    }
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
-    const bool ok = grml::vfs::VfsIndex::saveConfig(dataDir, enabled, orderedIds, enabledMap);
+    const bool ok = grml::vfs::VfsIndex::saveConfig(dataDir, enabled, orderedIds, enabledMap, enabledFiles);
     std::printf("{\"ok\":%s}\n", ok ? "true" : "false");
     return ok ? 0 : 1;
 }
@@ -1773,8 +1779,14 @@ bool saveVfsFromJson(const std::filesystem::path& loaderDir, const std::string& 
             enabledMap[k] = v.asBool(false);
         }
     }
+    std::unordered_set<std::string> enabledFiles;
+    if (const auto* ef = root->get("enabledFiles"); ef && ef->isArray()) {
+        for (const auto& v : std::get<grml::JsonArray>(ef->data)) {
+            if (v.isString()) enabledFiles.insert(v.asString());
+        }
+    }
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
-    const bool ok = grml::vfs::VfsIndex::saveConfig(dataDir, enabled, orderedIds, enabledMap);
+    const bool ok = grml::vfs::VfsIndex::saveConfig(dataDir, enabled, orderedIds, enabledMap, enabledFiles);
     outJson = std::string("{\"ok\":") + (ok ? "true" : "false") + "}\n";
     return ok;
 }

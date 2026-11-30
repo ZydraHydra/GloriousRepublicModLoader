@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Usunięto {count} list(y)."
 	},
 	"overrides": {
+		"expandPack": "Rozwiń listę plików",
+		"collapsePack": "Zwiń listę plików",
+		"expandAll": "Rozwiń wszystko",
+		"collapseAll": "Zwiń wszystko",
+		"selectAll": "Włącz wszystko",
+		"selectNone": "Wyłącz wszystko",
+		"searchFiles": "Filtruj pliki…",
+		"filesEnabled": "{enabled}/{total} włączonych",
+		"noFiles": "Ten pakiet nie ma zaindeksowanych plików.",
+		"noMatchingFiles": "Żaden plik nie pasuje do filtra.",
+		"fileConflict": "konflikt",
 		"title": "Nadpisania zasobów (Media VFS)",
 		"summaryBadge": "{packs} pakiet(ów) · {files} plik(ów) · {conflicts} konflikt(ów)",
 		"reloadPacks": "↻ Przeładuj pakiety",

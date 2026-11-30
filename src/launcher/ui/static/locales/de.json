@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} Liste(n) gelöscht."
 	},
 	"overrides": {
+		"expandPack": "Dateiliste aufklappen",
+		"collapsePack": "Dateiliste zuklappen",
+		"expandAll": "Alle aufklappen",
+		"collapseAll": "Alle zuklappen",
+		"selectAll": "Alle aktivieren",
+		"selectNone": "Alle deaktivieren",
+		"searchFiles": "Dateien filtern…",
+		"filesEnabled": "{enabled}/{total} aktiv",
+		"noFiles": "Dieses Paket enthält keine indexierten Dateien.",
+		"noMatchingFiles": "Keine Dateien entsprechen dem Filter.",
+		"fileConflict": "Konflikt",
 		"title": "Asset-Überschreibungen (Media VFS)",
 		"summaryBadge": "{packs} Paket(e) · {files} Datei(en) · {conflicts} Konflikt(e)",
 		"reloadPacks": "↻ Pakete neu laden",

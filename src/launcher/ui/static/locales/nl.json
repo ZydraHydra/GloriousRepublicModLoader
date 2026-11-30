@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} lijst(en) verwijderd."
 	},
 	"overrides": {
+		"expandPack": "Bestandslijst uitklappen",
+		"collapsePack": "Bestandslijst inklappen",
+		"expandAll": "Alles uitklappen",
+		"collapseAll": "Alles inklappen",
+		"selectAll": "Alles inschakelen",
+		"selectNone": "Alles uitschakelen",
+		"searchFiles": "Bestanden filteren…",
+		"filesEnabled": "{enabled}/{total} ingeschakeld",
+		"noFiles": "Deze pack heeft geen geïndexeerde bestanden.",
+		"noMatchingFiles": "Geen bestanden komen overeen met het filter.",
+		"fileConflict": "conflict",
 		"title": "Bestandsoverschrijvingen (Media VFS)",
 		"summaryBadge": "{packs} pakket(ten) · {files} bestand(en) · {conflicts} conflict(en)",
 		"reloadPacks": "↻ Pakketten herladen",

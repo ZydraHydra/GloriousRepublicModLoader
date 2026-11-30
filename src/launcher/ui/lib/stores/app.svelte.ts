@@ -60,6 +60,13 @@ export interface ModItem {
 	uiSchema?: UiSchema | null;
 }
 
+export interface VfsPackFile {
+	key: string;
+	display: string;
+	size: number;
+	enabled: boolean;
+}
+
 export interface VfsPack {
 	id: string;
 	displayName: string;
@@ -68,6 +75,7 @@ export interface VfsPack {
 	indexedFiles: number;
 	totalFiles: number;
 	conflictCount: number;
+	files?: VfsPackFile[];
 }
 
 export interface VfsConflict {
@@ -284,6 +292,11 @@ class AppStore {
 	private diagTimer: ReturnType<typeof setInterval> | null = null;
 	private getDiagAutoRefresh: () => boolean = () => false;
 	private latestSavePollInFlight = false;
+	// Guards against stale /api/state responses clobbering newer local edits.
+	private stateGen = 0;
+	// Serializes VFS saves so overlapping toggles can't resolve out of order.
+	private vfsSaveChain: Promise<void> = Promise.resolve();
+	private vfsSaveGen = 0;
 
 	get launchLocked(): boolean {
 		return isLaunchLocked(this.launching, this.diagData?.running);
@@ -303,12 +316,15 @@ class AppStore {
 	}
 
 	async fetchState() {
+		const reqGen = ++this.stateGen;
 		this.setStatus(t('status.discovering'));
 		const qs = this.gameExeInput.trim()
 			? `?game=${encodeURIComponent(this.gameExeInput.trim())}`
 			: '';
 		const resp = await fetch(`/api/state${qs}`);
 		const data = await resp.json();
+		// A newer fetchState() was issued while this one was in flight — drop it.
+		if (reqGen !== this.stateGen) return;
 		if (data.error) {
 			this.setStatus(`Error: ${data.error}`);
 			return;
@@ -438,24 +454,85 @@ class AppStore {
 		}
 	}
 
-	async saveVfsConfig() {
-		const enabledMap: Record<string, boolean> = {};
-		const orderedIds = this.vfs.packs.map((p) => {
-			enabledMap[p.id] = Boolean(p.enabled);
-			return p.id;
-		});
-		const resp = await fetch('/api/vfs', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
-				enabled: this.chkVfsEnabled,
-				orderedIds,
-				enabledMap
-			})
-		});
-		if ((await resp.json()).ok) {
-			this.setStatus(t('status.savedVfsIni'));
-			await this.fetchState();
+	saveVfsConfig(): Promise<void> {
+		// Invalidate any in-flight state reload so it can't overwrite our edits.
+		this.stateGen++;
+		const myGen = ++this.vfsSaveGen;
+		const run = async () => {
+			const enabledMap: Record<string, boolean> = {};
+			const orderedIds = this.vfs.packs.map((p) => {
+				enabledMap[p.id] = Boolean(p.enabled);
+				return p.id;
+			});
+			// The allowlist is just the enabled relative paths (the VFS map keys).
+			// Disabled packs never contribute paths, so turning a pack off purges
+			// its files from the ini.
+			const enabledFiles: string[] = [];
+			for (const p of this.vfs.packs) {
+				if (!p.enabled) continue;
+				for (const f of p.files || []) {
+					if (f.enabled) enabledFiles.push(f.key);
+				}
+			}
+			const resp = await fetch('/api/vfs', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					enabled: this.chkVfsEnabled,
+					orderedIds,
+					enabledMap,
+					enabledFiles
+				})
+			});
+			if ((await resp.json()).ok) {
+				this.setStatus(t('status.savedVfsIni'));
+				if (myGen === this.vfsSaveGen) {
+					await this.fetchState();
+				}
+			}
+		};
+		// Chain so overlapping saves run in order; the last one reflects final state.
+		this.vfsSaveChain = this.vfsSaveChain.then(run, run);
+		return this.vfsSaveChain;
+	}
+
+	// Toggles a single override file's enabled state, then persists.
+	setVfsFileEnabled(packId: string, key: string, enabled: boolean) {
+		const pack = this.vfs.packs.find((p) => p.id === packId);
+		const file = pack?.files?.find((f) => f.key === key);
+		if (!pack || !file || file.enabled === enabled) return;
+		// Activating a child while the pack is off turns the master on, but only
+		// this file is enabled (no cascade to siblings).
+		if (enabled && !pack.enabled) pack.enabled = true;
+		file.enabled = enabled;
+		this.saveVfsConfig();
+	}
+
+	// Master pack toggle: sets the pack enabled state and cascades it to every
+	// file (all on when enabled, all off when disabled), then persists.
+	setPackEnabled(packId: string, enabled: boolean) {
+		const pack = this.vfs.packs.find((p) => p.id === packId);
+		if (!pack) return;
+		pack.enabled = enabled;
+		for (const f of pack.files || []) f.enabled = enabled;
+		this.saveVfsConfig();
+	}
+
+	// Sets enabled state for a set of files in a pack, then persists once.
+	setVfsFilesEnabled(packId: string, keys: string[], enabled: boolean) {
+		const pack = this.vfs.packs.find((p) => p.id === packId);
+		if (!pack?.files) return;
+		const want = new Set(keys);
+		let changed = false;
+		for (const f of pack.files) {
+			if (want.has(f.key) && f.enabled !== enabled) {
+				f.enabled = enabled;
+				changed = true;
+			}
+		}
+		if (changed) {
+			if (enabled && !pack.enabled) pack.enabled = true;
+			this.saveVfsConfig();
 		}
 	}
 

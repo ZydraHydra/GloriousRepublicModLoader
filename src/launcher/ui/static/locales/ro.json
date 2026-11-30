@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} liste șterse."
 	},
 	"overrides": {
+		"expandPack": "Extinde lista de fișiere",
+		"collapsePack": "Restrânge lista de fișiere",
+		"expandAll": "Extinde tot",
+		"collapseAll": "Restrânge tot",
+		"selectAll": "Activează tot",
+		"selectNone": "Dezactivează tot",
+		"searchFiles": "Filtrează fișierele…",
+		"filesEnabled": "{enabled}/{total} active",
+		"noFiles": "Acest pachet nu are fișiere indexate.",
+		"noMatchingFiles": "Niciun fișier nu corespunde filtrului.",
+		"fileConflict": "conflict",
 		"title": "Suprascrieri resurse (Media VFS)",
 		"summaryBadge": "{packs} pachet(e) · {files} fișier(e) · {conflicts} conflict(e)",
 		"reloadPacks": "↻ Reîncarcă pachetele",

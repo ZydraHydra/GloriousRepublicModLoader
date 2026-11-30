@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} lista törölve."
 	},
 	"overrides": {
+		"expandPack": "Fájllista kinyitása",
+		"collapsePack": "Fájllista összecsukása",
+		"expandAll": "Összes kinyitása",
+		"collapseAll": "Összes összecsukása",
+		"selectAll": "Összes engedélyezése",
+		"selectNone": "Összes letiltása",
+		"searchFiles": "Fájlok szűrése…",
+		"filesEnabled": "{enabled}/{total} engedélyezve",
+		"noFiles": "Ez a csomag nem tartalmaz indexelt fájlokat.",
+		"noMatchingFiles": "Egyetlen fájl sem felel meg a szűrőnek.",
+		"fileConflict": "ütközés",
 		"title": "Erőforrás-felülírások (Media VFS)",
 		"summaryBadge": "{packs} csomag · {files} fájl · {conflicts} ütközés",
 		"reloadPacks": "↻ Csomagok újratöltése",

@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Smazáno {count} seznamů."
 	},
 	"overrides": {
+		"expandPack": "Rozbalit seznam souborů",
+		"collapsePack": "Sbalit seznam souborů",
+		"expandAll": "Rozbalit vše",
+		"collapseAll": "Sbalit vše",
+		"selectAll": "Povolit vše",
+		"selectNone": "Zakázat vše",
+		"searchFiles": "Filtrovat soubory…",
+		"filesEnabled": "{enabled}/{total} povoleno",
+		"noFiles": "Tento balíček nemá žádné indexované soubory.",
+		"noMatchingFiles": "Žádné soubory neodpovídají filtru.",
+		"fileConflict": "konflikt",
 		"title": "Přepsání zdrojů (Media VFS)",
 		"summaryBadge": "{packs} balíčků · {files} souborů · {conflicts} konfliktů",
 		"reloadPacks": "↻ Znovu načíst balíčky",

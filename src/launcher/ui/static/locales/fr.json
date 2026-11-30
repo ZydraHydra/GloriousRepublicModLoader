@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} liste(s) supprimée(s)."
 	},
 	"overrides": {
+		"expandPack": "Développer la liste",
+		"collapsePack": "Réduire la liste",
+		"expandAll": "Tout développer",
+		"collapseAll": "Tout réduire",
+		"selectAll": "Tout activer",
+		"selectNone": "Tout désactiver",
+		"searchFiles": "Filtrer les fichiers…",
+		"filesEnabled": "{enabled}/{total} activés",
+		"noFiles": "Ce pack n'a aucun fichier indexé.",
+		"noMatchingFiles": "Aucun fichier ne correspond au filtre.",
+		"fileConflict": "conflit",
 		"title": "Remplacements d'actifs (Media VFS)",
 		"summaryBadge": "{packs} pack(s) · {files} fichier(s) · {conflicts} conflit(s)",
 		"reloadPacks": "↻ Recharger les packs",

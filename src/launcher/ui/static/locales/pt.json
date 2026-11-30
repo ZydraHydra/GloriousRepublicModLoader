@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count} lista(s) eliminada(s)."
 	},
 	"overrides": {
+		"expandPack": "Expandir lista de ficheiros",
+		"collapsePack": "Recolher lista de ficheiros",
+		"expandAll": "Expandir tudo",
+		"collapseAll": "Recolher tudo",
+		"selectAll": "Ativar tudo",
+		"selectNone": "Desativar tudo",
+		"searchFiles": "Filtrar ficheiros…",
+		"filesEnabled": "{enabled}/{total} ativos",
+		"noFiles": "Este pacote não tem ficheiros indexados.",
+		"noMatchingFiles": "Nenhum ficheiro corresponde ao filtro.",
+		"fileConflict": "conflito",
 		"title": "Substituições de recursos (Media VFS)",
 		"summaryBadge": "{packs} pacote(s) · {files} ficheiro(s) · {conflicts} conflito(s)",
 		"reloadPacks": "↻ Recarregar pacotes",

@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "{count}개 목록 삭제됨."
 	},
 	"overrides": {
+		"expandPack": "파일 목록 펼치기",
+		"collapsePack": "파일 목록 접기",
+		"expandAll": "모두 펼치기",
+		"collapseAll": "모두 접기",
+		"selectAll": "모두 활성화",
+		"selectNone": "모두 비활성화",
+		"searchFiles": "파일 필터…",
+		"filesEnabled": "{enabled}/{total} 활성",
+		"noFiles": "이 팩에는 인덱싱된 파일이 없습니다.",
+		"noMatchingFiles": "필터와 일치하는 파일이 없습니다.",
+		"fileConflict": "충돌",
 		"title": "에셋 덮어쓰기 (Media VFS)",
 		"summaryBadge": "{packs}개 팩 · {files}개 파일 · {conflicts}개 충돌",
 		"reloadPacks": "↻ 팩 다시 불러오기",

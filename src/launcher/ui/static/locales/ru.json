@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Удалено плейлистов: {count}."
 	},
 	"overrides": {
+		"expandPack": "Развернуть список файлов",
+		"collapsePack": "Свернуть список файлов",
+		"expandAll": "Развернуть всё",
+		"collapseAll": "Свернуть всё",
+		"selectAll": "Включить всё",
+		"selectNone": "Отключить всё",
+		"searchFiles": "Фильтр файлов…",
+		"filesEnabled": "{enabled}/{total} включено",
+		"noFiles": "В этом пакете нет проиндексированных файлов.",
+		"noMatchingFiles": "Нет файлов, соответствующих фильтру.",
+		"fileConflict": "конфликт",
 		"title": "Переопределение ресурсов (Media VFS)",
 		"summaryBadge": "{packs} пакет(ов) · {files} файл(ов) · {conflicts} конфликт(ов)",
 		"reloadPacks": "↻ Обновить пакеты",

@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "Odstránených {count} zoznamov."
 	},
 	"overrides": {
+		"expandPack": "Rozbaliť zoznam súborov",
+		"collapsePack": "Zbaliť zoznam súborov",
+		"expandAll": "Rozbaliť všetko",
+		"collapseAll": "Zbaliť všetko",
+		"selectAll": "Povoliť všetko",
+		"selectNone": "Zakázať všetko",
+		"searchFiles": "Filtrovať súbory…",
+		"filesEnabled": "{enabled}/{total} povolených",
+		"noFiles": "Tento balíček nemá žiadne indexované súbory.",
+		"noMatchingFiles": "Žiadne súbory nezodpovedajú filtru.",
+		"fileConflict": "konflikt",
 		"title": "Prepísania zdrojov (Media VFS)",
 		"summaryBadge": "{packs} balíkov · {files} súborov · {conflicts} konfliktov",
 		"reloadPacks": "↻ Znova načítať balíky",

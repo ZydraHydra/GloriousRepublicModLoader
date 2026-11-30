@@ -173,6 +173,17 @@
 		"deletedSelectedStatus": "已刪除 {count} 個清單。"
 	},
 	"overrides": {
+		"expandPack": "展開檔案清單",
+		"collapsePack": "摺疊檔案清單",
+		"expandAll": "全部展開",
+		"collapseAll": "全部摺疊",
+		"selectAll": "全部啟用",
+		"selectNone": "全部停用",
+		"searchFiles": "篩選檔案…",
+		"filesEnabled": "{enabled}/{total} 已啟用",
+		"noFiles": "此資源包沒有已索引的檔案。",
+		"noMatchingFiles": "沒有檔案符合篩選條件。",
+		"fileConflict": "衝突",
 		"title": "資源覆蓋 (Media VFS)",
 		"summaryBadge": "{packs} 個套件 · {files} 個檔案 · {conflicts} 個衝突",
 		"reloadPacks": "↻ 重新載入套件",
