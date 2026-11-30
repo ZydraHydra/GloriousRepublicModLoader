@@ -1781,15 +1781,26 @@ void renderBuiltInOverridesView()
             size_t activeCount = 0;
             for (size_t pi = 0; pi < vfs.packs().size(); ++pi) {
                 const auto& pk = vfs.packs()[pi];
-                if (!pk.enabled || pk.indexedFiles == 0) continue;
+                if (!pk.enabled) continue;
                 ++activeCount;
-                ImGui::BulletText("#%zu [%s] %s (%zu/%zu files, %zu conflicts)",
-                                  activeCount,
-                                  pk.source == vfs::PackSource::Workshop ? "Workshop" : "Local",
-                                  pk.displayName.c_str(),
-                                  pk.indexedFiles,
-                                  pk.totalFiles,
-                                  pk.conflictCount);
+                if (pk.indexedFiles == 0) {
+                    // Enabled but contributing nothing (all files overridden by a
+                    // higher-priority pack, or the pack has no files).
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.57f, 0.60f, 1.f));
+                    ImGui::BulletText("#%zu [%s] %s (enabled \xE2\x80\x94 no files loaded: all overridden or empty)",
+                                      activeCount,
+                                      pk.source == vfs::PackSource::Workshop ? "Workshop" : "Local",
+                                      pk.displayName.c_str());
+                    ImGui::PopStyleColor();
+                } else {
+                    ImGui::BulletText("#%zu [%s] %s (%zu/%zu files, %zu conflicts)",
+                                      activeCount,
+                                      pk.source == vfs::PackSource::Workshop ? "Workshop" : "Local",
+                                      pk.displayName.c_str(),
+                                      pk.indexedFiles,
+                                      pk.totalFiles,
+                                      pk.conflictCount);
+                }
             }
             if (activeCount == 0) {
                 ImGui::TextDisabled("No active asset overrides.");

@@ -131,6 +131,36 @@ std::vector<std::string> readBareSectionKeys(const std::string& text, std::strin
     return out;
 }
 
+// Returns true if the text contains a "[name]" section header (case-insensitive).
+// Distinguishes an absent section (legacy config) from a present-but-empty one.
+bool hasBareSection(const std::string& text, std::string_view targetLower)
+{
+    size_t pos = 0;
+    if (text.size() >= 3 &&
+        static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        pos = 3;
+    }
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        if (eol == std::string::npos) eol = text.size();
+        std::string line = text.substr(pos, eol - pos);
+        pos = eol + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        size_t b = 0;
+        while (b < line.size() && (line[b] == ' ' || line[b] == '\t')) ++b;
+        std::string t = line.substr(b);
+        if (t.empty() || t[0] == ';' || t[0] == '#') continue;
+        if (t.front() == '[' && t.back() == ']') {
+            std::string name = t.substr(1, t.size() - 2);
+            for (char& c : name) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (name == targetLower) return true;
+        }
+    }
+    return false;
+}
+
 // Appends a "[name]" section of bare keys (sorted for stable, readable output).
 void appendBareSection(std::string& text, std::string_view name, const std::unordered_set<std::string>& keys)
 {
@@ -435,11 +465,15 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
 
     // Per-file allowlist: [EnabledFiles] holds the relative paths to load (one
     // bare path per line). Anything not listed is irrelevant and never enters
-    // the VFS map.
+    // the VFS map. When the section is entirely absent (legacy config written
+    // before per-file controls existed), fall back to "all files of enabled
+    // packs" so upgraded configs keep loading their overrides.
     std::unordered_set<std::string> enabledFiles;
+    bool perFileAllowlist = false;
     {
         std::string iniRaw;
         if (grml::readFileBytesW(iniPath, iniRaw)) {
+            perFileAllowlist = hasBareSection(iniRaw, "enabledfiles");
             for (auto& k : readBareSectionKeys(iniRaw, "enabledfiles")) {
                 enabledFiles.insert(std::move(k));
             }
@@ -482,10 +516,10 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
             pf.key     = wideToUtf8(f.key);
             pf.display = wideToUtf8(stripMediaPrefix(f.display));
             pf.size    = fileSizeBytes(f.fullPath);
-            // A file only counts as enabled when its pack is enabled AND it is
-            // in the allowlist. This keeps disabled packs from showing (or
-            // re-saving) stale child selections.
-            pf.enabled = pack.enabled && (enabledFiles.find(pf.key) != enabledFiles.end());
+            // A file only counts as enabled when its pack is enabled AND (in
+            // per-file mode) it is in the allowlist. In legacy mode (no
+            // [EnabledFiles] section) every file of an enabled pack is enabled.
+            pf.enabled = pack.enabled && (!perFileAllowlist || enabledFiles.find(pf.key) != enabledFiles.end());
             pack.files.push_back(std::move(pf));
         }
 
@@ -493,7 +527,7 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         if (!pack.enabled) continue;
 
         for (auto& f : files) {
-            if (enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end()) continue;  // not enabled
+            if (perFileAllowlist && enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end()) continue;  // not in allowlist
 
             auto existing = m_map.find(f.key);
             if (existing == m_map.end()) {
