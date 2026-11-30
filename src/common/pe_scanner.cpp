@@ -67,6 +67,14 @@ std::string readRegistryStringW(HKEY root, const wchar_t* subkey, const wchar_t*
     return wideToUtf8(buf);
 }
 
+std::wstring readEnvW(const wchar_t* name)
+{
+    wchar_t buf[4096];
+    const DWORD n = GetEnvironmentVariableW(name, buf, static_cast<DWORD>(_countof(buf)));
+    if (n == 0 || n >= _countof(buf)) return {};
+    return std::wstring(buf, n);
+}
+
 std::vector<std::filesystem::path> parseLibraryFoldersVdf(const std::filesystem::path& vdfPath)
 {
     std::vector<std::filesystem::path> out;
@@ -101,7 +109,14 @@ std::vector<std::filesystem::path> parseLibraryFoldersVdf(const std::filesystem:
                 break;
             }
         }
-        if (key == "path" || isNumericKey) {
+        // Modern libraryfolders.vdf nests an "apps" map of appid -> manifest size
+        // (both pure digits). The legacy format used numeric keys ("1") whose
+        // value was a real path. Only treat a numeric key as a path when its
+        // value actually looks like one (contains a separator); this rejects the
+        // appid/size noise while still supporting the legacy layout.
+        const bool valueLooksLikePath =
+            val.find('/') != std::string_view::npos || val.find('\\') != std::string_view::npos;
+        if (key == "path" || (isNumericKey && valueLooksLikePath)) {
             std::string unescaped;
             unescaped.reserve(val.size());
             for (size_t i = 0; i < val.size(); ++i) {
@@ -466,10 +481,85 @@ bool lookupRuntimeFunctionRva(const PeModuleInfo& pe, uint32_t rva, uint32_t& ou
     return true;
 }
 
-std::vector<std::filesystem::path> discoverSteamLibraries()
+std::filesystem::path linuxPathToWine(const std::filesystem::path& linuxPath)
+{
+    if (linuxPath.empty()) return {};
+    const std::wstring in = linuxPath.wstring();
+
+    // Already a Windows-style path (e.g. "C:\..." or "Z:/...")? Pass through.
+    if (in.size() >= 2 && in[1] == L':') return linuxPath;
+
+    // Treat both '/' and '\\' as separators, normalize to '\\', prefix "Z:".
+    std::wstring out = L"Z:";
+    for (wchar_t c : in) {
+        out.push_back(c == L'/' ? L'\\' : c);
+    }
+    std::error_code ec;
+    std::filesystem::path norm = std::filesystem::weakly_canonical(out, ec);
+    if (ec) return std::filesystem::path(out).lexically_normal();
+    return norm;
+}
+
+std::vector<std::filesystem::path> splitUnixPathList(const std::string& value)
+{
+    std::vector<std::filesystem::path> out;
+    size_t pos = 0;
+    while (pos <= value.size()) {
+        const size_t sep = value.find(':', pos);
+        const size_t end = (sep == std::string::npos) ? value.size() : sep;
+        if (end > pos) {
+            out.emplace_back(utf8ToWide(std::string_view(value.data() + pos, end - pos)));
+        }
+        if (sep == std::string::npos) break;
+        pos = sep + 1;
+    }
+    return out;
+}
+
+std::filesystem::path libraryRootFromInstallPath(const std::filesystem::path& installPath)
+{
+    if (installPath.empty()) return {};
+    std::error_code ec;
+    std::filesystem::path norm = installPath.lexically_normal();
+    // Expect .../steamapps/common/<GameDir>
+    const auto gameDir = norm.filename();
+    const auto common  = norm.parent_path().filename();
+    const auto steamapps = norm.parent_path().parent_path().filename();
+    if (_wcsicmp(common.c_str(), L"common") == 0 &&
+        _wcsicmp(steamapps.c_str(), L"steamapps") == 0 &&
+        !gameDir.empty()) {
+        return norm.parent_path().parent_path().parent_path();
+    }
+    return {};
+}
+
+std::vector<std::filesystem::path> protonLibraryVdfCandidates(
+    const std::filesystem::path& home,
+    const std::filesystem::path& xdgDataHome)
+{
+    std::vector<std::filesystem::path> out;
+    auto addVdf = [&](const std::filesystem::path& steamRoot) {
+        if (steamRoot.empty()) return;
+        out.push_back(steamRoot / L"steamapps" / L"libraryfolders.vdf");
+    };
+
+    const std::filesystem::path dataHome =
+        !xdgDataHome.empty() ? xdgDataHome
+                             : (home.empty() ? std::filesystem::path{} : home / L".local" / L"share");
+
+    // Native Steam (XDG data home), legacy ~/.steam/steam, and Flatpak.
+    addVdf(dataHome / L"Steam");
+    if (!home.empty()) {
+        addVdf(home / L".steam" / L"steam");
+        addVdf(home / L".var" / L"app" / L"com.valvesoftware.Steam" / L".local" / L"share" / L"Steam");
+    }
+    return out;
+}
+
+std::vector<std::filesystem::path> discoverSteamLibraries(std::vector<SteamLibraryProbe>* trace)
 {
     std::vector<std::filesystem::path> roots;
-    auto addUnique = [&](const std::filesystem::path& p) {
+    auto addUnique = [&](const std::filesystem::path& p, const char* source) {
         if (p.empty()) return;
         std::error_code ec;
         std::filesystem::path norm = std::filesystem::weakly_canonical(p, ec);
@@ -477,25 +567,69 @@ std::vector<std::filesystem::path> discoverSteamLibraries()
         for (const auto& existing : roots) {
             if (_wcsicmp(existing.c_str(), norm.c_str()) == 0) return;
         }
-        if (std::filesystem::exists(norm, ec)) {
+        const bool exists = std::filesystem::exists(norm, ec);
+        if (trace) trace->push_back({norm, source, exists});
+        if (exists) {
             roots.push_back(norm);
         }
     };
 
     const std::string hkcuSteam = readRegistryStringW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath");
-    if (!hkcuSteam.empty()) addUnique(utf8ToWide(hkcuSteam));
+    if (!hkcuSteam.empty()) addUnique(utf8ToWide(hkcuSteam), "registry");
 
     const std::string hklmSteam = readRegistryStringW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath");
-    if (!hklmSteam.empty()) addUnique(utf8ToWide(hklmSteam));
+    if (!hklmSteam.empty()) addUnique(utf8ToWide(hklmSteam), "registry");
 
-    addUnique(L"C:\\Program Files (x86)\\Steam");
-    addUnique(L"C:\\Program Files\\Steam");
+    addUnique(L"C:\\Program Files (x86)\\Steam", "hardcoded");
+    addUnique(L"C:\\Program Files\\Steam", "hardcoded");
+
+    // ── Proton / Wine auto-discovery ─────────────────────────────────────────
+    // GRML is a Windows binary; under Proton it runs inside the Wine prefix and
+    // reaches the Linux host filesystem through drive maps (Z: -> /, plus any
+    // custom dosdevices maps such as "s:"). We add Linux-origin Steam libraries
+    // converted to reachable Wine paths so every downstream consumer works as-is.
+    std::error_code ec;
+
+    // 1) Proton environment variables (present in the game process, inherited by
+    //    the injected runtime DLL).
+    for (const auto& rawLib : splitUnixPathList(wideToUtf8(readEnvW(L"STEAM_COMPAT_LIBRARY_PATHS")))) {
+        addUnique(linuxPathToWine(rawLib), "proton-env");
+    }
+    if (auto installRoot = libraryRootFromInstallPath(readEnvW(L"STEAM_COMPAT_INSTALL_PATH"));
+        !installRoot.empty()) {
+        addUnique(linuxPathToWine(installRoot), "proton-env");
+    }
+
+    // 2) Host Steam "libraryfolders.vdf" via the Z: drive, for native, legacy and
+    //    Flatpak install layouts. HOME / XDG_DATA_HOME are Linux paths.
+    const std::filesystem::path linuxHome   = readEnvW(L"HOME");
+    const std::filesystem::path linuxXdg    = readEnvW(L"XDG_DATA_HOME");
+    for (const auto& hostVdf : protonLibraryVdfCandidates(linuxHome, linuxXdg)) {
+        const auto wineVdf = linuxPathToWine(hostVdf);
+        for (const auto& lib : parseLibraryFoldersVdf(wineVdf)) {
+            addUnique(linuxPathToWine(lib), "proton-vdf");
+        }
+    }
+
+    // 3) Mapped-drive scan fallback: probe every drive the prefix exposes (this
+    //    catches custom maps like "s:"). A drive only qualifies as a library root
+    //    when it directly contains a "steamapps" directory; a drive mapped one
+    //    level lower (at "steamapps" itself) cannot be expressed as a library
+    //    root and is instead covered by STEAM_COMPAT_INSTALL_PATH above.
+    const DWORD driveMask = GetLogicalDrives();
+    for (char letter = 'A'; letter <= 'Z'; ++letter) {
+        if ((driveMask & (1u << (letter - 'A'))) == 0) continue;
+        const std::filesystem::path drv = std::filesystem::path(std::wstring(1, letter) + L":\\");
+        if (std::filesystem::is_directory(drv / L"steamapps", ec)) {
+            addUnique(drv, "drive");
+        }
+    }
 
     const size_t initialCount = roots.size();
     for (size_t i = 0; i < initialCount; ++i) {
         const auto vdf = roots[i] / L"steamapps" / L"libraryfolders.vdf";
         for (const auto& lib : parseLibraryFoldersVdf(vdf)) {
-            addUnique(lib);
+            addUnique(lib, "libraryfolders");
         }
     }
     return roots;
@@ -522,22 +656,50 @@ std::filesystem::path discoverWrsrGameExe(const std::filesystem::path& baseDir,
     return {};
 }
 
-std::filesystem::path workshopRootFromGameExe(const std::filesystem::path& gameExe)
+// Pure: derives the same-library workshop dir from a game exe path, or empty if
+// the exe is not in a ".../steamapps/common/<GameDir>" layout. Existence is NOT
+// checked here (callers gate on is_directory and fall back to a cross-library
+// scan), so this stays unit-testable on any OS.
+std::filesystem::path sameLibraryWorkshopRoot(const std::filesystem::path& gameExe)
 {
-    if (!gameExe.empty()) {
-        const auto gameDir = gameExe.parent_path();
-        const auto common  = gameDir.parent_path();
-        if (_wcsicmp(common.filename().c_str(), L"common") == 0) {
-            const auto steamapps = common.parent_path();
-            if (_wcsicmp(steamapps.filename().c_str(), L"steamapps") == 0) {
-                return steamapps / L"workshop" / L"content" / L"784150";
-            }
+    if (gameExe.empty()) return {};
+    const auto gameDir = gameExe.parent_path();
+    const auto common  = gameDir.parent_path();
+    if (_wcsicmp(common.filename().c_str(), L"common") == 0) {
+        const auto steamapps = common.parent_path();
+        if (_wcsicmp(steamapps.filename().c_str(), L"steamapps") == 0) {
+            return steamapps / L"workshop" / L"content" / L"784150";
         }
     }
+    return {};
+}
+
+// True only when the path is a directory that contains at least one entry.
+// A workshop folder that exists but is empty must not count as "found" — callers
+// fall back to scanning other libraries in that case.
+bool isNonEmptyDir(const std::filesystem::path& dir, std::error_code& ec)
+{
+    ec.clear();
+    if (!std::filesystem::is_directory(dir, ec) || ec) return false;
+    std::filesystem::directory_iterator it(dir, ec);
+    if (ec) return false;
+    return it != std::filesystem::directory_iterator{};
+}
+
+std::filesystem::path workshopRootFromGameExe(const std::filesystem::path& gameExe)
+{
+    // Prefer the workshop that lives alongside the game — but only if it truly
+    // exists and holds content. The game and its workshop can be installed to
+    // different Steam libraries, so a missing OR empty same-library dir must fall
+    // through to the cross-library scan.
     std::error_code ec;
+    if (const auto sameLib = sameLibraryWorkshopRoot(gameExe);
+        !sameLib.empty() && isNonEmptyDir(sameLib, ec)) {
+        return sameLib;
+    }
     for (const auto& lib : discoverSteamLibraries()) {
         const auto cand = lib / L"steamapps" / L"workshop" / L"content" / L"784150";
-        if (std::filesystem::is_directory(cand, ec)) {
+        if (isNonEmptyDir(cand, ec)) {
             return cand;
         }
     }
@@ -557,7 +719,7 @@ SteamDefaultPaths discoverSteamDefaultPaths()
             std::filesystem::is_directory(candDir, ec)) {
             steamGameDir = candDir;
             const auto ws = lib / L"steamapps" / L"workshop" / L"content" / L"784150";
-            if (std::filesystem::is_directory(ws, ec)) {
+            if (isNonEmptyDir(ws, ec)) {
                 out.workshopRoot = ws;
             }
             break;
@@ -567,7 +729,7 @@ SteamDefaultPaths discoverSteamDefaultPaths()
     if (out.workshopRoot.empty()) {
         for (const auto& lib : libs) {
             const auto ws = lib / L"steamapps" / L"workshop" / L"content" / L"784150";
-            if (std::filesystem::is_directory(ws, ec)) {
+            if (isNonEmptyDir(ws, ec)) {
                 out.workshopRoot = ws;
                 break;
             }

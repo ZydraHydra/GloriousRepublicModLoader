@@ -99,7 +99,54 @@ struct SteamDefaultPaths {
     std::filesystem::path overridesRoot;
 };
 
-std::vector<std::filesystem::path> discoverSteamLibraries();
+// Pure: derives the same-library workshop dir (".../steamapps/workshop/content/
+// 784150") from a game exe path, or empty if the exe is not in a
+// ".../steamapps/common/<GameDir>" layout. Does not touch the filesystem.
+std::filesystem::path sameLibraryWorkshopRoot(const std::filesystem::path& gameExe);
+
+// True only when the path is a directory containing at least one entry. An
+// existing-but-empty workshop folder must not count as found.
+bool isNonEmptyDir(const std::filesystem::path& dir, std::error_code& ec);
+
+// Parses a Steam "libraryfolders.vdf" and returns the library root paths it
+// contains (native Windows or Linux format strings, converted via utf8ToWide).
+std::vector<std::filesystem::path> parseLibraryFoldersVdf(const std::filesystem::path& vdfPath);
+
+// ── Proton/Wine auto-discovery helpers (pure, unit-testable) ─────────────────
+// Converts a Linux host path to the equivalent Wine/Proton path reachable from
+// inside the prefix (e.g. "/run/media/x/Steam" -> "Z:\run\media\x\Steam").
+// Paths that already look like Windows paths (drive letter + ':') pass through
+// unchanged. Empty input yields an empty path.
+std::filesystem::path linuxPathToWine(const std::filesystem::path& linuxPath);
+
+// Splits a Unix-style ':'-separated path list (e.g. STEAM_COMPAT_LIBRARY_PATHS)
+// into individual paths. Empty segments are skipped. On Windows a drive-letter
+// colon is NOT treated as a separator only when it is part of a segment; this
+// helper is intended for Linux-format env values where ':' is the separator.
+std::vector<std::filesystem::path> splitUnixPathList(const std::string& value);
+
+// Given a Proton STEAM_COMPAT_INSTALL_PATH (the game install dir), returns the
+// Steam library root (the parent of "steamapps") when the path ends with
+// "steamapps/common/<GameDir>"; otherwise returns an empty path.
+std::filesystem::path libraryRootFromInstallPath(const std::filesystem::path& installPath);
+
+// Builds the candidate host "libraryfolders.vdf" paths for a Linux Steam install
+// from HOME / XDG_DATA_HOME (native Steam, ~/.steam/steam, and Flatpak layouts).
+std::vector<std::filesystem::path> protonLibraryVdfCandidates(
+    const std::filesystem::path& home,
+    const std::filesystem::path& xdgDataHome);
+
+// One probed Steam library candidate, for diagnostics on weird setups.
+struct SteamLibraryProbe {
+    std::filesystem::path path;   // the candidate that was tested
+    std::string           source; // "registry", "hardcoded", "proton-env", "proton-vdf", "drive", "libraryfolders"
+    bool                  found{false}; // whether it existed and was accepted
+};
+
+// Discovers Steam library roots. When `trace` is non-null, every probed candidate
+// (accepted or not) is appended to it so callers can log what was found/skipped.
+std::vector<std::filesystem::path> discoverSteamLibraries(
+    std::vector<SteamLibraryProbe>* trace = nullptr);
 std::filesystem::path discoverWrsrGameExe(const std::filesystem::path& baseDir,
                                           const std::filesystem::path& configuredPath);
 std::filesystem::path workshopRootFromGameExe(const std::filesystem::path& gameExe);

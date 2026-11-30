@@ -342,6 +342,19 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         (devEnvLen > 0 && (std::wcscmp(devEnvBuf, L"1") == 0 || _wcsicmp(devEnvBuf, L"true") == 0)) ||
         cfg.getBool("general", "show_dev_settings", false);
     out += std::string("  \"showDevSettings\": ") + (showDevSettings ? "true" : "false") + ",\n";
+    {
+        std::vector<grml::SteamLibraryProbe> probes;
+        grml::discoverSteamLibraries(&probes);
+        out += "  \"steamLibraryProbes\": [\n";
+        for (size_t i = 0; i < probes.size(); ++i) {
+            const auto& pr = probes[i];
+            out += "    {\"path\":\"" + jsonEsc(grml::wideToUtf8(pr.path.wstring())) +
+                   "\",\"source\":\"" + jsonEsc(pr.source) +
+                   "\",\"found\":" + (pr.found ? "true" : "false") + "}";
+            out += (i + 1 < probes.size()) ? ",\n" : "\n";
+        }
+        out += "  ],\n";
+    }
     out += "  \"steamDefaults\": {\n";
     out += "    \"saveRoot\": \"" + jsonEsc(grml::wideToUtf8(steamDefs.saveRoot.wstring())) + "\",\n";
     out += "    \"workshopRoot\": \"" + jsonEsc(grml::wideToUtf8(steamDefs.workshopRoot.wstring())) + "\",\n";

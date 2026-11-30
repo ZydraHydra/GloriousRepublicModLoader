@@ -1820,7 +1820,10 @@ void renderBuiltInLogView()
                 ImVec4 col(0.85f, 0.83f, 0.76f, 1.f);
                 if (e.level == GRML_LOG_WARN) col = ImVec4(0.95f, 0.76f, 0.30f, 1.f);
                 else if (e.level == GRML_LOG_ERROR) col = ImVec4(0.95f, 0.38f, 0.35f, 1.f);
-                ImGui::TextColored(col, "[%s] [%s] %s", e.timestamp, e.component.c_str(), e.message.c_str());
+                // Wrap long lines (e.g. full paths) instead of clipping at the edge.
+                ImGui::PushStyleColor(ImGuiCol_Text, col);
+                ImGui::TextWrapped("[%s] [%s] %s", e.timestamp, e.component.c_str(), e.message.c_str());
+                ImGui::PopStyleColor();
             }
         }
         if (g_fontMono) ImGui::PopFont();

@@ -244,8 +244,26 @@ set_target_properties(grml_tests PROPERTIES
 if(MSVC)
     target_compile_options(grml_tests PRIVATE /W4 /WX- /MP /wd4100)
 endif()
+
+add_executable(grml_proton_tests
+    tests/proton_discovery_test.cpp
+)
+target_link_libraries(grml_proton_tests PRIVATE grml_common)
+target_include_directories(grml_proton_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+set_target_properties(grml_proton_tests PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+if(MSVC)
+    target_compile_options(grml_proton_tests PRIVATE /W4 /WX- /MP /wd4100)
+endif()
+
 add_custom_target(run_tests
     COMMAND grml_tests
-    DEPENDS grml_tests
+    COMMAND grml_proton_tests
+    DEPENDS grml_tests grml_proton_tests
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )

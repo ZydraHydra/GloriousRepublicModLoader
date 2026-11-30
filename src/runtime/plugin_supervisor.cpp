@@ -747,6 +747,36 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
 
     // Resolve dev-mode / shared path overrides (saves, workshop, workshop_wip, media_overrides)
     const EffectiveGamePaths effPaths = resolveEffectiveGamePaths(g_gameExePath, grmlIni);
+
+    // Log every Steam library candidate probed (accepted + skipped) so weird
+    // setups — split game/workshop libraries, Proton drive maps — are verifiable
+    // from grml.log.
+    {
+        std::vector<SteamLibraryProbe> probes;
+        discoverSteamLibraries(&probes);
+        size_t foundCount = 0;
+        for (const auto& pr : probes) foundCount += pr.found ? 1u : 0u;
+        logger::logMessage(GRML_LOG_INFO, "Discovery",
+                           "Steam libraries: %zu/%zu candidates found", foundCount, probes.size());
+        for (const auto& pr : probes) {
+            logger::logMessage(pr.found ? GRML_LOG_INFO : GRML_LOG_WARN, "Discovery",
+                               "  [%s] %s  (%s)",
+                               pr.found ? "FOUND" : "skip ",
+                               wideToUtf8(pr.path.wstring()).c_str(), pr.source.c_str());
+        }
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "Resolved paths:");
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "  gameDir  ='%s'",
+                           wideToUtf8(g_gameExePath.parent_path().wstring()).c_str());
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "  workshop ='%s'",
+                           wideToUtf8(effPaths.workshopRoot.wstring()).c_str());
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "  wip      ='%s'",
+                           wideToUtf8(effPaths.workshopWipRoot.wstring()).c_str());
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "  save     ='%s'",
+                           wideToUtf8(effPaths.saveRoot.wstring()).c_str());
+        logger::logMessage(GRML_LOG_INFO, "Discovery", "  overrides='%s'",
+                           wideToUtf8(effPaths.overridesRoot.wstring()).c_str());
+    }
+
     vfs_redirect::DevPathOverrides devOverrides;
     if (effPaths.devMode) {
         devOverrides.enabled = true;
