@@ -392,6 +392,7 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         out += "    {\n";
         out += "      \"id\": \"" + jsonEsc(p.id) + "\",\n";
         out += "      \"name\": \"" + jsonEsc(p.name) + "\",\n";
+        out += "      \"displayName\": \"" + jsonEsc(p.displayName) + "\",\n";
         out += "      \"version\": \"" + jsonEsc(p.version) + "\",\n";
         out += "      \"author\": \"" + jsonEsc(p.author) + "\",\n";
         out += "      \"description\": \"" + jsonEsc(p.description) + "\",\n";
@@ -934,20 +935,6 @@ std::string readWorkshopItemTypeLabel(const std::filesystem::path& itemDir)
     return val;
 }
 
-// Reads the human-readable workshop item name ($ITEM_NAME) from workshopconfig.ini.
-std::string readWorkshopItemTitle(const std::filesystem::path& itemDir)
-{
-    std::string raw;
-    if (!grml::readFileBytesW(itemDir / L"workshopconfig.ini", raw)) return {};
-    const size_t pos = raw.find("$ITEM_NAME");
-    if (pos == std::string::npos) return {};
-    const size_t q1 = raw.find('"', pos);
-    if (q1 == std::string::npos) return {};
-    const size_t q2 = raw.find('"', q1 + 1);
-    if (q2 == std::string::npos || q2 <= q1 + 1) return {};
-    return raw.substr(q1 + 1, q2 - (q1 + 1));
-}
-
 struct SaveStatsMeta {
     int         year{0};
     int         day{0};
@@ -1234,7 +1221,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                         it->second.itemType = readWorkshopItemTypeLabel(workshopRoot / grml::utf8ToWide(id));
                     }
                     if (it->second.title.empty()) {
-                        it->second.title = readWorkshopItemTitle(workshopRoot / grml::utf8ToWide(id));
+                        it->second.title = grml::readWorkshopItemTitle(workshopRoot / grml::utf8ToWide(id));
                     }
                     InstalledModRef im;
                     im.id       = id;

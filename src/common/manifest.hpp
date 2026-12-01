@@ -20,6 +20,11 @@ enum class PluginLoaderKind {
 struct DiscoveredPlugin {
     std::string               id;
     std::string               name;
+    // Display-only label: the Steam Workshop item name ($ITEM_NAME) when the
+    // plugin lives in a Workshop item, "" otherwise. Consumers that render a mod
+    // title should use `displayName` when set and fall back to `name`. Never use
+    // this for ids, paths, INI resolution or the legacy RML/Tesmio init args.
+    std::string               displayName;
     std::string               version;
     std::string               author;
     std::string               description;

@@ -1471,11 +1471,14 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         // Auto-register zero-code declarative UI schema (.ui.json / .ui.yaml / settingsUi)
         // OR auto-built INI settings UI for external/legacy mods without a custom GRML tab.
         if (rec.loaded && !rec.meta.hasGrmlInit && !overlay::hasRegisteredTabForPlugin(rec.meta.id)) {
-            UiSchema schema = discoverModUiSchema(rec.meta.dllPath, rec.meta.manifestPath, rec.meta.name);
+            // Display-only Workshop title when the mod ships in a Steam item.
+            const std::string& displayTitle =
+                rec.meta.displayName.empty() ? rec.meta.name : rec.meta.displayName;
+            UiSchema schema = discoverModUiSchema(rec.meta.dllPath, rec.meta.manifestPath, displayTitle);
             if (schema.valid) {
                 applyModUiTranslations(schema, rec.meta.dllPath, g_activeLanguage);
                 const int32_t tid = overlay::registerExternalUiSchemaTab(
-                    rec.meta.id, rec.meta.name, rec.meta.dllPath, rec.meta.manifestPath, schema);
+                    rec.meta.id, displayTitle, rec.meta.dllPath, rec.meta.manifestPath, schema);
                 if (tid >= 0) {
                     logger::logMessage(GRML_LOG_INFO, "OverlayHub",
                                        "%s UI tab for '%s' -> %s (%zu controls)",
@@ -1492,7 +1495,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     for (const auto& rec : records) {
         overlay::LoadedModSummary s;
         s.id        = rec.meta.id;
-        s.name      = rec.meta.name;
+        s.name      = rec.meta.displayName.empty() ? rec.meta.name : rec.meta.displayName;
         s.version   = rec.meta.version;
         s.author    = rec.meta.author;
         s.loaderApi = loaderKindDisplayName(rec.meta);

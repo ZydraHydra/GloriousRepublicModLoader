@@ -966,6 +966,11 @@ void updateCachedModsFromDiscoverJson(const std::string& discoverJson)
         CachedModRef m;
         m.id      = item.get("id") ? item.get("id")->asString() : "";
         m.name    = item.get("name") ? item.get("name")->asString() : "";
+        // Crash attribution is a display surface: prefer the Workshop title.
+        if (const auto* dn = item.get("displayName")) {
+            const std::string display = dn->asString();
+            if (!display.empty()) m.name = display;
+        }
         m.dllPath = item.get("dllPath") ? item.get("dllPath")->asString() : "";
         if (!m.id.empty()) g_cachedMods.push_back(std::move(m));
     }

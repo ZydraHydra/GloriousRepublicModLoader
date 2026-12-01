@@ -48,6 +48,11 @@ std::string  wideToUtf8(std::wstring_view w);
 bool readFileBytesW(const std::filesystem::path& path, std::string& outBytes);
 bool writeFileBytesW(const std::filesystem::path& path, std::string_view bytes);
 
+// Reads the human-readable Workshop item name ($ITEM_NAME) from an item's
+// workshopconfig.ini (UTF-8). Returns "" when the file, key or value is missing.
+// Display-only helper: never use this for identity or path resolution.
+std::string readWorkshopItemTitle(const std::filesystem::path& workshopItemDir);
+
 // Resolves %LOCALAPPDATA%\GRML (creating it if needed), falling back to fallbackDir.
 std::filesystem::path getAppDataDir(const std::filesystem::path& fallbackDir = {});
 

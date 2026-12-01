@@ -443,6 +443,36 @@ DiscoveryResult discoverAllPlugins(const std::filesystem::path& loaderBaseDir,
         }
     }
 
+    // Display-only Workshop titles: the launcher and the in-game F9 hub label
+    // mods with the human-readable Steam item name ($ITEM_NAME in the item's
+    // workshopconfig.ini). `name` is left untouched so ids, paths, INI
+    // resolution and the legacy RML/Tesmio `name` argument stay byte-identical;
+    // UI code prefers `displayName` and falls back to `name`.
+    if (!effPaths.workshopRoot.empty()) {
+        std::unordered_map<std::string, size_t> pluginsPerItem;
+        for (const auto& p : result.plugins) {
+            if (!p.workshopId.empty()) ++pluginsPerItem[p.workshopId];
+        }
+
+        std::unordered_map<std::string, std::string> titleByItem;
+        for (auto& p : result.plugins) {
+            if (p.workshopId.empty()) continue;
+            auto [it, inserted] = titleByItem.try_emplace(p.workshopId);
+            if (inserted) {
+                it->second = readWorkshopItemTitle(effPaths.workshopRoot / utf8ToWide(p.workshopId));
+            }
+            if (it->second.empty()) continue;
+            if (pluginsPerItem[p.workshopId] > 1) {
+                // Multi-DLL packs share one Workshop item, so keep the rows
+                // distinct by appending the DLL stem ("WR ViAs · wr_vias").
+                const std::string stem = wideToUtf8(p.dllPath.stem().wstring());
+                p.displayName          = it->second + " \xC2\xB7 " + stem;
+            } else {
+                p.displayName = it->second;
+            }
+        }
+    }
+
     return result;
 }
 

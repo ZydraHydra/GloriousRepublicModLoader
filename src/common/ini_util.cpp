@@ -97,6 +97,42 @@ bool readFileBytesW(const std::filesystem::path& path, std::string& outBytes)
     return totalRead == static_cast<DWORD>(sz.QuadPart);
 }
 
+std::string readWorkshopItemTitle(const std::filesystem::path& workshopItemDir)
+{
+    if (workshopItemDir.empty()) {
+        return {};
+    }
+    std::string raw;
+    if (!readFileBytesW(workshopItemDir / L"workshopconfig.ini", raw)) {
+        return {};
+    }
+    const size_t pos = raw.find("$ITEM_NAME");
+    if (pos == std::string::npos) {
+        return {};
+    }
+    const size_t q1 = raw.find('"', pos);
+    if (q1 == std::string::npos) {
+        return {};
+    }
+    const size_t q2 = raw.find('"', q1 + 1);
+    if (q2 == std::string::npos || q2 <= q1 + 1) {
+        return {};
+    }
+    // Titles are rendered in single-line lists/tabs: flatten control whitespace
+    // and cap the length so a malformed config can never break the layout.
+    constexpr size_t kMaxTitleBytes = 160;
+    std::string title;
+    title.reserve(std::min(kMaxTitleBytes, q2 - q1 - 1));
+    for (size_t i = q1 + 1; i < q2 && title.size() < kMaxTitleBytes; ++i) {
+        char c = raw[i];
+        if (c == '\r' || c == '\n' || c == '\t') {
+            c = ' ';
+        }
+        title += c;
+    }
+    return trimView(title);
+}
+
 bool writeFileBytesW(const std::filesystem::path& path, std::string_view bytes)
 {
     backupConfigFile(path);

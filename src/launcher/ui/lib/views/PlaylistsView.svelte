@@ -472,7 +472,7 @@
 								<div class="pl-mod-chips">
 									{#each matchedMods as m (m.id)}
 										<span class="pl-chip" class:pl-chip-on={m.enabled} title={m.id}>
-											{m.name}
+											{m.displayName?.trim() || m.name}
 										</span>
 									{/each}
 								</div>

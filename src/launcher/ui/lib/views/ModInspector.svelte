@@ -237,6 +237,8 @@
 {#if !mod}
 	<EmptyState message={t('inspector.emptySelection')} />
 {:else}
+	{@const modTitle =
+		(mod.displayName && mod.displayName.trim()) || (mod.name && mod.name.trim()) || mod.id}
 	{@const subParts = [
 		mod.author && mod.author !== 'Unknown' ? t('inspector.byAuthor', { author: mod.author }) : '',
 		mod.version && mod.version !== 'unversioned' ? `v${mod.version}` : ''
@@ -249,12 +251,12 @@
 				<img
 					class="insp-thumb"
 					src="/api/mod-image?path={encodeURIComponent(mod.imagePath)}"
-					alt={mod.name}
+					alt={modTitle}
 				/>
 			{/if}
 			<div class="insp-hero-body">
 				<h2>
-					{mod.name}
+					{modTitle}
 					<Badge variant={abiBadgeVariant(mod.abi)}>{mod.abi}</Badge>
 					{#if verInfo}
 						<Badge variant={verInfo.mismatch ? 'warn' : 'default'} title={verInfo.tooltip}>

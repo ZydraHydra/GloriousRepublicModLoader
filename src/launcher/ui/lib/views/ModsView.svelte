@@ -51,6 +51,7 @@
 			}
 			if (!q) return true;
 			return (
+				(m.displayName || '').toLowerCase().includes(q) ||
 				m.name.toLowerCase().includes(q) ||
 				m.id.toLowerCase().includes(q) ||
 				(m.author || '').toLowerCase().includes(q) ||
@@ -79,7 +80,8 @@
 		const pos = new Map<string, number>();
 		for (const m of enabled) pos.set(m.id, m.userRank ?? Number.MAX_SAFE_INTEGER);
 		const p = (id: string) => pos.get(id) ?? Number.MAX_SAFE_INTEGER;
-		const name = (id: string) => byId.get(id)?.name?.trim() || id;
+		const name = (id: string) =>
+			byId.get(id)?.displayName?.trim() || byId.get(id)?.name?.trim() || id;
 
 		const reasons = new Map<string, string[]>();
 		const add = (id: string, msg: string) => {
@@ -220,7 +222,8 @@
 		{#each filteredMods as mod (mod.id)}
 			{@const supportedVersions = (mod.supportedGameVersions || []).filter(Boolean)}
 			{@const hasBadVersion = Boolean(mod.gameVersionMismatch) || supportedVersions.length === 0}
-			{@const displayName = mod.name && mod.name.trim() ? mod.name.trim() : mod.id}
+			{@const displayName =
+				(mod.displayName && mod.displayName.trim()) || (mod.name && mod.name.trim()) || mod.id}
 			{@const subParts = [
 				mod.author && mod.author !== 'Unknown' ? mod.author : '',
 				mod.version && mod.version !== 'unversioned' ? `v${mod.version}` : '',

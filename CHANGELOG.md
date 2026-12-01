@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Workshop Titles in the UI
+- **Steam Workshop item names as mod titles:** The launcher Mods list, Mod Inspector, load-order tooltips and playlist chips, plus the in-game F9 *Loaded Mods* table and auto-generated settings tab labels, now display the Workshop item title (`$ITEM_NAME` from the item's `workshopconfig.ini`) instead of the DLL filename. Multi-DLL Workshop items read `Title · dll_stem` so rows stay distinguishable, and non-Workshop plugins keep their current labels. Display-only: mod ids, DLL/INI paths, `grml.ini` keys, INI resolution and the legacy RML/Tesmio init arguments are unchanged.
+
 ## Glorious Republic Mod Loader (GRML) v2.1.0
 
 ### Custom Mod Load Order (Launcher)

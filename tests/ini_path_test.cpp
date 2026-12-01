@@ -143,6 +143,60 @@ TEST(PrimaryAndBackup_ConsistentAfterSave)
     fs::remove_all(tmp);
 }
 
+// ── Workshop item title ($ITEM_NAME) tests ───────────────────────────────────
+
+TEST(WorkshopTitle_ReadsQuotedItemName)
+{
+    auto tmp = fs::temp_directory_path() / "grml_test_ws_title";
+    fs::create_directories(tmp);
+    grml::writeFileBytesW(tmp / "workshopconfig.ini",
+                          "$ITEM_TYPE\t\"WORKSHOP_ITEMTYPE_MOD\"\r\n"
+                          "$ITEM_NAME\t\"Realism Overhaul\"\r\n"
+                          "$ITEM_DESC\t\"Changes things\"\r\n");
+
+    EXPECT(grml::readWorkshopItemTitle(tmp) == "Realism Overhaul");
+
+    fs::remove_all(tmp);
+}
+
+TEST(WorkshopTitle_MissingFileOrKeyReturnsEmpty)
+{
+    auto tmp = fs::temp_directory_path() / "grml_test_ws_title_missing";
+    fs::create_directories(tmp);
+    EXPECT(grml::readWorkshopItemTitle(tmp).empty());
+
+    grml::writeFileBytesW(tmp / "workshopconfig.ini", "$ITEM_TYPE \"WORKSHOP_ITEMTYPE_MOD\"\r\n");
+    EXPECT(grml::readWorkshopItemTitle(tmp).empty());
+
+    grml::writeFileBytesW(tmp / "workshopconfig.ini", "$ITEM_NAME \"\"\r\n");
+    EXPECT(grml::readWorkshopItemTitle(tmp).empty());
+
+    fs::remove_all(tmp);
+}
+
+TEST(WorkshopTitle_TrimsAndFlattensWhitespace)
+{
+    auto tmp = fs::temp_directory_path() / "grml_test_ws_title_trim";
+    fs::create_directories(tmp);
+    grml::writeFileBytesW(tmp / "workshopconfig.ini", "$ITEM_NAME \"  Spaced\r\nTitle\t\"\r\n");
+
+    EXPECT(grml::readWorkshopItemTitle(tmp) == "Spaced  Title");
+
+    fs::remove_all(tmp);
+}
+
+TEST(WorkshopTitle_KeepsUtf8Bytes)
+{
+    auto tmp = fs::temp_directory_path() / "grml_test_ws_title_utf8";
+    fs::create_directories(tmp);
+    // "Ökonomie" in UTF-8, as written by the game / packaging script.
+    grml::writeFileBytesW(tmp / "workshopconfig.ini", "$ITEM_NAME \"\xC3\x96konomie\"\r\n");
+
+    EXPECT(grml::readWorkshopItemTitle(tmp) == "\xC3\x96konomie");
+
+    fs::remove_all(tmp);
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 int main()

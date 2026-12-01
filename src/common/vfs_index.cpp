@@ -174,19 +174,6 @@ void appendBareSection(std::string& text, std::string_view name, const std::unor
     }
 }
 
-std::string parseWorkshopTitle(const std::wstring& workshopDir)
-{
-    std::string content;
-    if (!readFileBytesW(workshopDir + L"\\workshopconfig.ini", content)) return {};
-    const size_t pos = content.find("$ITEM_NAME");
-    if (pos == std::string::npos) return {};
-    const size_t q1 = content.find('"', pos);
-    if (q1 == std::string::npos) return {};
-    const size_t q2 = content.find('"', q1 + 1);
-    if (q2 == std::string::npos || q2 <= q1 + 1) return {};
-    return content.substr(q1 + 1, q2 - (q1 + 1));
-}
-
 size_t countFilesRecursive(const std::wstring& baseDir)
 {
     WIN32_FIND_DATAW ffd{};
@@ -357,7 +344,7 @@ void scanWorkshopPacks(const std::filesystem::path& wsRootPath, std::vector<Pack
         }
 
         const std::string wsIdUtf8 = wideToUtf8(ffd.cFileName);
-        const std::string title    = parseWorkshopTitle(packRoot);
+        const std::string title    = readWorkshopItemTitle(std::filesystem::path(packRoot));
         PackInfo info;
         info.id          = "ws:" + wsIdUtf8;
         info.displayName = title.empty() ? ("Workshop " + wsIdUtf8) : (title + " [" + wsIdUtf8 + "]");

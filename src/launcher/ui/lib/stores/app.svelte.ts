@@ -35,6 +35,9 @@ export interface UiSchema {
 export interface ModItem {
 	id: string;
 	name: string;
+	// Display-only Steam Workshop item title. Empty for non-Workshop mods; UI
+	// code should render `displayName || name` and never use it as a key.
+	displayName?: string;
 	version: string;
 	author: string;
 	description: string;
