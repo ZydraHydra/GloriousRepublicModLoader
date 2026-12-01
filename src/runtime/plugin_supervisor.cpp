@@ -1403,6 +1403,10 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         if (rec.loaded && rec.module && rec.meta.loaderKind == PluginLoaderKind::TesmioLegacy &&
             rec.meta.hasTsmStart) {
             if (!compat::invokeTesmioStart(rec.module, rec.meta.id, rec.status)) {
+                // Mark failed unconditionally so the F9 Loaded Mods list colors the
+                // row red. The unload below only runs for pure Tesmio mods; a hybrid
+                // Tesmio+RML mod stays loaded but must still report failure.
+                rec.failed = true;
                 hooks::rollbackPluginHooks(rec.meta.id);
                 compat::rollbackPluginHooks(rec.meta.id);
                 if (!rec.meta.hasGrmlInit && !rec.meta.hasRmlLoad) {
@@ -1416,9 +1420,12 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                     sehFreeLibrary(rec.module, &freeExc);
                     rec.module = nullptr;
                     rec.loaded = false;
-                    rec.failed = true;
                     logger::logMessage(GRML_LOG_WARN, "Supervisor",
                                        "Unloaded failed plugin '%s' (%s)",
+                                       rec.meta.id.c_str(), rec.status.c_str());
+                } else {
+                    logger::logMessage(GRML_LOG_WARN, "Supervisor",
+                                       "Plugin '%s' failed at start but kept loaded (%s)",
                                        rec.meta.id.c_str(), rec.status.c_str());
                 }
             }
