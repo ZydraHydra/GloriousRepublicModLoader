@@ -54,8 +54,8 @@ Passing `--mcp` enables `/mcp` for that process without modifying `grml.ini`.
 - `set_mods_enabled` — Enable or disable mod IDs in `grml.ini` `[plugins]` (comment-preserving).
 - `list_playlists` — List saved playlists from `grml_playlists.json`.
 - `apply_playlist` — Apply a named playlist to `grml.ini` `[plugins]`.
-- `get_mod_ini` — Read a mod's `.ini` sections, key/value pairs, and `rawText` (by `modId` or `iniPath`).
-- `set_mod_ini` — Update `[section] key=value` pairs (comment-preserving) or write `rawText`.
+- `get_mod_ini` — Read a mod's `.ini` sections, key/value pairs, and `rawText` (by `modId` or `iniPath`). Resolves to the canonical `%LOCALAPPDATA%\GRML\configs\<id>.ini` (seeded from the mod default) when present.
+- `set_mod_ini` — Update `[section] key=value` pairs (comment-preserving) or write `rawText`. Writes the canonical `configs\<id>.ini`, creating it (seeded from the mod default) on first write.
 - `get_vfs_overrides` — Inspect Media VFS packs, order, and conflicts.
 - `set_vfs_overrides` — Update `grml_vfs.ini` enabled state, pack order, and per-pack toggles.
 

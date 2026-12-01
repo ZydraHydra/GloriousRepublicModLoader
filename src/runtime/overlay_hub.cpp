@@ -562,7 +562,15 @@ int32_t GRML_CALL uiRegisterDeclarativeIniTab(const GrmlDeclarativeIniTabDesc* d
                             : (std::string(desc->plugin_id) + ".ini");
     {
         std::lock_guard lock(g_tabsMutex);
-        tab.iniPath = grml::resolveRelativeIniPath(desc->plugin_id, fname, g_pluginDllDirs, g_pluginsDir);
+        const std::filesystem::path defIni =
+            grml::resolveRelativeIniPath(desc->plugin_id, fname, g_pluginDllDirs, g_pluginsDir);
+        tab.iniPath = grml::resolvePluginConfigPath(g_dataRoot, desc->plugin_id);
+        if (tab.iniPath.empty() || !std::filesystem::exists(tab.iniPath)) {
+            tab.iniPath = defIni;
+            if (!tab.iniPath.empty() && !g_dataRoot.empty())
+                grml::ensurePluginConfigSeeded(
+                    grml::resolvePluginConfigPath(g_dataRoot, desc->plugin_id), tab.iniPath);
+        }
     }
 
     for (uint32_t i = 0; i < desc->field_count; ++i) {
@@ -2837,7 +2845,12 @@ int32_t registerExternalUiSchemaTab(const std::string& pluginId,
     tab.pluginId          = pluginId;
     tab.title             = schema.tabTitle.empty() ? fallbackTitle : schema.tabTitle;
     tab.mainMenuAvailable = schema.mainMenuAvailable ? 1u : 0u;
-    tab.iniPath           = findModIniPath(dllPath, manifestPath, &schema);
+    tab.iniPath           = grml::resolvePluginConfigPath(g_dataRoot, pluginId);
+    if (tab.iniPath.empty() || !std::filesystem::exists(tab.iniPath)) {
+        tab.iniPath = findModIniPath(dllPath, manifestPath, &schema);
+        if (!tab.iniPath.empty() && !g_dataRoot.empty())
+            grml::ensurePluginConfigSeeded(grml::resolvePluginConfigPath(g_dataRoot, pluginId), tab.iniPath);
+    }
 
     for (const auto& c : schema.controls) {
         DeclarativeFieldRuntime rf;

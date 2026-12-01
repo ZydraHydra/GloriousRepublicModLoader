@@ -51,6 +51,23 @@ bool writeFileBytesW(const std::filesystem::path& path, std::string_view bytes);
 // Resolves %LOCALAPPDATA%\GRML (creating it if needed), falling back to fallbackDir.
 std::filesystem::path getAppDataDir(const std::filesystem::path& fallbackDir = {});
 
+// Sanitizes a plugin id into a safe file stem (A-Z a-z 0-9 . _ -; others -> '_').
+// Returns "" when the result would be empty.
+std::string sanitizePluginIdStem(std::string_view pluginId);
+
+// Resolves the canonical, update-safe per-plugin config path
+// `%LOCALAPPDATA%\GRML\configs\<sanitized id>.ini` (creating the configs dir).
+// This is the single source of truth for where a mod's user-modified settings live.
+// Returns an empty path when dataRoot is empty or the id sanitizes to nothing.
+std::filesystem::path resolvePluginConfigPath(const std::filesystem::path& dataRoot,
+                                              std::string_view pluginId);
+
+// Seeds `canonicalPath` from `defaultIniPath` when the canonical file is missing
+// (copy-once). No-op when the canonical already exists or the default is absent.
+// Returns true when the canonical exists afterwards.
+bool ensurePluginConfigSeeded(const std::filesystem::path& canonicalPath,
+                              const std::filesystem::path& defaultIniPath);
+
 struct IniKeyUpdate {
     std::string section;
     std::string key;

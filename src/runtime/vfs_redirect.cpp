@@ -1,7 +1,9 @@
 #include "runtime/vfs_redirect.hpp"
 #include "runtime/hook_manager.hpp"
 #include "runtime/ring_logger.hpp"
+#include "runtime/config_registry.hpp"
 #include "common/vfs_index.hpp"
+#include "common/ini_util.hpp"
 
 #include <windows.h>
 #include <MinHook.h>
@@ -56,6 +58,7 @@ std::atomic<bool>     g_active{false};
 std::atomic<bool>     g_devActive{false};
 std::atomic<uint64_t> g_redirectHits{0};
 std::atomic<uint64_t> g_devRedirectHits{0};
+std::atomic<bool>     g_trace{false};
 
 struct DevRule {
     bool    active{false};
@@ -174,6 +177,17 @@ HANDLE WINAPI detourCreateFileA(LPCSTR                lpFileName,
                             (dwCreationDisposition == OPEN_EXISTING);
     wchar_t wideIn[kNormBufCap];
     wchar_t normBuf[kNormBufCap];
+    wchar_t cfgBuf[kNormBufCap];
+    if (lpFileName) {
+        const int wLen0 = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+        if (wLen0 > 0) {
+            if (const wchar_t* cr = tryResolveConfigW(wideIn, cfgBuf, !isReadOnly)) {
+                ScopedBypass bypass;
+                return CreateFileW(cr, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+                                   dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+            }
+        }
+    }
     if (isReadOnly) {
         if (const wchar_t* redirected = tryResolveA(lpFileName, wideIn, normBuf)) {
             ScopedBypass bypass;
@@ -204,8 +218,13 @@ HANDLE WINAPI detourCreateFile2(LPCWSTR                           lpFileName,
     const bool isReadOnly = ((dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) == 0) &&
                             (dwCreationDisposition == OPEN_EXISTING);
     wchar_t normBuf[kNormBufCap];
+    wchar_t cfgBuf[kNormBufCap];
     bool redirected = false;
-    if (isReadOnly) {
+    if (const wchar_t* cr = tryResolveConfigW(lpFileName, cfgBuf, !isReadOnly)) {
+        lpFileName = cr;
+        redirected = true;
+    }
+    if (!redirected && isReadOnly) {
         if (const wchar_t* r = tryResolveReadOnlyW(lpFileName, normBuf)) {
             lpFileName = r;
             redirected = true;
@@ -487,11 +506,79 @@ const wchar_t* tryResolveDevPathW(const wchar_t* lpFileName,
     return nullptr;
 }
 
+static void traceConfig(const wchar_t* in, const wchar_t* out, bool isWrite) noexcept
+{
+    if (!g_trace.load(std::memory_order_relaxed)) return;
+    logger::logMessage(GRML_LOG_INFO, "ConfigTrace",
+                       "%s  '%s' -> '%s'",
+                       isWrite ? "WRITE" : "READ ",
+                       wideToUtf8(in).c_str(), wideToUtf8(out).c_str());
+}
+
+const wchar_t* tryResolveConfigW(const wchar_t* lpFileName,
+                                 wchar_t (&outBuf)[kNormBufCap],
+                                 bool isWriteOpen) noexcept
+{
+    if (g_bypassDepth > 0 || !lpFileName || !*lpFileName) return nullptr;
+
+    // Cheap gate: only .ini files are ever eligible.
+    const size_t len0 = std::wcslen(lpFileName);
+    if (len0 < 4) return nullptr;
+    const wchar_t c3 = toLowerAscii(lpFileName[len0 - 3]);
+    const wchar_t c2 = toLowerAscii(lpFileName[len0 - 2]);
+    const wchar_t c1 = toLowerAscii(lpFileName[len0 - 1]);
+    if (lpFileName[len0 - 4] != L'.' || c3 != L'i' || c2 != L'n' || c1 != L'i') return nullptr;
+
+    // Normalize (absolute) for the registry key.
+    wchar_t absBuf[kNormBufCap]{};
+    const DWORD n = GetFullPathNameW(lpFileName, kNormBufCap, absBuf, nullptr);
+    if (n == 0 || n >= kNormBufCap) return nullptr;
+    const std::wstring key = grml::normalizeConfigKey(absBuf);
+
+    // Never touch game config / save paths.
+    if (grml::isGameOrSavePath(key)) return nullptr;
+
+    const auto& reg = grml::ConfigRegistry::get();
+    const grml::ConfigRedirectEntry* e = reg.lookup(key);
+    if (!e) return nullptr;
+
+    // Already the canonical file -> pass through.
+    const std::wstring canonKey = grml::normalizeConfigKey(e->canonicalPath.wstring());
+    if (key == canonKey) return nullptr;
+
+    std::error_code ec;
+    if (isWriteOpen) {
+        // First write creates the canonical (seeded from the mod default).
+        if (!e->seeded) {
+            grml::ensurePluginConfigSeeded(e->canonicalPath, e->defaultPath);
+            const_cast<grml::ConfigRedirectEntry*>(e)->seeded = true;
+        }
+    } else {
+        // Read: only redirect once a user config exists.
+        if (!std::filesystem::exists(e->canonicalPath, ec)) return nullptr;
+    }
+
+    const std::wstring& w = e->canonicalPath.wstring();
+    if (w.size() + 1 > kNormBufCap) return nullptr;
+    std::wmemcpy(outBuf, w.c_str(), w.size() + 1);
+    traceConfig(key.c_str(), outBuf, isWriteOpen);
+    return outBuf;
+}
+
+void setTrace(bool on) noexcept { g_trace.store(on, std::memory_order_relaxed); }
+
 bool install(const std::filesystem::path& loaderDir,
              const std::filesystem::path& gameDir,
              const DevPathOverrides& devOverrides)
 {
     if (g_installed.exchange(true)) return true;
+
+    // Opt-in VFS/config redirect tracing.
+    {
+        grml::IniFile cfg;
+        if (cfg.loadFromFile(loaderDir / L"grml.ini"))
+            g_trace.store(cfg.getBool("general", "vfs_trace", false), std::memory_order_relaxed);
+    }
 
     auto& vfs = vfs::VfsIndex::get();
     vfs.build(loaderDir, gameDir, true, devOverrides.workshopRoot, devOverrides.overridesRoot);

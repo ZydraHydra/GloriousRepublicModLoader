@@ -46,6 +46,8 @@ std::string                      g_gameVersion;
 std::string                      g_gameSha256;
 std::filesystem::path            g_gameBaseDir;
 std::filesystem::path            g_pluginsDir;
+std::filesystem::path            g_dataRoot;
+std::unordered_map<std::string, std::filesystem::path> g_pluginDllDirs; // id -> dll dir
 std::string                      g_baseDirUtf8;
 std::string                      g_pluginDirUtf8;
 std::string                      g_vfsRootUtf8;
@@ -315,13 +317,59 @@ long tsmFaultFilter(const char* what, void* ep)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+// Resolves a Tesmio/RML iniName to a real file path.
+// Resolution order:
+//   1. Absolute iniName -> as-is.
+//   2. Canonical per-plugin config `%LOCALAPPDATA%\GRML\configs\<id>.ini` when it
+//      already exists (user-modified settings live here).
+//   3. The mod's own default INI next to its DLL (seed source / read-only default).
+//   4. Legacy base-dir / plugins-dir fallbacks (shared configs).
 std::filesystem::path resolveIniPath(const char* iniName)
 {
     if (!iniName || !*iniName) return {};
     std::filesystem::path p = utf8ToWide(iniName);
     if (p.is_absolute()) return p;
+
+    // Strip a virtual `plugins\` prefix (other loaders' convention).
+    std::wstring rel = p.wstring();
+    if (rel.size() > 8 &&
+        (rel[0] == L'p' || rel[0] == L'P') &&
+        (rel[1] == L'l' || rel[1] == L'L') &&
+        (rel[2] == L'u' || rel[2] == L'U') &&
+        (rel[3] == L'g' || rel[3] == L'G') &&
+        (rel[4] == L'i' || rel[4] == L'I') &&
+        (rel[5] == L'n' || rel[5] == L'N') &&
+        (rel[6] == L's' || rel[6] == L'S') &&
+        (rel[7] == L'\\' || rel[7] == L'/')) {
+        rel = rel.substr(8);
+    }
+    p = std::filesystem::path(rel);
+
+    std::string activeId;
+    std::filesystem::path dllDir;
+    {
+        std::lock_guard lock(g_compatMutex);
+        activeId = g_activePluginId;
+        const auto it = g_pluginDllDirs.find(activeId);
+        if (it != g_pluginDllDirs.end()) dllDir = it->second;
+    }
+
+    // 2. Canonical user config (only when it exists).
+    if (!activeId.empty() && !g_dataRoot.empty()) {
+        const auto canonical = resolvePluginConfigPath(g_dataRoot, activeId);
+        if (!canonical.empty() && std::filesystem::exists(canonical)) return canonical;
+    }
+
+    // 3. Mod's own default INI next to its DLL.
+    if (!dllDir.empty()) {
+        const auto cand = dllDir / p;
+        if (std::filesystem::exists(cand)) return cand;
+    }
+
+    // 4. Legacy fallbacks.
     if (std::filesystem::exists(g_gameBaseDir / p)) return g_gameBaseDir / p;
     if (std::filesystem::exists(g_pluginsDir / p)) return g_pluginsDir / p;
+    if (!dllDir.empty()) return dllDir / p;
     return g_pluginsDir / p.filename();
 }
 
@@ -415,10 +463,12 @@ void initialize(const std::filesystem::path& gameBaseDir,
                 const std::filesystem::path& pluginsDir,
                 const std::string& gameVersion,
                 const std::string& gameSha256,
-                uintptr_t resourceGetAddr)
+                uintptr_t resourceGetAddr,
+                const std::filesystem::path& dataRoot)
 {
     g_gameBaseDir     = gameBaseDir;
     g_pluginsDir      = pluginsDir;
+    g_dataRoot        = dataRoot;
     g_gameVersion     = gameVersion;
     g_gameSha256      = gameSha256;
     g_resourceGetAddr = resourceGetAddr;
@@ -457,6 +507,13 @@ void initialize(const std::filesystem::path& gameBaseDir,
     g_tsmHost.provide           = &tsmProvide;
     g_tsmHost.consume           = &tsmConsume;
     g_tsmHost.vfsRoot           = g_vfsRootUtf8.c_str();
+}
+
+void setPluginDllDir(const std::string& pluginId, const std::filesystem::path& dllDir)
+{
+    if (pluginId.empty()) return;
+    std::lock_guard lock(g_compatMutex);
+    g_pluginDllDirs[pluginId] = dllDir;
 }
 
 void rollbackPluginHooks(const std::string& pluginId)

@@ -377,7 +377,12 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         const auto& p       = combined[i];
         auto        schema  = grml::discoverModUiSchema(p.dllPath, p.manifestPath, p.name);
         grml::applyModUiTranslations(schema, p.dllPath, activeLang);
-        const auto  iniPath = grml::findModIniPath(p.dllPath, p.manifestPath, &schema);
+        const auto  defIni  = grml::findModIniPath(p.dllPath, p.manifestPath, &schema);
+        // Report the canonical, update-safe config path (seeded from the mod
+        // default) so the launcher/MCP edit configs/<id>.ini, not the Workshop copy.
+        auto iniPath = grml::resolvePluginConfigPath(dataDir, p.id);
+        if (!iniPath.empty() && !defIni.empty()) grml::ensurePluginConfigSeeded(iniPath, defIni);
+        if (iniPath.empty()) iniPath = defIni;
         const uint32_t ord  = (p.enabled && !p.blockedByDependencyOrConflict) ? orderNum++ : 0;
 
         out += "    {\n";

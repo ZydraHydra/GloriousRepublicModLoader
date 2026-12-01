@@ -515,6 +515,48 @@ std::filesystem::path getAppDataDir(const std::filesystem::path& fallbackDir)
     return fallbackDir;
 }
 
+std::string sanitizePluginIdStem(std::string_view pluginId)
+{
+    std::string out;
+    out.reserve(pluginId.size());
+    for (const char c : pluginId) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+            out.push_back(c);
+        } else {
+            out.push_back('_');
+        }
+    }
+    return out;
+}
+
+std::filesystem::path resolvePluginConfigPath(const std::filesystem::path& dataRoot,
+                                              std::string_view pluginId)
+{
+    if (dataRoot.empty()) return {};
+    const std::string safe = sanitizePluginIdStem(pluginId);
+    if (safe.empty()) return {};
+
+    std::error_code ec;
+    const std::filesystem::path cfgDir = dataRoot / L"configs";
+    std::filesystem::create_directories(cfgDir, ec);
+    return cfgDir / utf8ToWide(safe + ".ini");
+}
+
+bool ensurePluginConfigSeeded(const std::filesystem::path& canonicalPath,
+                              const std::filesystem::path& defaultIniPath)
+{
+    if (canonicalPath.empty() || defaultIniPath.empty()) return false;
+    std::error_code ec;
+    if (std::filesystem::exists(canonicalPath, ec)) return true;
+    if (!std::filesystem::is_regular_file(defaultIniPath, ec)) return false;
+
+    std::filesystem::create_directories(canonicalPath.parent_path(), ec);
+    std::filesystem::copy_file(defaultIniPath, canonicalPath,
+                               std::filesystem::copy_options::skip_existing, ec);
+    return std::filesystem::exists(canonicalPath, ec);
+}
+
 bool syncDefaultIniKeys(const std::filesystem::path& targetIniPath,
                         std::string_view embeddedDefaultIni)
 {

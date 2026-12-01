@@ -109,7 +109,12 @@ void initialize(const std::filesystem::path& gameBaseDir,
                 const std::filesystem::path& pluginsDir,
                 const std::string& gameVersion,
                 const std::string& gameSha256,
-                uintptr_t resourceGetAddr);
+                uintptr_t resourceGetAddr,
+                const std::filesystem::path& dataRoot = {});
+
+// Registers a plugin's DLL directory so config callbacks can resolve the mod's
+// own default INI (id -> dll dir). Safe to call before/after initialize.
+void setPluginDllDir(const std::string& pluginId, const std::filesystem::path& dllDir);
 
 void shutdown();
 void rollbackPluginHooks(const std::string& pluginId);

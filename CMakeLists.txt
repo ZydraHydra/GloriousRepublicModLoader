@@ -126,6 +126,7 @@ add_library(grml_runtime SHARED
     src/runtime/modal_guard.cpp
     src/runtime/tesmio_bridge.cpp
     src/runtime/plugin_supervisor.cpp
+    src/runtime/config_registry.cpp
 )
 grml_embed_offsets(grml_runtime "${CMAKE_CURRENT_SOURCE_DIR}/config/grml_offsets.ini"
     HEADER_NAME "embedded_grml_offsets.hpp"
@@ -249,6 +250,23 @@ if(MSVC)
     target_compile_options(grml_tests PRIVATE /W4 /WX- /MP /wd4100)
 endif()
 
+add_executable(grml_config_tests
+    tests/config_registry_test.cpp
+    src/runtime/config_registry.cpp
+)
+target_link_libraries(grml_config_tests PRIVATE grml_common)
+target_include_directories(grml_config_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+set_target_properties(grml_config_tests PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+if(MSVC)
+    target_compile_options(grml_config_tests PRIVATE /W4 /WX- /MP /wd4100)
+endif()
+
 add_executable(grml_proton_tests
     tests/proton_discovery_test.cpp
 )
@@ -267,7 +285,8 @@ endif()
 
 add_custom_target(run_tests
     COMMAND grml_tests
+    COMMAND grml_config_tests
     COMMAND grml_proton_tests
-    DEPENDS grml_tests grml_proton_tests
+    DEPENDS grml_tests grml_config_tests grml_proton_tests
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )

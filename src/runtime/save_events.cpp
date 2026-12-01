@@ -356,9 +356,16 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
     const bool isWriteOpen = (dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
     wchar_t vfsNormBuf[vfs_redirect::kNormBufCap];
     wchar_t devNormBuf[vfs_redirect::kNormBufCap];
+    wchar_t cfgNormBuf[vfs_redirect::kNormBufCap];
     bool redirectedByDevSave = false;
     bool redirected = false;
-    if (!isWriteOpen && dwCreationDisposition == OPEN_EXISTING) {
+    // Config INI redirection (mod settings INIs -> configs\<id>.ini). Default-deny:
+    // game/save paths and unregistered INIs pass through untouched.
+    if (const wchar_t* cr = vfs_redirect::tryResolveConfigW(lpFileName, cfgNormBuf, isWriteOpen)) {
+        lpFileName = cr;
+        redirected = true;
+    }
+    if (!redirected && !isWriteOpen && dwCreationDisposition == OPEN_EXISTING) {
         if (const wchar_t* r = vfs_redirect::tryResolveReadOnlyW(lpFileName, vfsNormBuf)) {
             lpFileName = r;
             redirected = true;

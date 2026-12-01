@@ -6,6 +6,7 @@
 #include "runtime/save_events.hpp"
 #include "runtime/tesmio_bridge.hpp"
 #include "runtime/vfs_redirect.hpp"
+#include "runtime/config_registry.hpp"
 #include "common/ini_util.hpp"
 #include "common/manifest.hpp"
 #include "common/offset_resolver.hpp"
@@ -275,29 +276,15 @@ int32_t GRML_CALL hostGetPluginConfigPath(
 {
     if (!pluginId || !*pluginId || !outBuf || capWchars == 0 || g_dataRoot.empty()) return 0;
 
-    std::string safeName;
-    for (const char* p = pluginId; *p; ++p) {
-        const char c = *p;
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
-            safeName.push_back(c);
-        } else {
-            safeName.push_back('_');
-        }
-    }
-    if (safeName.empty()) return 0;
+    const std::filesystem::path defPath =
+        (defaultIniPath && *defaultIniPath) ? std::filesystem::path(defaultIniPath)
+                                            : std::filesystem::path{};
+    const std::filesystem::path targetPath =
+        grml::resolvePluginConfigPath(g_dataRoot, pluginId);
+    if (targetPath.empty()) return 0;
 
-    std::error_code ec;
-    const std::filesystem::path cfgDir = g_dataRoot / L"configs";
-    std::filesystem::create_directories(cfgDir, ec);
-
-    const std::filesystem::path targetPath = cfgDir / utf8ToWide(safeName + ".ini");
-    if (defaultIniPath && *defaultIniPath && !std::filesystem::exists(targetPath, ec)) {
-        if (std::filesystem::exists(defaultIniPath, ec)) {
-            std::filesystem::copy_file(defaultIniPath, targetPath,
-                                       std::filesystem::copy_options::skip_existing, ec);
-        }
-    }
+    // Seed the canonical config from the mod's default INI on first use.
+    if (!defPath.empty()) grml::ensurePluginConfigSeeded(targetPath, defPath);
 
     const std::wstring& w = targetPath.wstring();
     if (w.size() + 1 > capWchars) return 0;
@@ -827,7 +814,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     // Resolve wrsr.resource_get & prepare Tesmio/RML compatibility host
     const uintptr_t resGetAddr = resolveResourceGet(offsetsIni.getString("signatures", "resource_get_anchor", ""));
     g_resourceGetAddr = reinterpret_cast<void*>(resGetAddr);
-    compat::initialize(g_gameExePath.parent_path(), pluginsDir, g_gameVersion, g_gameSha256, resGetAddr);
+    compat::initialize(g_gameExePath.parent_path(), pluginsDir, g_gameVersion, g_gameSha256, resGetAddr, dataRoot);
 
     // Resolve [profile.<ver>] WRSR struct offsets from grml_offsets.ini (with recursive base= inheritance)
     offsets::resolveWrsrProfileOffsets(offsetsIni, g_gamePe, g_wrsrOffsets);
@@ -1127,6 +1114,21 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
 
     logger::logMessage(GRML_LOG_INFO, "Supervisor", "Discovered %zu plugin(s); %zu enabled for load",
                        disc.plugins.size(), ordered.size());
+
+    // Build the path-based config registry (mod settings INI -> configs/<id>.ini)
+    // and register each plugin's DLL dir for Tesmio/RML config callbacks.
+    {
+        std::vector<std::pair<std::string, std::filesystem::path>> regDlls;
+        regDlls.reserve(disc.plugins.size());
+        for (const auto& p : disc.plugins) regDlls.emplace_back(p.id, p.dllPath);
+        grml::ConfigRegistry::get().rebuild(regDlls, dataRoot);
+        for (const auto& p : disc.plugins) {
+            compat::setPluginDllDir(p.id, p.dllPath.parent_path());
+        }
+        logger::logMessage(GRML_LOG_INFO, "Config",
+                           "Config registry ready: %zu mod settings INI(s) mapped to configs dir",
+                           grml::ConfigRegistry::get().size());
+    }
 
     // Read optional one-shot GRML_TEMP_DISABLED_MODS passed by the Launcher
     std::vector<std::string> tempDisabledIds;
