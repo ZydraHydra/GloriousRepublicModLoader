@@ -34,14 +34,13 @@ struct OwnedInlineHook {
     void*       target{nullptr};
 };
 
-// A manually-chained inline hook (target was already hooked). The original bytes
-// are saved so rollback can restore the previous link instead of the pristine
-// prologue. `original` holds up to 64 bytes (the largest stolen prologue in use).
+// A chained inline hook (target was already hooked by an earlier plugin). We only
+// retargeted the previous hook's entry jump, so the patch holds exactly the bytes
+// that need putting back; the target's prologue is never touched.
 struct OwnedManualHook {
-    std::string   pluginId;
-    void*         target{nullptr};
-    size_t        length{0};
-    unsigned char original[64]{};
+    std::string        pluginId;
+    void*              target{nullptr};
+    grml::jump::Patch  patch;
 };
 
 struct OwnedIatHook {
@@ -273,48 +272,37 @@ int tsmPatchIat(void* module, const char* dll, const char* fn, void* detour, voi
     return 1;
 }
 
-// Builds a 14-byte absolute-jump hook by hand and chains onto an already-installed
-// hook. MinHook writes a 5-byte E9 relative jump at the target, which MinHook itself
-// cannot hook a second time; this extends the chain instead. The trampoline is an
-// absolute jump to the previous detour (so calling it runs the previous plugin, then
-// the real function), and the target gets a 14-byte absolute jump to the new detour.
+// Chains onto an inline hook a previous plugin already installed at `target` by
+// retargeting that hook's entry jump to `detour` (see common/jump_decode.hpp).
+// The plugin's "original" pointer becomes the previous detour, so calling it runs
+// the previous plugin and then the real function. Only the jump's destination
+// operand is rewritten: the target's prologue is left alone because the previous
+// hook's trampoline still resumes into `target + stolen` (which is often shorter
+// than 14 bytes), so overwriting it would resume execution inside our own patch.
 // Applies to every plugin that shares a hook site, not just one mod.
 static bool installChainedInlineHook(void* target, void* detour, void* prevDetour,
-                                     void** trampoline, size_t stolen, const char* label)
+                                     void** trampoline, size_t available, const char* label)
 {
-    if (stolen > 64) return false; // saved-bytes bound; not reached in practice
-    if (!tsmReadablePtr(target, stolen)) return false;
+    if (!target || !detour || !prevDetour || !trampoline) return false;
+    if (prevDetour == detour) return false;   // already the top of the chain
 
-    auto* tramp = static_cast<unsigned char*>(
-        VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    if (!tramp) return false;
-
-    // Trampoline: absolute jump to the previous detour, then (dead) jump back past
-    // the stolen prologue. The first jump always transfers, so the tail is never
-    // executed; it keeps the layout identical to a normal continuation.
-    auto* j = tramp;
-    j[0] = 0xFF; j[1] = 0x25;
-    *reinterpret_cast<DWORD*>(j + 2) = 0;
-    *reinterpret_cast<void**>(j + 6) = prevDetour;
-    auto* back = tramp + 14;
-    back[0] = 0xFF; back[1] = 0x25;
-    *reinterpret_cast<DWORD*>(back + 2) = 0;
-    *reinterpret_cast<void**>(back + 6) = static_cast<unsigned char*>(target) + stolen;
-
-    DWORD prot = 0;
-    if (!VirtualProtect(target, stolen, PAGE_EXECUTE_READWRITE, &prot)) {
-        VirtualFree(tramp, 0, MEM_RELEASE);
+    grml::jump::Patch patch;
+    if (!grml::jump::retargetHookJump(target, detour, &patch, available)) {
+        logger::logMessage(GRML_LOG_ERROR, "TesmioCompat",
+                           "Inline hook '%s' refused: cannot retarget the existing hook at 0x%p",
+                           label ? label : "unnamed", target);
         return false;
     }
-    auto* p = static_cast<unsigned char*>(target);
-    p[0] = 0xFF; p[1] = 0x25;
-    *reinterpret_cast<DWORD*>(p + 2) = 0;
-    *reinterpret_cast<void**>(p + 6) = detour;
-    for (size_t i = 14; i < stolen; ++i) p[i] = 0x90;     // pad, keeps disassembly sane
-    VirtualProtect(target, stolen, prot, &prot);
-    FlushInstructionCache(GetCurrentProcess(), target, stolen);
 
-    *trampoline = tramp;
+    *trampoline = prevDetour;
+    {
+        std::lock_guard lock(g_compatMutex);
+        OwnedManualHook h;
+        h.pluginId = g_activePluginId;
+        h.target   = target;
+        h.patch    = patch;
+        g_manualInlineHooks.push_back(std::move(h));
+    }
     logger::logMessage(GRML_LOG_INFO, "TesmioCompat",
                        "Inline hook '%s' chained onto an existing hook", label ? label : "unnamed");
     return true;
@@ -355,20 +343,7 @@ int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
         void* prevDetour = nullptr;
         if (grml::jump::decodeHookJump(static_cast<unsigned char*>(target), stolen, &prevDetour) &&
             grml::jump::executablePtr(prevDetour)) {
-            if (stolen > 64) return 0;
-            unsigned char original[64];
-            std::memcpy(original, target, stolen);
-            void* tramp = nullptr;
-            if (!installChainedInlineHook(target, detour, prevDetour, &tramp, stolen, label))
-                return 0;
-            std::lock_guard lock(g_compatMutex);
-            OwnedManualHook h;
-            h.pluginId = g_activePluginId;
-            h.target   = target;
-            h.length   = stolen;
-            std::memcpy(h.original, original, stolen);
-            g_manualInlineHooks.push_back(std::move(h));
-            return 1;
+            return installChainedInlineHook(target, detour, prevDetour, trampoline, stolen, label) ? 1 : 0;
         }
     }
 
@@ -673,17 +648,12 @@ void rollbackPluginHooks(const std::string& pluginId)
     if (pluginId.empty()) return;
     std::lock_guard lock(g_compatMutex);
 
-    // Manually-chained hooks first (they are the outer layers): restore the bytes
-    // the previous hook wrote, so the chain stays intact for the plugins below.
+    // Chained hooks first (they are the outer layers): put the previous hook's
+    // entry jump back, so the chain stays intact for the plugins below.
     size_t rolledManual = 0;
     for (auto it = g_manualInlineHooks.begin(); it != g_manualInlineHooks.end();) {
         if (it->pluginId == pluginId) {
-            DWORD oldProt = 0;
-            if (VirtualProtect(it->target, it->length, PAGE_EXECUTE_READWRITE, &oldProt)) {
-                std::memcpy(it->target, it->original, it->length);
-                VirtualProtect(it->target, it->length, oldProt, &oldProt);
-                FlushInstructionCache(GetCurrentProcess(), it->target, it->length);
-            }
+            grml::jump::restorePatch(it->patch);
             it = g_manualInlineHooks.erase(it);
             ++rolledManual;
         } else {
@@ -730,16 +700,10 @@ void rollbackPluginHooks(const std::string& pluginId)
 void shutdown()
 {
     std::lock_guard lock(g_compatMutex);
-    // Manually-chained hooks are the outer layers: restore them before the MinHook
-    // hooks they wrap.
-    for (auto it = g_manualInlineHooks.rbegin(); it != g_manualInlineHooks.rend(); ++it) {
-        DWORD oldProt = 0;
-        if (VirtualProtect(it->target, it->length, PAGE_EXECUTE_READWRITE, &oldProt)) {
-            std::memcpy(it->target, it->original, it->length);
-            VirtualProtect(it->target, it->length, oldProt, &oldProt);
-            FlushInstructionCache(GetCurrentProcess(), it->target, it->length);
-        }
-    }
+    // Chained hooks are the outer layers: put their previous link back before the
+    // MinHook hooks they wrap are removed.
+    for (auto it = g_manualInlineHooks.rbegin(); it != g_manualInlineHooks.rend(); ++it)
+        grml::jump::restorePatch(it->patch);
     g_manualInlineHooks.clear();
     for (auto it = g_inlineHookTargets.rbegin(); it != g_inlineHookTargets.rend(); ++it) {
         MH_DisableHook(it->target);

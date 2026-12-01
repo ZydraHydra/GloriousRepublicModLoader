@@ -283,10 +283,29 @@ if(MSVC)
     target_compile_options(grml_proton_tests PRIVATE /W4 /WX- /MP /wd4100)
 endif()
 
+# Inline-hook chaining (jump_decode.hpp): locks down that chaining retargets the
+# previous hook's entry jump instead of overwriting the prologue.
+add_executable(grml_jump_tests
+    tests/jump_chain_test.cpp
+)
+target_link_libraries(grml_jump_tests PRIVATE grml_common)
+target_include_directories(grml_jump_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+set_target_properties(grml_jump_tests PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+if(MSVC)
+    target_compile_options(grml_jump_tests PRIVATE /W4 /WX- /MP /wd4100)
+endif()
+
 add_custom_target(run_tests
     COMMAND grml_tests
     COMMAND grml_config_tests
     COMMAND grml_proton_tests
-    DEPENDS grml_tests grml_config_tests grml_proton_tests
+    COMMAND grml_jump_tests
+    DEPENDS grml_tests grml_config_tests grml_proton_tests grml_jump_tests
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )

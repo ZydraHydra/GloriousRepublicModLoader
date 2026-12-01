@@ -19,10 +19,12 @@ struct ManagedHook {
     std::string hookName;
     void*       target{nullptr};
     bool        core{false};
-    // Manually-chained hook (target was already hooked): `original` holds the 14
-    // bytes we overwrote so rollback can restore the previous link.
-    bool        manual{false};
-    unsigned char original[14]{};
+    // Chained hook (target was already hooked): only the previous hook's entry
+    // jump was retargeted, so `chainPatch` holds exactly what to put back.
+    bool               manual{false};
+    grml::jump::Patch  chainPatch;
+    void*              detour{nullptr};   // needed to re-apply the retarget on re-enable
+    bool               disabled{false};
 };
 
 std::mutex               g_hookMutex;
@@ -63,29 +65,27 @@ int32_t tryChainHook(const char* pluginId, const char* hookName,
                      void* target, void* detour, void** outOriginal)
 {
     void* prevDetour = nullptr;
-    if (!grml::jump::decodeHookJump(static_cast<const unsigned char*>(target), 14, &prevDetour))
+    if (!grml::jump::decodeHookJump(static_cast<const unsigned char*>(target), 16, &prevDetour))
         return 0;
     if (!grml::jump::executablePtr(prevDetour)) return -1;
+    if (prevDetour == detour) return -1;   // already the top of the chain
 
-    void* tramp = grml::jump::buildChainTrampoline(prevDetour);
-    if (!tramp) return -1;
+    // Retarget the existing entry jump instead of overwriting the prologue: the
+    // previous hook's trampoline resumes into `target + stolen`, which is often
+    // shorter than an absolute jump, so clobbering it would crash.
+    grml::jump::Patch patch;
+    if (!grml::jump::retargetHookJump(target, detour, &patch, 16)) return -1;
 
-    unsigned char original[14];
-    std::memcpy(original, target, sizeof original);
-    if (!grml::jump::writeAbsJump(target, detour, sizeof original)) {
-        VirtualFree(tramp, 0, MEM_RELEASE);
-        return -1;
-    }
-
-    *outOriginal = tramp;
+    *outOriginal = prevDetour;   // calling it runs the previous plugin, then the real function
     {
         std::lock_guard lock(g_hookMutex);
         ManagedHook h;
-        h.pluginId = pluginId ? pluginId : "unknown";
-        h.hookName = hookName ? hookName : "unnamed";
-        h.target   = target;
-        h.manual   = true;
-        std::memcpy(h.original, original, sizeof original);
+        h.pluginId   = pluginId ? pluginId : "unknown";
+        h.hookName   = hookName ? hookName : "unnamed";
+        h.target     = target;
+        h.manual     = true;
+        h.chainPatch = patch;
+        h.detour     = detour;
         g_managedHooks.push_back(std::move(h));
     }
     logger::logMessage(GRML_LOG_INFO, "HookMgr",
@@ -255,12 +255,7 @@ void rollbackPluginHooks(const std::string& pluginId)
     }
     for (auto it = mine.rbegin(); it != mine.rend(); ++it) {
         if (it->manual) {
-            DWORD prot = 0;
-            if (VirtualProtect(it->target, 14, PAGE_EXECUTE_READWRITE, &prot)) {
-                std::memcpy(it->target, it->original, 14);
-                VirtualProtect(it->target, 14, prot, &prot);
-                FlushInstructionCache(GetCurrentProcess(), it->target, 14);
-            }
+            grml::jump::restorePatch(it->chainPatch);
         } else {
             MH_DisableHook(it->target);
             MH_RemoveHook(it->target);
@@ -281,12 +276,7 @@ void shutdown()
     }
     for (auto it = all.rbegin(); it != all.rend(); ++it) {
         if (it->manual) {
-            DWORD prot = 0;
-            if (VirtualProtect(it->target, 14, PAGE_EXECUTE_READWRITE, &prot)) {
-                std::memcpy(it->target, it->original, 14);
-                VirtualProtect(it->target, 14, prot, &prot);
-                FlushInstructionCache(GetCurrentProcess(), it->target, 14);
-            }
+            grml::jump::restorePatch(it->chainPatch);
         } else {
             MH_DisableHook(it->target);
             MH_RemoveHook(it->target);

@@ -34,6 +34,7 @@ Prefer the least invasive hook mechanism that satisfies the requirement:
 3. **Data Pointer / `disp32` Operand Repoint** — allocate within `+-2 GiB` (`VirtualAlloc` near RIP) and update only the 32-bit displacement after verifying the instruction bytes. Never overwrite shared `.rdata` float constants (MSVC pools literals).
 4. **Call-Site `rel32` Patch** — preferred over prologue hooks when a function has a `/GS` 13-byte prologue.
 5. **Inline Detour (Last Resort)** — requires at least **14 stolen bytes** (`FF 25 00000000` + 64-bit address) ending cleanly on an instruction boundary, with zero stolen RIP-relative instructions.
+6. **Chaining onto an Existing Hook** — never overwrite the target's prologue. MinHook relocates only the first *N* bytes it needs (often 5–6, e.g. `TickAllBuildings` steals 6: `48 8B C4 | 55 | 41 54`) and its trampoline resumes at `target + stolen`, so a 14-byte absolute jump clobbers that resume point and faults at `target + 6` with `0xC0000005`. Instead **retarget the existing jump's destination only** (`rel32` operand, `FF 25` slot, or `imm64`) via `src/common/jump_decode.hpp` (`decodeHookJump` / `retargetHookJump` / `restorePatch`), and hand the plugin the previous detour as its "original". This is the single shared implementation used by both `tesmio_bridge.cpp` and `hook_manager.cpp`; see [HOOK_CHAIN_DESIGN.md](HOOK_CHAIN_DESIGN.md).
 
 ---
 
