@@ -159,10 +159,16 @@ This builds the SvelteKit static UI (`src/launcher/ui/` -> `build/dist/`), compi
 
 ## Special Thanks & Acknowledgements
 
-GRML stands on the shoulders of the *Workers & Resources: Soviet Republic* modding pioneers who defined the plugin ABIs and loader ecosystem that GRML remains compatible with:
+GRML stands on the shoulders of the *Workers & Resources: Soviet Republic* modding pioneers and community authors whose work, plugins, tooling, and documentation shaped this project:
 
 - **Ultimate (`Ultimate-Universe`)** — author of [Republic Mod Loader (WRSR-RepublicModLoader)](https://github.com/Ultimate-Universe/WRSR-RepublicModLoader) ([Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3787969749)), for designing RML API v1, safe symbol resolution, and Steam Workshop integration patterns.
 - **Tesmio (`MaxLegend`)** — creator of [TesmioLoader](https://github.com/MaxLegend/TesmioLoader), for pioneering native code injection and the Tesmio API v3/v4 plugin ecosystem in *Workers & Resources: Soviet Republic*.
+- **SosseTurner** — author of [Railspeed-Plugin-for-Workers-and-Resources](https://github.com/SosseTurner/Railspeed-Plugin-for-Workers-and-Resources), for demonstrating version-tolerant AOB signature scanning with strict single-match verification and safe patching patterns.
+- **iosifandreevich81** — author of [wait-time-plugin-wrsr](https://github.com/iosifandreevich81/wait-time-plugin-wrsr), for additional TesmioLoader plugin reference and real-world compatibility testing.
+- **burnshall-ui** — author of [SovietRepublic-MCP](https://github.com/burnshall-ui/SovietRepublic-MCP), for documenting `header.bin` / `stats.ini` structures and MCP server patterns for *Workers & Resources: Soviet Republic*.
+- **TheRealMeowMeow00** — author of [wrsr-agents](https://github.com/TheRealMeowMeow00/wrsr-agents), for curating WRSR modding knowledge, reverse-engineering notes, and community guidelines.
+
+GRML also relies on [Dear ImGui](https://github.com/ocornut/imgui) (`ocornut`) for the in-game `F9` overlay and [MinHook](https://github.com/TsudaKageyu/minhook) (`TsudaKageyu`) for x64 API hooking.
 
 ---
 
