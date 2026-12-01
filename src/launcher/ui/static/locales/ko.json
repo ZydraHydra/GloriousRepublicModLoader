@@ -355,6 +355,8 @@
 		"devModeActiveBadge": "Active",
 		"devModeTip": "Redirect savegames, Steam Workshop (<code>784150</code>), <code>workshop_wip</code>, and <code>media_overrides</code> to shared folders regardless of which <code>SOVIET64.exe</code> copy is launched (<code>dev_mode</code> in <code>grml.ini</code>).",
 		"loadingScreenHoldMenuLabel": "Hold Loading Screen Open (Debug)",
+		"loadingScreenLabel": "시작 시 로딩 화면 표시",
+		"loadingScreenTip": "모드가 로드되는 동안 메뉴 전에 GRML 로딩 화면을 표시합니다. 순전히 시각적이며 오픈셋 검사, 검색, 모드 로드는 어쨌나 실행됩니다. 비활성화하면 게임으로 바로 부팅합니다(<code>grml.ini</code>의 <code>loading_screen</code>).",
 		"loadingScreenHoldMenuTip": "Keeps the loading screen open after the main menu is ready and adds a close button. Only active when Developer Mode or Dev Settings are enabled (<code>loading_screen_hold_menu</code> in <code>grml.ini</code>).",
 		"devSavePathLabel": "Savegame Folder Override (replaces <code>media_soviet\\save</code>)",
 		"devWorkshopPathLabel": "Steam Workshop Override (replaces <code>workshop\\content\\784150</code>)",
