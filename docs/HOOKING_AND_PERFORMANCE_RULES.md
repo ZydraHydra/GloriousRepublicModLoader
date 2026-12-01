@@ -4,6 +4,10 @@ These rules apply to all hooks, AOB scanners, and native runtime code in **Glori
 
 ---
 
+## 0. Media VFS Is a Redirection Layer, Not a Sandbox
+
+The Media VFS hooks cover the common Win32 file APIs (`CreateFileW/A/2`, `GetFileAttributesW/A/ExW/ExA`, and `FindFirstFileW/A/ExW` + `FindNextFileW/A` + `FindClose` for merged directory enumeration). It is **not** a security boundary: transacted APIs (`*TransactedW/A`), `OpenFileW/A`, direct NT calls (`NtCreateFile`/`NtOpenFile`/`ZwCreateFile`), and raw `syscall` stubs are **intentionally not hooked** and will bypass overrides. A mod can also unhook MinHook or patch a detour back. Treat the VFS as best-effort redirection for well-behaved mods, not as isolation. Set `general/vfs_trace = 1` in `grml.ini` to log every VFS/config redirect decision.
+
 ## 1. Hot-Path Performance Rules (Zero-Alloc & Lock-Free)
 
 Simulation, rendering, and OS file hooks (`CreateFileW`, `GetFileAttributesW`, `EvaluateDistTask`, `C3D_TIMER::PowerTime`, `IDXGISwapChain::Present`) execute thousands of times per second.

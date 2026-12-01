@@ -91,6 +91,14 @@ public:
     [[nodiscard]] size_t conflictCount() const noexcept { return m_conflicts.size(); }
     [[nodiscard]] bool isBuilt() const noexcept { return m_built; }
 
+    // Immediate-children index derived from the VFS map: dirKey (lowercase, '\\',
+    // no trailing separator) -> immediate child names (files and subdirs).
+    // Used to merge override-only entries into FindFirstFile directory enumeration.
+    [[nodiscard]] const std::unordered_map<std::wstring, std::vector<std::wstring>>& dirIndex() const noexcept
+    {
+        return m_dirIndex;
+    }
+
     [[nodiscard]] std::string serializeJson() const;
 
 private:
@@ -102,6 +110,7 @@ private:
     std::vector<PackInfo>      m_packs;
     std::vector<ConflictEntry> m_conflicts;
     bool                       m_built{false};
+    std::unordered_map<std::wstring, std::vector<std::wstring>> m_dirIndex;
 };
 
 } // namespace grml::vfs

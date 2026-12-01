@@ -18,7 +18,7 @@ grml_runtime.dll (src/runtime/, injected into SOVIET64.exe)
    ├── offset_resolver  Declarative grml_offsets.ini resolver + O(1) PE-hash RVA cache (grml_offset_cache.ini)
    ├── pe_scanner       Single-pass .text AOB scan & profile offsets (config/grml_offsets.ini)
    ├── hook_manager     Centralized MinHook engine (GrmlHookApi) with per-plugin rollback
-   ├── vfs_redirect     Zero-alloc Media VFS hooks (CreateFileW/A/2, GetFileAttributes*) + mod config INI redirection
+   ├── vfs_redirect     Zero-alloc Media VFS hooks (CreateFileW/A/2, GetFileAttributes*, FindFirstFile*/FindNextFile*/FindClose merged enumeration) + mod config INI redirection
     ├── config_registry  Path-based map: a mod's own settings INI -> %LOCALAPPDATA%\GRML\configs\<id>.ini
     ├── config backups   Pre-write rotating snapshots -> configs\backups\<id>\<timestamp>.ini (max_save_backups)
    ├── save_events      Centralized CreateFileW save load/unload/write tracker

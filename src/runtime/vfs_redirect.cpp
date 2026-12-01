@@ -8,8 +8,12 @@
 #include <windows.h>
 #include <MinHook.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
+#include <mutex>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace grml::vfs_redirect {
@@ -33,6 +37,9 @@ using PFN_RemoveDirectoryW     = BOOL(WINAPI*)(LPCWSTR);
 using PFN_RemoveDirectoryA     = BOOL(WINAPI*)(LPCSTR);
 using PFN_MoveFileW            = BOOL(WINAPI*)(LPCWSTR, LPCWSTR);
 using PFN_MoveFileExW          = BOOL(WINAPI*)(LPCWSTR, LPCWSTR, DWORD);
+using PFN_FindNextFileW    = BOOL(WINAPI*)(HANDLE, LPWIN32_FIND_DATAW);
+using PFN_FindNextFileA    = BOOL(WINAPI*)(HANDLE, LPWIN32_FIND_DATAA);
+using PFN_FindClose        = BOOL(WINAPI*)(HANDLE);
 
 PFN_CreateFileA          g_origCreateFileA          = nullptr;
 PFN_CreateFile2          g_origCreateFile2          = nullptr;
@@ -51,6 +58,9 @@ PFN_RemoveDirectoryW     g_origRemoveDirectoryW     = nullptr;
 PFN_RemoveDirectoryA     g_origRemoveDirectoryA     = nullptr;
 PFN_MoveFileW            g_origMoveFileW            = nullptr;
 PFN_MoveFileExW          g_origMoveFileExW          = nullptr;
+PFN_FindNextFileW        g_origFindNextFileW        = nullptr;
+PFN_FindNextFileA        g_origFindNextFileA        = nullptr;
+PFN_FindClose            g_origFindClose            = nullptr;
 
 std::vector<void*>    g_hookTargets;
 std::atomic<bool>     g_installed{false};
@@ -288,6 +298,15 @@ BOOL WINAPI detourGetFileAttributesExA(LPCSTR                 lpFileName,
 {
     wchar_t wideIn[kNormBufCap];
     wchar_t normBuf[kNormBufCap];
+    if (lpFileName) {
+        const int wLen0 = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+        if (wLen0 > 0) {
+            if (const wchar_t* r = tryResolveReadOnlyW(wideIn, normBuf)) {
+                ScopedBypass bypass;
+                return GetFileAttributesExW(r, fInfoLevelId, lpFileInformation);
+            }
+        }
+    }
     if (g_devActive.load(std::memory_order_relaxed) && lpFileName) {
         const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
         if (wLen > 0) {
@@ -298,41 +317,6 @@ BOOL WINAPI detourGetFileAttributesExA(LPCSTR                 lpFileName,
         }
     }
     return g_origGetFileAttributesExA(lpFileName, fInfoLevelId, lpFileInformation);
-}
-
-HANDLE WINAPI detourFindFirstFileW(LPCWSTR lpFileName, LPWIN32_FIND_DATAW lpFindFileData)
-{
-    wchar_t normBuf[kNormBufCap];
-    if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) {
-        lpFileName = d;
-    }
-    return g_origFindFirstFileW(lpFileName, lpFindFileData);
-}
-
-HANDLE WINAPI detourFindFirstFileA(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData)
-{
-    wchar_t wideIn[kNormBufCap];
-    wchar_t outW[kNormBufCap];
-    char    outA[kNormBufCap];
-    if (tryResolveDevA(lpFileName, wideIn, outW, outA)) {
-        lpFileName = outA;
-    }
-    return g_origFindFirstFileA(lpFileName, lpFindFileData);
-}
-
-HANDLE WINAPI detourFindFirstFileExW(LPCWSTR            lpFileName,
-                                     FINDEX_INFO_LEVELS fInfoLevelId,
-                                     LPVOID             lpFindFileData,
-                                     FINDEX_SEARCH_OPS  fSearchOp,
-                                     LPVOID             lpSearchFilter,
-                                     DWORD              dwAdditionalFlags)
-{
-    wchar_t normBuf[kNormBufCap];
-    if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) {
-        lpFileName = d;
-    }
-    return g_origFindFirstFileExW(lpFileName, fInfoLevelId, lpFindFileData,
-                                  fSearchOp, lpSearchFilter, dwAdditionalFlags);
 }
 
 BOOL WINAPI detourCreateDirectoryW(LPCWSTR lpPathName, LPSECURITY_ATTRIBUTES lpSecurityAttributes)
@@ -567,6 +551,294 @@ const wchar_t* tryResolveConfigW(const wchar_t* lpFileName,
 
 void setTrace(bool on) noexcept { g_trace.store(on, std::memory_order_relaxed); }
 
+// ── Merged directory enumeration (override-only children) ─────────────────────
+
+struct MergedFind {
+    std::vector<WIN32_FIND_DATAW> entries;
+    size_t index{1};
+    bool ansi{false};
+};
+
+std::mutex                          g_mergedMutex;
+std::unordered_map<HANDLE, MergedFind*> g_merged;
+
+MergedFind* lookupMerged(HANDLE h) noexcept
+{
+    std::lock_guard lock(g_mergedMutex);
+    const auto it = g_merged.find(h);
+    return (it != g_merged.end()) ? it->second : nullptr;
+}
+
+MergedFind* takeMerged(HANDLE h) noexcept
+{
+    std::lock_guard lock(g_mergedMutex);
+    const auto it = g_merged.find(h);
+    if (it == g_merged.end()) return nullptr;
+    MergedFind* m = it->second;
+    g_merged.erase(it);
+    return m;
+}
+
+bool ieqW(const wchar_t* a, const wchar_t* b) noexcept
+{
+    while (*a && *b) {
+        if (toLowerAscii(*a) != toLowerAscii(*b)) return false;
+        ++a; ++b;
+    }
+    return *a == *b;
+}
+
+bool wildMatchW(const std::wstring& name, const std::wstring& pat) noexcept
+{
+    size_t ni = 0, pi = 0, star = std::wstring::npos, mark = 0;
+    while (ni < name.size()) {
+        if (pi < pat.size() && (pat[pi] == L'?' || toLowerAscii(pat[pi]) == toLowerAscii(name[ni]))) {
+            ++ni; ++pi;
+        } else if (pi < pat.size() && pat[pi] == L'*') {
+            star = pi++; mark = ni;
+        } else if (star != std::wstring::npos) {
+            pi = star + 1; ni = ++mark;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.size() && pat[pi] == L'*') ++pi;
+    return pi == pat.size();
+}
+
+std::wstring normFindPathW(const wchar_t* path) noexcept
+{
+    std::wstring out;
+    for (const wchar_t* p = path; *p; ++p) {
+        const wchar_t c = (*p == L'/') ? L'\\' : toLowerAscii(*p);
+        if (c == L'\\' && !out.empty() && out.back() == L'\\') continue;
+        out.push_back(c);
+    }
+    return out;
+}
+
+// Splits a search path into the override dirKey (media_soviet\...) and the
+// trailing wildcard pattern. Returns false when the path is not under media_soviet.
+bool splitFindPathW(const wchar_t* path, std::wstring& dirKey, std::wstring& pattern) noexcept
+{
+    wchar_t abs[kNormBufCap]{};
+    const DWORD n = GetFullPathNameW(path, kNormBufCap, abs, nullptr);
+    if (n == 0 || n >= kNormBufCap) return false;
+    const std::wstring norm = normFindPathW(abs);
+    const wchar_t* seg = findMediaSovietSegment(norm.c_str());
+    if (!seg) return false;
+    const std::wstring rest = seg;
+    const size_t last = rest.find_last_of(L'\\');
+    if (last == std::wstring::npos) { dirKey = L"media_soviet"; pattern = rest; }
+    else { dirKey = rest.substr(0, last); pattern = rest.substr(last + 1); }
+    return true;
+}
+
+void collectOverrideChildren(const std::wstring& dirKey, const std::wstring& pattern,
+                             std::vector<std::wstring>& out) noexcept
+{
+    const auto& di = vfs::VfsIndex::get().dirIndex();
+    const auto it = di.find(dirKey);
+    if (it == di.end()) return;
+    for (const auto& name : it->second) {
+        if (wildMatchW(name, pattern)) out.push_back(name);
+    }
+}
+
+void fillOverrideEntry(const std::wstring& dirKey, const std::wstring& name,
+                       WIN32_FIND_DATAW& d) noexcept
+{
+    const auto& m = vfs::VfsIndex::get().map();
+    std::wstring full;
+    const auto it = m.find(dirKey + L"\\" + name);
+    if (it != m.end()) full = it->second;
+    else full = dirKey + L"\\" + name;
+
+    d = WIN32_FIND_DATAW{};
+    ScopedBypass bypass;
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (GetFileAttributesExW(full.c_str(), GetFileExInfoStandard, &fad)) {
+        d.dwFileAttributes  = fad.dwFileAttributes;
+        d.ftCreationTime    = fad.ftCreationTime;
+        d.ftLastAccessTime  = fad.ftLastAccessTime;
+        d.ftLastWriteTime   = fad.ftLastWriteTime;
+        d.nFileSizeHigh     = fad.nFileSizeHigh;
+        d.nFileSizeLow      = fad.nFileSizeLow;
+    } else {
+        d.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
+    }
+    wcsncpy_s(d.cFileName, name.c_str(), _TRUNCATE);
+}
+
+void toFindDataA(const WIN32_FIND_DATAW& w, LPWIN32_FIND_DATAA a) noexcept
+{
+    if (!a) return;
+    std::memset(a, 0, sizeof(*a));
+    a->dwFileAttributes = w.dwFileAttributes;
+    a->ftCreationTime   = w.ftCreationTime;
+    a->ftLastAccessTime = w.ftLastAccessTime;
+    a->ftLastWriteTime  = w.ftLastWriteTime;
+    a->nFileSizeHigh    = w.nFileSizeHigh;
+    a->nFileSizeLow     = w.nFileSizeLow;
+    WideCharToMultiByte(CP_ACP, 0, w.cFileName, -1, a->cFileName,
+                        static_cast<int>(sizeof(a->cFileName)), nullptr, nullptr);
+}
+
+HANDLE makeMerged(std::vector<WIN32_FIND_DATAW>&& entries, bool ansi,
+                  LPWIN32_FIND_DATAW firstOut) noexcept
+{
+    MergedFind* m = new MergedFind{std::move(entries), 1, ansi};
+    std::sort(m->entries.begin(), m->entries.end(), [](const WIN32_FIND_DATAW& a, const WIN32_FIND_DATAW& b) {
+        return _wcsicmp(a.cFileName, b.cFileName) < 0;
+    });
+    if (firstOut && !m->entries.empty()) *firstOut = m->entries[0];
+    const HANDLE h = reinterpret_cast<HANDLE>(m);
+    std::lock_guard lock(g_mergedMutex);
+    g_merged[h] = m;
+    return h;
+}
+
+// Enumerates the base directory fully (via original APIs) and appends override-only
+// children. Returns true when a merged handle was produced.
+bool buildMergedW(const wchar_t* searchPath, LPWIN32_FIND_DATAW firstOut, HANDLE& outHandle) noexcept
+{
+    std::wstring dirKey, pattern;
+    if (!splitFindPathW(searchPath, dirKey, pattern)) return false;
+    std::vector<std::wstring> ov;
+    collectOverrideChildren(dirKey, pattern, ov);
+    if (ov.empty()) return false;
+
+    std::vector<WIN32_FIND_DATAW> entries;
+    WIN32_FIND_DATAW first{};
+    const HANDLE base = g_origFindFirstFileW(searchPath, &first);
+    if (base != INVALID_HANDLE_VALUE) {
+        entries.push_back(first);
+        WIN32_FIND_DATAW d{};
+        while (g_origFindNextFileW(base, &d)) entries.push_back(d);
+        g_origFindClose(base);
+    }
+    for (const auto& name : ov) {
+        bool exists = false;
+        for (const auto& e : entries) {
+            if (ieqW(e.cFileName, name.c_str())) { exists = true; break; }
+        }
+        if (exists) continue;
+        WIN32_FIND_DATAW d{};
+        fillOverrideEntry(dirKey, name, d);
+        entries.push_back(d);
+    }
+    if (entries.empty()) return false;
+    outHandle = makeMerged(std::move(entries), false, firstOut);
+    return true;
+}
+
+HANDLE WINAPI detourFindFirstFileW(LPCWSTR lpFileName, LPWIN32_FIND_DATAW lpFindFileData)
+{
+    wchar_t normBuf[kNormBufCap];
+    if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) lpFileName = d;
+
+    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
+        HANDLE merged = nullptr;
+        if (buildMergedW(lpFileName, lpFindFileData, merged)) return merged;
+    }
+    return g_origFindFirstFileW(lpFileName, lpFindFileData);
+}
+
+HANDLE WINAPI detourFindFirstFileA(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindFileData)
+{
+    wchar_t wideIn[kNormBufCap];
+    wchar_t normBuf[kNormBufCap];
+    char    outA[kNormBufCap];
+    if (tryResolveDevA(lpFileName, wideIn, normBuf, outA)) lpFileName = outA;
+
+    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
+        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+        if (wLen > 0) {
+            std::wstring dirKey, pattern;
+            if (splitFindPathW(wideIn, dirKey, pattern)) {
+                std::vector<std::wstring> ov;
+                collectOverrideChildren(dirKey, pattern, ov);
+                if (!ov.empty()) {
+                    std::vector<WIN32_FIND_DATAW> entries;
+                    WIN32_FIND_DATAW first{};
+                    const HANDLE base = g_origFindFirstFileW(wideIn, &first);
+                    if (base != INVALID_HANDLE_VALUE) {
+                        entries.push_back(first);
+                        WIN32_FIND_DATAW d{};
+                        while (g_origFindNextFileW(base, &d)) entries.push_back(d);
+                        g_origFindClose(base);
+                    }
+                    for (const auto& name : ov) {
+                        bool exists = false;
+                        for (const auto& e : entries) if (ieqW(e.cFileName, name.c_str())) { exists = true; break; }
+                        if (exists) continue;
+                        WIN32_FIND_DATAW d{};
+                        fillOverrideEntry(dirKey, name, d);
+                        entries.push_back(d);
+                    }
+                    if (!entries.empty()) {
+                        MergedFind* m = new MergedFind{std::move(entries), 1, true};
+                        std::sort(m->entries.begin(), m->entries.end(), [](const WIN32_FIND_DATAW& a, const WIN32_FIND_DATAW& b) {
+                            return _wcsicmp(a.cFileName, b.cFileName) < 0;
+                        });
+                        toFindDataA(m->entries[0], lpFindFileData);
+                        const HANDLE h = reinterpret_cast<HANDLE>(m);
+                        std::lock_guard lock(g_mergedMutex);
+                        g_merged[h] = m;
+                        return h;
+                    }
+                }
+            }
+        }
+    }
+    return g_origFindFirstFileA(lpFileName, lpFindFileData);
+}
+
+HANDLE WINAPI detourFindFirstFileExW(LPCWSTR            lpFileName,
+                                     FINDEX_INFO_LEVELS fInfoLevelId,
+                                     LPVOID             lpFindFileData,
+                                     FINDEX_SEARCH_OPS  fSearchOp,
+                                     LPVOID             lpSearchFilter,
+                                     DWORD              dwAdditionalFlags)
+{
+    wchar_t normBuf[kNormBufCap];
+    if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) lpFileName = d;
+
+    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData &&
+        fInfoLevelId != FindExInfoMaxInfoLevel) {
+        HANDLE merged = nullptr;
+        if (buildMergedW(lpFileName, static_cast<LPWIN32_FIND_DATAW>(lpFindFileData), merged)) return merged;
+    }
+    return g_origFindFirstFileExW(lpFileName, fInfoLevelId, lpFindFileData,
+                                  fSearchOp, lpSearchFilter, dwAdditionalFlags);
+}
+
+BOOL WINAPI detourFindNextFileW(HANDLE hFindFile, LPWIN32_FIND_DATAW lpFindFileData)
+{
+    if (MergedFind* m = lookupMerged(hFindFile)) {
+        if (m->index >= m->entries.size()) return FALSE;
+        *lpFindFileData = m->entries[m->index++];
+        return TRUE;
+    }
+    return g_origFindNextFileW(hFindFile, lpFindFileData);
+}
+
+BOOL WINAPI detourFindNextFileA(HANDLE hFindFile, LPWIN32_FIND_DATAA lpFindFileData)
+{
+    if (MergedFind* m = lookupMerged(hFindFile)) {
+        if (m->index >= m->entries.size()) return FALSE;
+        toFindDataA(m->entries[m->index++], lpFindFileData);
+        return TRUE;
+    }
+    return g_origFindNextFileA(hFindFile, lpFindFileData);
+}
+
+BOOL WINAPI detourFindClose(HANDLE hFindFile)
+{
+    if (MergedFind* m = takeMerged(hFindFile)) { delete m; return TRUE; }
+    return g_origFindClose(hFindFile);
+}
+
 bool install(const std::filesystem::path& loaderDir,
              const std::filesystem::path& gameDir,
              const DevPathOverrides& devOverrides)
@@ -630,16 +902,22 @@ bool install(const std::filesystem::path& loaderDir,
                  reinterpret_cast<void**>(&g_origGetFileAttributesA));
     hookWin32Api(kMod, "GetFileAttributesExW", reinterpret_cast<void*>(detourGetFileAttributesExW),
                  reinterpret_cast<void**>(&g_origGetFileAttributesExW));
+    hookWin32Api(kMod, "GetFileAttributesExA", reinterpret_cast<void*>(detourGetFileAttributesExA),
+                 reinterpret_cast<void**>(&g_origGetFileAttributesExA));
+    hookWin32Api(kMod, "FindFirstFileW", reinterpret_cast<void*>(detourFindFirstFileW),
+                 reinterpret_cast<void**>(&g_origFindFirstFileW));
+    hookWin32Api(kMod, "FindFirstFileA", reinterpret_cast<void*>(detourFindFirstFileA),
+                 reinterpret_cast<void**>(&g_origFindFirstFileA));
+    hookWin32Api(kMod, "FindFirstFileExW", reinterpret_cast<void*>(detourFindFirstFileExW),
+                 reinterpret_cast<void**>(&g_origFindFirstFileExW));
+    hookWin32Api(kMod, "FindNextFileW", reinterpret_cast<void*>(detourFindNextFileW),
+                 reinterpret_cast<void**>(&g_origFindNextFileW));
+    hookWin32Api(kMod, "FindNextFileA", reinterpret_cast<void*>(detourFindNextFileA),
+                 reinterpret_cast<void**>(&g_origFindNextFileA));
+    hookWin32Api(kMod, "FindClose", reinterpret_cast<void*>(detourFindClose),
+                 reinterpret_cast<void**>(&g_origFindClose));
 
     if (anyDevRule) {
-        hookWin32Api(kMod, "GetFileAttributesExA", reinterpret_cast<void*>(detourGetFileAttributesExA),
-                     reinterpret_cast<void**>(&g_origGetFileAttributesExA));
-        hookWin32Api(kMod, "FindFirstFileW", reinterpret_cast<void*>(detourFindFirstFileW),
-                     reinterpret_cast<void**>(&g_origFindFirstFileW));
-        hookWin32Api(kMod, "FindFirstFileA", reinterpret_cast<void*>(detourFindFirstFileA),
-                     reinterpret_cast<void**>(&g_origFindFirstFileA));
-        hookWin32Api(kMod, "FindFirstFileExW", reinterpret_cast<void*>(detourFindFirstFileExW),
-                     reinterpret_cast<void**>(&g_origFindFirstFileExW));
         hookWin32Api(kMod, "CreateDirectoryW", reinterpret_cast<void*>(detourCreateDirectoryW),
                      reinterpret_cast<void**>(&g_origCreateDirectoryW));
         hookWin32Api(kMod, "CreateDirectoryA", reinterpret_cast<void*>(detourCreateDirectoryA),

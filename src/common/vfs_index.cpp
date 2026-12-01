@@ -554,6 +554,27 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         }
     }
 
+    // Build the immediate-children directory index from the effective VFS map.
+    m_dirIndex.clear();
+    for (const auto& [key, full] : m_map) {
+        (void)full;
+        size_t pos = 0;
+        while (true) {
+            const size_t sep = key.find(L'\\', pos);
+            if (sep == std::wstring::npos) break;
+            const std::wstring dir = key.substr(0, sep);
+            std::wstring rest = key.substr(sep + 1);
+            const size_t next = rest.find(L'\\');
+            const std::wstring name = (next == std::wstring::npos) ? rest : rest.substr(0, next);
+            if (!name.empty()) m_dirIndex[dir].push_back(name);
+            pos = sep + 1;
+        }
+    }
+    for (auto& kv : m_dirIndex) {
+        std::sort(kv.second.begin(), kv.second.end());
+        kv.second.erase(std::unique(kv.second.begin(), kv.second.end()), kv.second.end());
+    }
+
     m_built = true;
 }
 
