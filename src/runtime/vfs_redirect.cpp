@@ -1,4 +1,5 @@
 #include "runtime/vfs_redirect.hpp"
+#include "runtime/hook_manager.hpp"
 #include "runtime/ring_logger.hpp"
 #include "common/vfs_index.hpp"
 
@@ -417,6 +418,7 @@ bool hookWin32Api(const wchar_t* dll, const char* fn, void* detour, void** origO
         return false;
     }
     g_hookTargets.push_back(target);
+    hooks::registerCoreHook(fn, target);
     return true;
 }
 

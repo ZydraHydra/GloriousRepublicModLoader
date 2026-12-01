@@ -17,6 +17,7 @@ struct ManagedHook {
     std::string pluginId;
     std::string hookName;
     void*       target{nullptr};
+    bool        core{false};
 };
 
 std::mutex               g_hookMutex;
@@ -30,14 +31,23 @@ void ensureMinHookInitialized() noexcept
     }
 }
 
-void recordHook(const char* pluginId, const char* hookName, void* target)
+void recordHook(const char* pluginId, const char* hookName, void* target, bool core = false)
 {
     std::lock_guard lock(g_hookMutex);
     g_managedHooks.push_back({
         pluginId ? pluginId : "unknown",
         hookName ? hookName : "unnamed",
-        target
+        target,
+        core
     });
+}
+
+bool hasTargetLocked(void* target) noexcept
+{
+    for (const auto& h : g_managedHooks) {
+        if (h.target == target) return true;
+    }
+    return false;
 }
 
 int32_t GRML_CALL apiCreateHook(
@@ -49,6 +59,16 @@ int32_t GRML_CALL apiCreateHook(
 {
     if (!target || !detour || !outOriginal) return 0;
     ensureMinHookInitialized();
+
+    {
+        std::lock_guard lock(g_hookMutex);
+        if (hasTargetLocked(target)) {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] Hook '%s' refused: target 0x%p already owned by GRML or another plugin",
+                               pluginId ? pluginId : "?", hookName ? hookName : "?", target);
+            return 0;
+        }
+    }
 
     const MH_STATUS st = MH_CreateHook(target, detour, outOriginal);
     if (st != MH_OK) {
@@ -85,6 +105,17 @@ int32_t GRML_CALL apiCreateApiHook(
                            pluginId ? pluginId : "?", hookName ? hookName : "?",
                            procName, static_cast<int>(st));
         return 0;
+    }
+    {
+        std::lock_guard lock(g_hookMutex);
+        if (hasTargetLocked(target)) {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] API hook '%s' (%s) refused: target 0x%p already owned",
+                               pluginId ? pluginId : "?", hookName ? hookName : "?",
+                               procName, target);
+            MH_RemoveHook(target);
+            return 0;
+        }
     }
 
     recordHook(pluginId, hookName, target);
@@ -129,6 +160,14 @@ const GrmlHookApi g_hookApi = {
 };
 
 } // namespace
+
+void registerCoreHook(const char* hookName, void* target)
+{
+    if (!target) return;
+    std::lock_guard lock(g_hookMutex);
+    if (hasTargetLocked(target)) return;
+    g_managedHooks.push_back({"grml.core", hookName ? hookName : "core", target, true});
+}
 
 const GrmlHookApi* hookApi() noexcept
 {

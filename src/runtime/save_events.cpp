@@ -1,4 +1,5 @@
 #include "runtime/save_events.hpp"
+#include "runtime/hook_manager.hpp"
 #include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
 #include "runtime/vfs_redirect.hpp"
@@ -57,6 +58,7 @@ SessionDiagnosticsSnapshot g_sessionDiag;
 std::atomic<bool>       g_autoLoadPending{false};
 std::mutex              g_autoLoadMutex;
 std::wstring            g_autoLoadSaveName;
+std::atomic<bool>       g_saveLoadInProgress{false};
 
 std::string wideToUtf8Local(std::wstring_view w)
 {
@@ -407,6 +409,7 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
 
     if (!isWrite && isZipSave &&
         !g_isInGame.load(std::memory_order_acquire) &&
+        !g_saveLoadInProgress.load(std::memory_order_acquire) &&
         !overlay::isSaveLoadActive()) {
         return h;
     }
@@ -517,6 +520,7 @@ bool install(const std::filesystem::path& loaderDir)
     }
 
     g_hookTarget = target;
+    hooks::registerCoreHook("CreateFileW", target);
     logger::logMessage(GRML_LOG_INFO, "SaveEvents", "Centralized CreateFileW save lifecycle hook installed");
     return true;
 }
@@ -568,6 +572,9 @@ void publishOffsetDiagnostics(SessionDiagnosticsSnapshot snapshot)
 void notifyInGameState(bool inGame)
 {
     g_isInGame.store(inGame, std::memory_order_release);
+    if (inGame) {
+        g_saveLoadInProgress.store(false, std::memory_order_release);
+    }
     
     const bool prev = g_wasInGame.exchange(inGame, std::memory_order_relaxed);
     if (prev && !inGame) {
@@ -592,6 +599,23 @@ std::wstring consumePendingAutoLoad()
     }
     std::lock_guard lock(g_autoLoadMutex);
     return std::move(g_autoLoadSaveName);
+}
+
+std::wstring peekPendingAutoLoad()
+{
+    if (!g_autoLoadPending.load(std::memory_order_acquire)) return {};
+    std::lock_guard lock(g_autoLoadMutex);
+    return g_autoLoadSaveName;
+}
+
+void setSaveLoadInProgress(bool inProgress) noexcept
+{
+    g_saveLoadInProgress.store(inProgress, std::memory_order_release);
+}
+
+bool isSaveLoadInProgress() noexcept
+{
+    return g_saveLoadInProgress.load(std::memory_order_acquire);
 }
 
 } // namespace grml::save_events

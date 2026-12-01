@@ -40,6 +40,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
   - Click **▶ Continue `<SaveName>`** in the top bar (automatically updated every 5s via `/api/latest-save` from `header.bin` timestamps and `grml_session.json`) or **Launch Save** inside the **Save Inspector** to boot straight into any save.
   - Protected by a one-shot anti-crash-loop guard (`auto_load_save` is cleared in `grml_session.json` before deserialization begins).
   - Automatically skips the 9.5s intro logo timer (`devlogo.dds` / `publogo.dds`) while Workshop & asset indexing runs in the background (toggleable via `skip_intro_logos = 1` in `grml.ini`).
+  - Core-first pre-menu plugin loading with a built-in RimWorld/Cities-style loading screen, progress, per-mod status, and live log tail.
 - **Save Inspector, Auto-Backups & Post-Crash Recovery:**
   - Automatically backs up `media_soviet\save\` before each launch into per-game-version timestamped folders (`<backupRoot>\<gameVersion>\save_backup_YYYY-MM-DD_HH-MM-SS\`) with a live progress modal and configurable retention limit (default: 3 backups per game version).
   - Scan `media_soviet\save\` on demand (sorted newest-first) to see each save's date, size, map template, and referenced Workshop items.

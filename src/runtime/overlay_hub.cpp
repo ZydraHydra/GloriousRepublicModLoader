@@ -1,6 +1,9 @@
+#include "runtime/hook_manager.hpp"
+#include "runtime/loading_screen.hpp"
 #include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
 #include "runtime/save_events.hpp"
+#include "runtime/ui_host.hpp"
 #include "runtime/vfs_redirect.hpp"
 #include "common/ini_util.hpp"
 #include "common/vfs_index.hpp"
@@ -21,10 +24,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cfloat>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <condition_variable>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -35,6 +40,10 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM,
 namespace grml::overlay {
 
 namespace {
+
+// Shared card widgets implemented at the bottom of this TU (see ui_host.hpp).
+using ui::beginPanelCard;
+using ui::endPanelCard;
 
 // ── Legacy Local\WRSR_ModOverlay_<PID> Pure-C IPC Compatibility ───────────────
 constexpr uint32_t kLegacyHubMagic = 0x57524D4Fu; // 'WRMO'
@@ -262,6 +271,12 @@ std::atomic<bool>                      g_directLoadScanCompleted{false};
 std::filesystem::path                  g_gameDir;
 std::filesystem::path                  g_saveRootOverride;
 
+// ── Pre-Menu Stage Gate ──────────────────────────────────────────────────────
+std::mutex              g_preMenuMutex;
+std::condition_variable g_preMenuCv;
+bool                    g_preMenuRequested{false};
+bool                    g_preMenuShutdown{false};
+
 std::mutex              g_d3dMutex;
 ID3D11Device*           g_device      = nullptr;
 ID3D11DeviceContext*    g_ctx         = nullptr;
@@ -289,6 +304,10 @@ struct C3dVec3 { float x{0.f}, y{0.f}, z{0.f}; };
 using PFN_Present          = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
 using PFN_ResizeBuffers    = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 using PFN_DiGetDeviceState = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8W*, DWORD, LPVOID);
+using PFN_DiGetDeviceData  = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8W*, DWORD, DIDEVICEOBJECTDATA*, DWORD*, DWORD);
+using PFN_GetCursorPos     = BOOL(WINAPI*)(LPPOINT);
+using PFN_SetCursorPos     = BOOL(WINAPI*)(int, int);
+using PFN_ClipCursor       = BOOL(WINAPI*)(const RECT*);
 using PFN_C3dMouseBool     = bool(__fastcall*)(void*);
 using PFN_C3dKeyBool       = bool(__fastcall*)(void*, int);
 using PFN_C3dMouseRel      = C3dVec3*(__fastcall*)(void*, C3dVec3*);
@@ -296,6 +315,10 @@ using PFN_C3dMouseRel      = C3dVec3*(__fastcall*)(void*, C3dVec3*);
 PFN_Present          g_origPresent                = nullptr;
 PFN_ResizeBuffers    g_origResizeBuffers          = nullptr;
 PFN_DiGetDeviceState g_origDiGetDeviceState       = nullptr;
+PFN_DiGetDeviceData  g_origDiGetDeviceData        = nullptr;
+PFN_GetCursorPos     g_origGetCursorPos           = nullptr;
+PFN_SetCursorPos     g_origSetCursorPos           = nullptr;
+PFN_ClipCursor       g_origClipCursor             = nullptr;
 PFN_C3dMouseBool     g_origGetMouseLeftPress      = nullptr;
 PFN_C3dMouseBool     g_origGetMouseLeftPressOff   = nullptr;
 PFN_C3dMouseBool     g_origGetMouseLeftDown       = nullptr;
@@ -312,6 +335,7 @@ PFN_C3dKeyBool       g_origGetKeyPress            = nullptr;
 void* g_presentTarget       = nullptr;
 void* g_resizeBuffersTarget = nullptr;
 void* g_diTarget            = nullptr;
+void* g_diDataTarget        = nullptr;
 
 bool isGameRunning() noexcept
 {
@@ -1101,7 +1125,9 @@ bool isCursorOverOverlayRect() noexcept
 
 bool isMouseLockedForGame() noexcept
 {
-    if (!g_visible.load(std::memory_order_relaxed)) return false;
+    if (!g_visible.load(std::memory_order_relaxed) &&
+        !isLoadingScreenActive()) return false;
+    if (isLoadingScreenActive()) return true;
     if (g_externalMouseButtons.load(std::memory_order_relaxed) != 0) return false;
     if (g_imguiMouseButtons.load(std::memory_order_relaxed) != 0) return true;
     return g_wantCaptureMouse.load(std::memory_order_relaxed) || isCursorOverOverlayRect();
@@ -1109,6 +1135,7 @@ bool isMouseLockedForGame() noexcept
 
 bool isKeyboardLockedForGame() noexcept
 {
+    if (isLoadingScreenActive()) return true;
     return g_visible.load(std::memory_order_relaxed) &&
            g_wantCaptureKeyboard.load(std::memory_order_relaxed);
 }
@@ -1128,6 +1155,8 @@ HRESULT STDMETHODCALLTYPE detourDiGetDeviceState(IDirectInputDevice8W* self, DWO
         if (!g_visible.load(std::memory_order_relaxed)) {
             g_externalMouseButtons.store(curMask, std::memory_order_relaxed);
             g_imguiMouseButtons.store(0, std::memory_order_relaxed);
+            // The F9 hub is closed, but the pre-menu loader may still be up.
+            if (isLoadingScreenActive()) std::memset(lpvData, 0, cbData);
             return hr;
         }
         uint8_t extMask = g_externalMouseButtons.load(std::memory_order_relaxed) & curMask;
@@ -1149,6 +1178,18 @@ HRESULT STDMETHODCALLTYPE detourDiGetDeviceState(IDirectInputDevice8W* self, DWO
     return hr;
 }
 
+HRESULT STDMETHODCALLTYPE detourDiGetDeviceData(IDirectInputDevice8W* self, DWORD cbObjectData,
+                                                DIDEVICEOBJECTDATA* rgdod, DWORD* pdwInOut, DWORD dwFlags)
+{
+    // Drain buffered events so they cannot pile up, then hide them from the
+    // game while the loader is open.
+    const HRESULT hr = g_origDiGetDeviceData(self, cbObjectData, rgdod, pdwInOut, dwFlags);
+    if (SUCCEEDED(hr) && isLoadingScreenActive() && pdwInOut) {
+        *pdwInOut = 0;
+    }
+    return hr;
+}
+
 bool __fastcall detourMouseLeftPress(void* s)      { return isMouseLockedForGame() ? false : g_origGetMouseLeftPress(s); }
 bool __fastcall detourMouseLeftPressOff(void* s)   { return isMouseLockedForGame() ? false : g_origGetMouseLeftPressOff(s); }
 bool __fastcall detourMouseLeftDown(void* s)       { return isMouseLockedForGame() ? false : g_origGetMouseLeftDown(s); }
@@ -1166,6 +1207,31 @@ C3dVec3* __fastcall detourMouseRelative(void* s, C3dVec3* out)
 }
 bool __fastcall detourKeyDown(void* s, int k)  { return isKeyboardLockedForGame() ? false : g_origGetKeyDown(s, k); }
 bool __fastcall detourKeyPress(void* s, int k) { return isKeyboardLockedForGame() ? false : g_origGetKeyPress(s, k); }
+
+// The game positions its menu cursor with GetCursorPos / SetCursorPos and may
+// re-clip the cursor at the window. While the loader is open we park the game
+// cursor off-screen and refuse cursor warping so only the loader cursor exists.
+BOOL WINAPI detourGetCursorPos(LPPOINT pt)
+{
+    if (isLoadingScreenActive() && pt) {
+        pt->x = -32000;
+        pt->y = -32000;
+        return TRUE;
+    }
+    return g_origGetCursorPos ? g_origGetCursorPos(pt) : ::GetCursorPos(pt);
+}
+
+BOOL WINAPI detourSetCursorPos(int x, int y)
+{
+    if (isLoadingScreenActive()) return TRUE;
+    return g_origSetCursorPos ? g_origSetCursorPos(x, y) : ::SetCursorPos(x, y);
+}
+
+BOOL WINAPI detourClipCursor(const RECT* rect)
+{
+    if (isLoadingScreenActive()) return TRUE;
+    return g_origClipCursor ? g_origClipCursor(rect) : ::ClipCursor(rect);
+}
 
 bool patchModuleIat(HMODULE hMod, const char* dllName, const char* funcName, void* detour, void** outOrig) noexcept
 {
@@ -1214,13 +1280,41 @@ void installDirectInputGuard()
     if (FAILED(pfnCreate(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, kIidDi8, reinterpret_cast<void**>(&di), nullptr)) || !di) return;
     if (FAILED(di->CreateDevice(kSysMouse, &dev, nullptr)) || !dev) { di->Release(); return; }
     void** vtbl = *reinterpret_cast<void***>(dev);
-    void* target = vtbl[9];
+    void* stateTarget = vtbl[9];
+    void* dataTarget  = vtbl[10];
     dev->Release();
     di->Release();
-    if (MH_CreateHook(target, reinterpret_cast<void*>(detourDiGetDeviceState), reinterpret_cast<void**>(&g_origDiGetDeviceState)) == MH_OK) {
-        MH_EnableHook(target);
-        g_diTarget = target;
+    if (MH_CreateHook(stateTarget, reinterpret_cast<void*>(detourDiGetDeviceState), reinterpret_cast<void**>(&g_origDiGetDeviceState)) == MH_OK) {
+        MH_EnableHook(stateTarget);
+        g_diTarget = stateTarget;
     }
+    if (MH_CreateHook(dataTarget, reinterpret_cast<void*>(detourDiGetDeviceData), reinterpret_cast<void**>(&g_origDiGetDeviceData)) == MH_OK) {
+        MH_EnableHook(dataTarget);
+        g_diDataTarget = dataTarget;
+    }
+}
+
+// The game reads the OS cursor directly to drive its own menu pointer. Patch the
+// exe IAT for the cursor APIs so only the loader owns the pointer while it is up.
+void installCursorGuards()
+{
+    bool ok = false;
+    HMODULE hExe = GetModuleHandleW(nullptr);
+    if (hExe) {
+        ok |= patchModuleIat(hExe, "USER32.dll", "GetCursorPos", reinterpret_cast<void*>(detourGetCursorPos), reinterpret_cast<void**>(&g_origGetCursorPos));
+        ok |= patchModuleIat(hExe, "USER32.dll", "SetCursorPos", reinterpret_cast<void*>(detourSetCursorPos), reinterpret_cast<void**>(&g_origSetCursorPos));
+        ok |= patchModuleIat(hExe, "USER32.dll", "ClipCursor", reinterpret_cast<void*>(detourClipCursor), reinterpret_cast<void**>(&g_origClipCursor));
+    }
+    // The C3D input layer also samples the OS cursor directly.
+    HMODULE hC3d = GetModuleHandleW(L"C3DDLL64.dll");
+    if (hC3d) {
+        ok |= patchModuleIat(hC3d, "USER32.dll", "GetCursorPos", reinterpret_cast<void*>(detourGetCursorPos), nullptr);
+        ok |= patchModuleIat(hC3d, "USER32.dll", "SetCursorPos", reinterpret_cast<void*>(detourSetCursorPos), nullptr);
+        ok |= patchModuleIat(hC3d, "USER32.dll", "ClipCursor", reinterpret_cast<void*>(detourClipCursor), nullptr);
+    }
+    logger::logMessage(ok ? GRML_LOG_INFO : GRML_LOG_WARN, "OverlayHub",
+                       ok ? "Cursor guards installed (GetCursorPos/SetCursorPos/ClipCursor)"
+                          : "Cursor guards unavailable - game cursor may stay active during loader");
 }
 
 void installC3dInputGuards()
@@ -1379,8 +1473,14 @@ LRESULT CALLBACK hookedWndProc(HWND hWnd, UINT msg, WPARAM wp, LPARAM lp)
     }
 
     const bool anyVisible = g_visible.load(std::memory_order_relaxed) ||
-                            g_anyExtWindowVisible.load(std::memory_order_relaxed);
+                            g_anyExtWindowVisible.load(std::memory_order_relaxed) ||
+                            isLoadingScreenActive();
     if (anyVisible) {
+        if (isLoadingScreenActive() && msg == WM_LBUTTONDOWN) {
+            const int mx = static_cast<int>(static_cast<short>(LOWORD(lp)));
+            const int my = static_cast<int>(static_cast<short>(HIWORD(lp)));
+            handleLoadingScreenClick(mx, my);
+        }
         if (msg == WM_KEYDOWN && wp == VK_ESCAPE && ((lp & (1LL << 30)) == 0)) {
             toggleOverlay(false);
             {
@@ -1408,30 +1508,6 @@ LRESULT CALLBACK hookedWndProc(HWND hWnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 // ── Launcher-Matched UI Helpers ──────────────────────────────────────────────
-bool beginPanelCard(const char* id, const char* title = nullptr)
-{
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.098f, 0.110f, 0.129f, 1.00f)); // #191c21
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.f, 12.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.f);
-    const bool ok = ImGui::BeginChild(
-        id, ImVec2(0.f, 0.f),
-        ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-    if (ok && title && *title) {
-        if (g_fontBold) ImGui::PushFont(g_fontBold);
-        ImGui::TextColored(ImVec4(0.910f, 0.769f, 0.463f, 1.00f), "%s", title); // #e8c476
-        if (g_fontBold) ImGui::PopFont();
-        ImGui::Spacing();
-    }
-    return ok;
-}
-
-void endPanelCard()
-{
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
-}
-
 bool drawToggleSwitch(const char* id, bool* v)
 {
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -2026,7 +2102,7 @@ void rolloverTelemetryFrame()
     }
 }
 
-void renderUI()
+bool renderUI()
 {
     rolloverTelemetryFrame();
 
@@ -2037,7 +2113,7 @@ void renderUI()
         g_wantCaptureKeyboard.store(false, std::memory_order_relaxed);
         g_rectValid.store(false, std::memory_order_relaxed);
         ImGui::GetIO().MouseDrawCursor = false;
-        return;
+        return false;
     }
 
     ImGuiIO& io        = ImGui::GetIO();
@@ -2350,6 +2426,7 @@ void renderUI()
         g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     }
+    return true;
 }
 
 struct WrsrSaveEntry0x20C {
@@ -2396,9 +2473,11 @@ void processPendingDirectSaveLoad()
 {
     if (!save_events::hasPendingAutoLoad()) return;
     if (!g_directLoadScanCompleted.load(std::memory_order_acquire)) return;
+    if (!isPluginsReady()) return;
 
     if (!g_directLoadConfigured.load(std::memory_order_acquire)) {
         const std::wstring dropped = save_events::consumePendingAutoLoad();
+        dismissLoadingScreenForSaveLoad();
         if (!dropped.empty()) {
             logger::logMessage(GRML_LOG_WARN, "DirectLoad",
                                "Direct-to-Save disabled (missing signature) — staying at Main Menu");
@@ -2409,6 +2488,7 @@ void processPendingDirectSaveLoad()
     const auto& t = g_directLoadTargets;
     if (!t.menuActivePtr || !t.mainMenuObj || !t.loadSaveHeaderFn || !t.loadRequestedPtr || !t.newGameFlagPtr) {
         save_events::consumePendingAutoLoad();
+        dismissLoadingScreenForSaveLoad();
         return;
     }
     if (*t.menuActivePtr == 0 || isGameRunning()) return;
@@ -2417,6 +2497,10 @@ void processPendingDirectSaveLoad()
 
     const std::wstring saveFolder = save_events::consumePendingAutoLoad();
     if (saveFolder.empty()) return;
+
+    // Hand the display back to the game: from here the save-loading screen (and
+    // any dependency dialog) must be visible and interactive.
+    dismissLoadingScreenForSaveLoad();
 
     std::error_code ec;
     const std::filesystem::path saveBase = g_saveRootOverride.empty()
@@ -2438,15 +2522,36 @@ void processPendingDirectSaveLoad()
 
     const std::string relPathUtf8 = "save/" + wideToUtf8(saveFolder);
     DWORD exc = 0;
+    save_events::setSaveLoadInProgress(true);
     if (sehInvokeDirectSaveLoad(&t, saveFolder.c_str(), relPathUtf8.c_str(), hasZipSave, &exc)) {
         logger::logMessage(GRML_LOG_INFO, "DirectLoad",
                            "Triggered direct save load for '%s' (%s)",
                            wideToUtf8(saveFolder).c_str(),
                            hasZipSave ? "zip" : "folder");
     } else {
+        save_events::setSaveLoadInProgress(false);
         logger::logMessage(GRML_LOG_ERROR, "DirectLoad",
                            "LoadSaveHeaderAndCheckItems faulted (0x%08lX) for '%s' - staying at Main Menu",
                            exc, wideToUtf8(saveFolder).c_str());
+    }
+}
+
+// Block the game's save/new-game load trigger until every plugin is loaded.
+// The Main Menu may be visible and interactive (music playing) while GRML is
+// still loading mods, but if the user clicks Play/Load the game sets
+// g_loadRequested = 1; starting a save load while mods are still initialising
+// races the two. We cancel that request while !isPluginsReady() so the load can
+// only begin once loading is complete. This never touches g_menuActive, so the
+// menu itself is unaffected.
+static void guardEarlySaveLoad() noexcept
+{
+    volatile uint8_t* loadRequested = const_cast<volatile uint8_t*>(g_directLoadTargets.loadRequestedPtr);
+    if (!loadRequested) return;
+    if (isPluginsReady()) return;
+    if (*loadRequested != 0) {
+        *loadRequested = 0;
+        logger::logMessage(GRML_LOG_WARN, "LoadGate",
+                           "Blocked Play/Load while mods are still loading — request cancelled");
     }
 }
 
@@ -2462,6 +2567,7 @@ HRESULT WINAPI hookedPresent(IDXGISwapChain* sc, UINT syncInterval, UINT flags)
             SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hookedWndProc)));
         installDirectInputGuard();
         installC3dInputGuards();
+        installCursorGuards();
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -2475,7 +2581,19 @@ HRESULT WINAPI hookedPresent(IDXGISwapChain* sc, UINT syncInterval, UINT flags)
         createRenderTarget(sc);
         logger::logMessage(GRML_LOG_INFO, "OverlayHub", "DX11 + ImGui F9 Mod Settings hub initialized");
     }
-    renderUI();
+
+    if (isCoreReady()) {
+        isGameRunning();
+    }
+
+    // Prevent Play/Load from starting a save load before mods finish loading.
+    guardEarlySaveLoad();
+
+    const bool uiRendered = renderUI();
+    if (!uiRendered) {
+        renderLoadingScreen();
+    }
+    notifyPreMenuStage();
     processPendingDirectSaveLoad();
     return g_origPresent(sc, syncInterval, flags);
 }
@@ -2538,6 +2656,8 @@ bool installDx11Hooks()
     if (ok) {
         g_presentTarget       = vtbl[8];
         g_resizeBuffersTarget = vtbl[13];
+        hooks::registerCoreHook("DX11 Present", g_presentTarget);
+        hooks::registerCoreHook("DX11 ResizeBuffers", g_resizeBuffersTarget);
     }
 
     probeSc->Release();
@@ -2549,6 +2669,104 @@ bool installDx11Hooks()
 }
 
 } // namespace
+
+// ── Shared UI host services (runtime/ui_host.hpp) ────────────────────────────
+namespace ui {
+
+ImFont* fontBody() noexcept { return g_fontBody; }
+ImFont* fontBold() noexcept { return g_fontBold; }
+ImFont* fontMono() noexcept { return g_fontMono; }
+
+bool beginPanelCard(const char* id, const char* title, float height)
+{
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.098f, 0.110f, 0.129f, 1.00f)); // #191c21
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.f, 12.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.f);
+    ImGuiChildFlags childFlags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
+    if (height <= 0.f) childFlags |= ImGuiChildFlags_AutoResizeY;
+    const bool ok = ImGui::BeginChild(
+        id, ImVec2(0.f, height > 0.f ? height : 0.f), childFlags);
+    if (ok && title && *title) {
+        if (g_fontBold) ImGui::PushFont(g_fontBold);
+        ImGui::TextColored(ImVec4(0.910f, 0.769f, 0.463f, 1.00f), "%s", title); // #e8c476
+        if (g_fontBold) ImGui::PopFont();
+        ImGui::Spacing();
+    }
+    return ok;
+}
+
+void endPanelCard()
+{
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+}
+
+void submitFrame()
+{
+    ImGui::Render();
+    std::lock_guard lock(g_d3dMutex);
+    if (g_rtv && g_ctx) {
+        g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    }
+}
+
+bool cursorClientPos(int& x, int& y) noexcept
+{
+    if (!g_hwnd) return false;
+    POINT pt{};
+    if (!GetCursorPos(&pt) || !ScreenToClient(g_hwnd, &pt)) return false;
+    x = pt.x;
+    y = pt.y;
+    return true;
+}
+
+bool mainMenuReady() noexcept
+{
+    const auto& targets = g_directLoadTargets;
+    if (!targets.menuActivePtr || *targets.menuActivePtr == 0) return false;
+    if (!targets.mainMenuObj || targets.uiStateOff == 0) return true;
+    const int32_t uiState =
+        *reinterpret_cast<const int32_t*>(targets.mainMenuObj + targets.uiStateOff);
+    return uiState == 1 || uiState == 2;
+}
+
+bool inGameActive() noexcept
+{
+    const volatile uint8_t* ptr = g_inGameFlagPtr.load(std::memory_order_acquire);
+    return ptr && *ptr != 0;
+}
+
+} // namespace ui
+
+void notifyPreMenuStage() noexcept
+{
+    if (!isCoreReady()) return;
+    {
+        std::lock_guard lock(g_preMenuMutex);
+        if (g_preMenuRequested || g_preMenuShutdown) return;
+        g_preMenuRequested = true;
+    }
+    g_preMenuCv.notify_all();
+}
+
+void waitForPreMenuStage()
+{
+    std::unique_lock lock(g_preMenuMutex);
+    g_preMenuCv.wait(lock, [] {
+        return g_preMenuRequested || g_preMenuShutdown;
+    });
+}
+
+void signalLoadingShutdown() noexcept
+{
+    {
+        std::lock_guard lock(g_preMenuMutex);
+        g_preMenuShutdown = true;
+    }
+    g_preMenuCv.notify_all();
+}
 
 void setInGameFlagPtr(const volatile uint8_t* ptr) noexcept
 {
@@ -2667,6 +2885,7 @@ bool install(uint16_t toggleVk)
 
 void shutdown()
 {
+    signalLoadingShutdown();
     if (!g_installed.exchange(false)) return;
     if (g_hwnd && g_origWndProc) {
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origWndProc));
@@ -2675,6 +2894,7 @@ void shutdown()
     if (g_presentTarget) { MH_DisableHook(g_presentTarget); MH_RemoveHook(g_presentTarget); g_presentTarget = nullptr; }
     if (g_resizeBuffersTarget) { MH_DisableHook(g_resizeBuffersTarget); MH_RemoveHook(g_resizeBuffersTarget); g_resizeBuffersTarget = nullptr; }
     if (g_diTarget) { MH_DisableHook(g_diTarget); MH_RemoveHook(g_diTarget); g_diTarget = nullptr; }
+    if (g_diDataTarget) { MH_DisableHook(g_diDataTarget); MH_RemoveHook(g_diDataTarget); g_diDataTarget = nullptr; }
 
     if (g_dxInitialized.exchange(false)) {
         ImGui_ImplDX11_Shutdown();

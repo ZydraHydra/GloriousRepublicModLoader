@@ -9,6 +9,7 @@
 namespace grml::hooks {
 
 const GrmlHookApi* hookApi() noexcept;
+void registerCoreHook(const char* hookName, void* target);
 void rollbackPluginHooks(const std::string& pluginId);
 void shutdown();
 

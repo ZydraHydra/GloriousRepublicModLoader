@@ -19,7 +19,8 @@ Mods compiled with `/MT` can continue exporting `RmlPluginQuery` / `RmlPluginLoa
 ## Host Capabilities (`GrmlHostApi`)
 
 - **`RegisterPatternScan(pattern, &out_addr)`:** Enqueues a wildcarded `.text` signature (`"48 8B 05 ?? ?? ?? ?? 84 C0"`) into GRML's single-pass startup scanner.
-- **`RegisterPostScanCallback(cb, user_data)`:** Invoked after the single-pass `.text` scan completes so mods can install hooks using resolved addresses.
+- **`RegisterPostScanCallback(cb, user_data)`:** Invoked after the plugin-phase `.text` scan completes so mods can install hooks using resolved addresses.
+- **Pre-menu plugin stage:** GRML installs its own hooks, direct-save targets, and intro patch before loading any plugin. `GrmlPluginInit` runs on the first core-ready `Present` frame, before the main menu is used.
 - **`RegisterSaveEvents(on_load, on_unload, user_data)` / `RegisterSaveWriteEvent(on_write, user_data)`:** Subscribes to GRML's centralized `CreateFileW` save tracker without installing duplicate OS file hooks.
 - **`Log(level, plugin_id, fmt, ...)`:** Writes to GRML's unified `grml.log` and in-game log viewer.
 - **`GetGameInfo(&info)`:** Returns `SOVIET64.exe` image base/size, PE `TimeDateStamp`, version string, SHA-256, and GRML version.

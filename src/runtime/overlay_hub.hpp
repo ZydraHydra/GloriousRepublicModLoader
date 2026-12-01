@@ -9,6 +9,7 @@
 
 #include "grml_api.h"
 #include "common/ui_schema.hpp"
+#include "runtime/loading_screen.hpp"
 
 namespace grml::overlay {
 
@@ -39,6 +40,14 @@ void setDirectSaveLoadTargets(const DirectSaveLoadTargets& targets,
                               const std::filesystem::path& gameDir,
                               const std::filesystem::path& saveRootOverride = {});
 bool isSaveLoadActive() noexcept;
+
+// The built-in pre-menu loading screen lives in runtime/loading_screen.cpp and
+// is declared in runtime/loading_screen.hpp.
+
+// The plugin worker blocks here until the first core-ready Present frame.
+void notifyPreMenuStage() noexcept;
+void waitForPreMenuStage();
+void signalLoadingShutdown() noexcept;
 void setPluginsDirectory(const std::filesystem::path& pluginsDir);
 void setDataRoot(const std::filesystem::path& dataRoot);
 void publishLoadedMods(std::vector<LoadedModSummary> mods);

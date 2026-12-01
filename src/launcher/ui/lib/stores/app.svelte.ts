@@ -255,12 +255,14 @@ class AppStore {
 	chkWip = $state(true);
 	chkMenuStatus = $state(true);
 	chkSkipIntro = $state(true);
+	chkLoadingScreen = $state(false);
 	chkVfsEnabled = $state(true);
 	chkAutoBackupSaves = $state(true);
 	maxSaveBackups = $state(3);
 	saveBackupPath = $state('');
 	overlayHotkey = $state('F9');
 	chkDevMode = $state(false);
+	chkLoadingScreenHoldMenu = $state(false);
 	chkDevSave = $state(false);
 	chkDevWorkshop = $state(false);
 	chkDevWip = $state(false);
@@ -350,6 +352,7 @@ class AppStore {
 		await i18n.init(gen.language, data.discovery?.gameLanguage ?? '');
 		this.chkMenuStatus = gen.show_menu_status !== '0';
 		this.chkSkipIntro = gen.skip_intro_logos !== '0';
+		this.chkLoadingScreen = gen.loading_screen === '1';
 		this.chkWorkshop = gen.scan_workshop !== '0';
 		this.chkWip = gen.scan_workshop_wip !== '0';
 		this.chkVfsEnabled = this.vfs.enabled !== false;
@@ -359,6 +362,7 @@ class AppStore {
 		this.saveBackupPath = gen.save_backup_path ?? '';
 		this.overlayHotkey = (gen.overlay_hotkey || 'F9').trim() || 'F9';
 		this.chkDevMode = gen.dev_mode === '1';
+		this.chkLoadingScreenHoldMenu = gen.loading_screen_hold_menu === '1';
 		this.chkDevSave = gen.dev_save_enabled === '1';
 		this.chkDevWorkshop = gen.dev_workshop_enabled === '1';
 		this.chkDevWip = gen.dev_workshop_wip_enabled === '1';
@@ -461,6 +465,7 @@ class AppStore {
 			game_path: this.gameExeInput.trim(),
 			show_menu_status: this.chkMenuStatus ? '1' : '0',
 			skip_intro_logos: this.chkSkipIntro ? '1' : '0',
+			loading_screen: this.chkLoadingScreen ? '1' : '0',
 			auto_backup_saves: this.chkAutoBackupSaves ? '1' : '0',
 			max_save_backups: String(Math.max(1, Math.min(50, Math.round(Number(this.maxSaveBackups) || 3)))),
 			save_backup_path: this.saveBackupPath.trim(),
@@ -469,6 +474,7 @@ class AppStore {
 			overlay_hotkey: this.overlayHotkey || 'F9',
 			language: i18n.setting || 'auto',
 			dev_mode: this.chkDevMode ? '1' : '0',
+			loading_screen_hold_menu: this.chkLoadingScreenHoldMenu ? '1' : '0',
 			dev_save_enabled: this.chkDevSave ? '1' : '0',
 			dev_save_path: this.devSavePath.trim(),
 			dev_workshop_enabled: this.chkDevWorkshop ? '1' : '0',

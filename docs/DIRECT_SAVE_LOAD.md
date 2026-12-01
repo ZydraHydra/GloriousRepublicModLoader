@@ -91,3 +91,32 @@ C7 87 84 01 00 00 00 00 18 41   mov dword ptr [rdi + 184h], 41180000h  ; 9.5f
 ```
 
 Patching the `74 38` (`je +0x38`) at `intro_skip_aob + 24` to `90 90` (`nop; nop`) auto-advances both logo timers in 2 frames while `0x14027AFB0` continues loading Workshop items normally.
+
+---
+
+## 5. Core-First Pre-Menu Plugin Stage & Built-In Loading Screen
+
+GRML now splits bootstrap into two phases:
+
+1. **Core phase:** config, PE inspection, offsets, VFS, save tracker, DX11/F9 overlay, internal direct-save/intro signatures, direct-save targets, and the intro NOP patch. No plugin DLL is loaded in this phase.
+2. **Plugin phase:** discovery/toposort, `LoadLibraryW`, `GrmlPluginInit` / Tesmio / RML init, plugin AOB scan, post-scan callbacks, `TsmPluginStart`, and UI registration.
+
+The plugin phase waits for the first core-ready `Present` frame. This is the pre-menu stage: GRML's hooks and patches are already installed, but plugins load before the main menu is used. If DX11 hooks are unavailable, the plugin phase continues immediately instead of waiting for a `Present` callback that will never arrive.
+
+The built-in loading screen is core GRML UI (`src/runtime/loading_screen.cpp`) rendered in `hookedPresent` when the F9 overlay is closed. It shows phase progress, per-mod results, and a throttled live tail of `grml.log`. While the game is still booting the log follows new output automatically; once the main menu (or in-game state) is reached the log is left under manual scroll control. While the screen is up it owns the mouse and keyboard: window mouse/key messages are swallowed, DirectInput `GetDeviceState`/`GetDeviceData` are zeroed, the `C3D_INPUT` accessors return neutral values, and the exe/`C3DDLL64` IAT entries for `GetCursorPos`/`SetCursorPos`/`ClipCursor` are parked so the game's own cursor cannot track or click behind the loader. It is controlled by:
+
+```ini
+loading_screen = 1
+loading_screen_min_ms = 1500
+loading_screen_show_details = 1
+```
+
+Dev/debug option (only active when `show_dev_settings` or `dev_mode` is enabled):
+
+```ini
+loading_screen_hold_menu = 0
+```
+
+`loading_screen_hold_menu` keeps the screen open after the main menu is ready and adds a close button so it can be inspected during debugging. The panel uses 80% of the screen width and height.
+
+Direct-to-save auto-load waits for `pluginsReady` before consuming the one-shot `auto_load_save` request, so mods are initialized before save deserialization begins.

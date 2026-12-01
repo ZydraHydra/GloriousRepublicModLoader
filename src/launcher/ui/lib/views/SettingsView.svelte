@@ -334,6 +334,16 @@
 			</div>
 		</PanelCard>
 
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.loadingScreenLabel')}</div>
+				<ToggleSwitch bind:checked={app.chkLoadingScreen} onchange={() => app.saveGrmlIni()} />
+			</div>
+			<div class="control-tip">
+				{@html t('settings.loadingScreenTip')}
+			</div>
+		</PanelCard>
+
 		<SectionHeader title={t('settings.sectionSaveBackups')} />
 
 		<PanelCard>
@@ -544,6 +554,16 @@
 					</div>
 				</div>
 			{/if}
+		</PanelCard>
+
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.loadingScreenHoldMenuLabel')}</div>
+				<ToggleSwitch bind:checked={app.chkLoadingScreenHoldMenu} onchange={() => app.saveGrmlIni()} />
+			</div>
+			<div class="control-tip">
+				{@html t('settings.loadingScreenHoldMenuTip')}
+			</div>
 		</PanelCard>
 		{/if}
 	</div>

@@ -122,6 +122,8 @@ add_library(grml_runtime SHARED
     src/runtime/vfs_redirect.cpp
     src/runtime/hook_manager.cpp
     src/runtime/overlay_hub.cpp
+    src/runtime/loading_screen.cpp
+    src/runtime/modal_guard.cpp
     src/runtime/tesmio_bridge.cpp
     src/runtime/plugin_supervisor.cpp
 )

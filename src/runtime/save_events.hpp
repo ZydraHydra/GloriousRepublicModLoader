@@ -47,5 +47,11 @@ void notifyInGameState(bool inGame);
 // One-shot Direct-to-Save auto-load API (lock-free fast-exit check for Present hook)
 bool hasPendingAutoLoad() noexcept;
 std::wstring consumePendingAutoLoad();
+std::wstring peekPendingAutoLoad();
+
+// Set while GRML is executing the direct load sequence. Zip save callbacks are
+// gated on this as well as the in-game flag so menu header scans stay quiet.
+void setSaveLoadInProgress(bool inProgress) noexcept;
+bool isSaveLoadInProgress() noexcept;
 
 } // namespace grml::save_events

@@ -16,24 +16,41 @@ namespace {
 bool isModuleLoadedRemote(DWORD pid, const wchar_t* moduleNameLower, uintptr_t& outBase)
 {
     outBase = 0;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
-    if (snap == INVALID_HANDLE_VALUE) {
-        return false;
-    }
-    MODULEENTRY32W me{};
-    me.dwSize = sizeof(me);
-    bool found = false;
-    if (Module32FirstW(snap, &me)) {
-        do {
-            if (_wcsicmp(me.szModule, moduleNameLower) == 0) {
-                outBase = reinterpret_cast<uintptr_t>(me.modBaseAddr);
-                found = true;
-                break;
+    // CreateToolhelp32Snapshot(TH32CS_SNAPMODULE) is racy against a process that
+    // is actively loading/unloading DLLs: if the module list resizes mid-snapshot
+    // it fails with ERROR_BAD_LENGTH and returns INVALID_HANDLE_VALUE. SOVIET64.exe
+    // pulls in dozens of DLLs during startup, so a single snapshot can easily
+    // miss a module that is in fact already mapped. Retry a few times on failure
+    // so a transient snapshot miss is not mistaken for "module not loaded".
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+        if (snap == INVALID_HANDLE_VALUE) {
+            const DWORD err = GetLastError();
+            if (err == ERROR_BAD_LENGTH || err == ERROR_NOACCESS) {
+                Sleep(10);
+                continue;
             }
-        } while (Module32NextW(snap, &me));
+            return false;
+        }
+        MODULEENTRY32W me{};
+        me.dwSize = sizeof(me);
+        bool found = false;
+        if (Module32FirstW(snap, &me)) {
+            do {
+                if (_wcsicmp(me.szModule, moduleNameLower) == 0) {
+                    outBase = reinterpret_cast<uintptr_t>(me.modBaseAddr);
+                    found = true;
+                    break;
+                }
+            } while (Module32NextW(snap, &me));
+        }
+        CloseHandle(snap);
+        if (found) return true;
+        // Module genuinely absent from a *successful* snapshot. It may still be
+        // mid-registration right after LoadLibraryW returns, so retry briefly.
+        Sleep(10);
     }
-    CloseHandle(snap);
-    return found;
+    return false;
 }
 
 uint32_t findLocalExportRva(const std::filesystem::path& dllPath, const char* exportName)
@@ -202,6 +219,11 @@ LaunchResult launchAndInjectWrsr(const std::filesystem::path& loaderDir,
         return failClosed("CreateRemoteThread(LoadLibraryW) failed");
     }
     const DWORD loadWait = WaitForSingleObject(hLoadThread, 20000);
+    // The remote thread's exit code is LoadLibraryW's return value (the HMODULE,
+    // truncated to a DWORD). Zero therefore means the load itself failed (e.g. a
+    // missing dependency), which is distinct from a Toolhelp snapshot race.
+    DWORD loadExitCode = 0;
+    GetExitCodeThread(hLoadThread, &loadExitCode);
     CloseHandle(hLoadThread);
     if (loadWait == WAIT_OBJECT_0) {
         VirtualFreeEx(pi.hProcess, remoteDllPath, 0, MEM_RELEASE);
@@ -211,6 +233,9 @@ LaunchResult launchAndInjectWrsr(const std::filesystem::path& loaderDir,
 
     uintptr_t remoteRuntimeBase = 0;
     if (!isModuleLoadedRemote(pi.dwProcessId, L"grml_runtime.dll", remoteRuntimeBase) || remoteRuntimeBase == 0) {
+        if (loadExitCode == 0) {
+            return failClosed("LoadLibraryW(grml_runtime.dll) failed in SOVIET64.exe (missing dependency?)");
+        }
         return failClosed("grml_runtime.dll failed to load into SOVIET64.exe");
     }
 

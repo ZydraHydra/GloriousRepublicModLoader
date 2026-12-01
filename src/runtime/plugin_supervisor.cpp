@@ -2,6 +2,7 @@
 #include "runtime/hook_manager.hpp"
 #include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
+#include "runtime/modal_guard.hpp"
 #include "runtime/save_events.hpp"
 #include "runtime/tesmio_bridge.hpp"
 #include "runtime/vfs_redirect.hpp"
@@ -745,6 +746,16 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     overlay::setPluginsDirectory(pluginsDir);
     overlay::setDataRoot(g_dataRoot);
 
+    {
+        const bool devOptions = grmlIni.getBool("general", "show_dev_settings", true) ||
+                                grmlIni.getBool("general", "dev_mode", false);
+        overlay::setLoadingScreenConfig(
+            grmlIni.getBool("general", "loading_screen", false),
+            grmlIni.getInt("general", "loading_screen_min_ms", 1500),
+            grmlIni.getBool("general", "loading_screen_show_details", true),
+            devOptions && grmlIni.getBool("general", "loading_screen_hold_menu", false));
+    }
+
     // Resolve dev-mode / shared path overrides (saves, workshop, workshop_wip, media_overrides)
     const EffectiveGamePaths effPaths = resolveEffectiveGamePaths(g_gameExePath, grmlIni);
 
@@ -811,7 +822,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     vfs_redirect::install(dataRoot, g_gameExePath.parent_path(), devOverrides);
     save_events::install(dataRoot);
     const uint16_t overlayVk = parseHotkeyVk(grmlIni.getString("general", "overlay_hotkey", "F9"));
-    overlay::install(overlayVk);
+    const bool overlayInstalled = overlay::install(overlayVk);
 
     // Resolve wrsr.resource_get & prepare Tesmio/RML compatibility host
     const uintptr_t resGetAddr = resolveResourceGet(offsetsIni.getString("signatures", "resource_get_anchor", ""));
@@ -956,6 +967,152 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         }
     }
 
+    // Core-only single-pass scan. Plugin AOB requests are queued later and are
+    // scanned after the plugin phase, so GRML's own targets are installed first.
+    {
+        std::vector<AobPatternRequest> scans;
+        {
+            std::lock_guard lock(g_supMutex);
+            scans = g_pendingScans;
+            g_pendingScans.clear();
+        }
+        if (!scans.empty() && g_gamePe.textBase && g_gamePe.textSize > 0) {
+            const AobScanSummary sum = runSinglePassAobScan(g_gamePe.textBase, g_gamePe.textSize, scans);
+            logger::logMessage(GRML_LOG_INFO, "AOBScanner",
+                               "Core .text scan complete: total=%zu unique=%zu missing=%zu ambiguous=%zu",
+                               sum.totalPatterns, sum.uniqueMatches, sum.missingCount, sum.ambiguousCount);
+            for (const auto& s : scans) {
+                if (s.matchCount != 1) {
+                    logger::logMessage(GRML_LOG_WARN, "AOBScanner",
+                                       "[AOB MISS] Core pattern '%s' matched %zu time(s) (expected 1)",
+                                       s.name.c_str(), s.matchCount);
+                }
+            }
+        }
+
+        {
+            std::lock_guard lock(g_supMutex);
+            save_events::SessionDiagnosticsSnapshot snap;
+            snap.gameVersion      = g_gameVersion;
+            snap.peTimestamp      = g_gamePe.timeDateStamp;
+            snap.peSizeOfImage    = static_cast<uint32_t>(g_gamePe.imageSize);
+            snap.peEntryPoint     = g_gamePe.addressOfEntryPoint;
+            snap.offsetsFnv1a64   = offsetsIniHash;
+            snap.offsets          = g_resolvedOffsets;
+            snap.aobMissingErrors = aobMissingErrors;
+            save_events::publishOffsetDiagnostics(std::move(snap));
+        }
+    }
+
+    // Apply GRML internal targets from the core scan before any plugin loads.
+    uintptr_t namedVal = 0;
+    if (hostResolveNamedOffset("in_game_flag", &namedVal) && namedVal != 0) {
+        g_inGameFlagPtr = reinterpret_cast<const volatile uint8_t*>(namedVal);
+        overlay::setInGameFlagPtr(g_inGameFlagPtr);
+        logger::logMessage(GRML_LOG_INFO, "Offsets", "in_game_flag resolved -> 0x%p", g_inGameFlagPtr);
+    } else if (inGameFlagSite) {
+        const uint32_t dispOff   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "in_game_flag_disp_off", 15));
+        const uint32_t nextIpOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "in_game_flag_next_ip_off", 19));
+        void* flagPtr = resolveRipRelativeDisp32(inGameFlagSite, dispOff, nextIpOff);
+        g_inGameFlagPtr = static_cast<const volatile uint8_t*>(flagPtr);
+        overlay::setInGameFlagPtr(g_inGameFlagPtr);
+        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "in_game_flag_aob resolved -> 0x%p", flagPtr);
+    }
+
+    if (hostResolveNamedOffset("resource_vector", &namedVal) && namedVal != 0) {
+        g_resourceVectorAddr = reinterpret_cast<void*>(namedVal);
+        if (hostResolveNamedOffset("resource_stride", &namedVal) && namedVal >= 0x200 && namedVal <= 0x1000) {
+            g_wrsrOffsets.res_stride = static_cast<uint32_t>(namedVal);
+        }
+        logger::logMessage(GRML_LOG_INFO, "Offsets", "resource_vector resolved -> 0x%p (stride=0x%X)",
+                           g_resourceVectorAddr, g_wrsrOffsets.res_stride);
+    } else if (priceTableSite) {
+        const uint32_t vecDisp   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_vec_disp_off", 14));
+        const uint32_t vecNextIp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_vec_next_ip_off", 18));
+        const uint32_t strideOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_stride_imm_off", 45));
+        g_resourceVectorAddr = resolveRipRelativeDisp32(priceTableSite, vecDisp, vecNextIp);
+        uint32_t immStride = 0;
+        std::memcpy(&immStride, static_cast<const uint8_t*>(priceTableSite) + strideOff, sizeof(immStride));
+        if (immStride >= 0x200 && immStride <= 0x1000) {
+            g_wrsrOffsets.res_stride = immStride;
+        }
+        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "price_table_aob resolved -> 0x%p (stride=0x%X)",
+                           g_resourceVectorAddr, g_wrsrOffsets.res_stride);
+    }
+
+    if (hostResolveNamedOffset("evaluate_dist_task", &namedVal) && namedVal != 0) {
+        g_evalDistTaskAddr = reinterpret_cast<void*>(namedVal);
+        logger::logMessage(GRML_LOG_INFO, "Offsets", "evaluate_dist_task resolved -> 0x%p", g_evalDistTaskAddr);
+    } else if (evalDistSite) {
+        g_evalDistTaskAddr = evalDistSite;
+        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "dispatch_check_aob resolved -> 0x%p", g_evalDistTaskAddr);
+    }
+
+    if (menuLoopSite && menuUiStateSite && loadSaveHdrSite && loadSaveTrigSite) {
+        overlay::DirectSaveLoadTargets dsl{};
+        const uint32_t actDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_active_disp_off", 3));
+        const uint32_t actNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_active_next_ip_off", 7));
+        const uint32_t objDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_obj_disp_off", 52));
+        const uint32_t objNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_obj_next_ip_off", 56));
+        const uint32_t uiImm   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_uistate_imm_off", 2));
+        const uint32_t reqDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_req_disp_off", 11));
+        const uint32_t reqNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_req_next_ip_off", 16));
+        const uint32_t ngDisp  = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_newgame_disp_off", 23));
+        const uint32_t ngNext  = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_newgame_next_ip_off", 28));
+
+        dsl.menuActivePtr    = static_cast<const volatile uint8_t*>(resolveRipRelativeDisp32(menuLoopSite, actDisp, actNext));
+        dsl.mainMenuObj      = static_cast<uint8_t*>(resolveRipRelativeDisp32(menuLoopSite, objDisp, objNext));
+        std::memcpy(&dsl.uiStateOff, static_cast<const uint8_t*>(menuUiStateSite) + uiImm, sizeof(dsl.uiStateOff));
+        dsl.loadSaveHeaderFn = loadSaveHdrSite;
+        dsl.loadRequestedPtr = static_cast<volatile uint8_t*>(resolveRipRelativeDisp32(loadSaveTrigSite, reqDisp, reqNext));
+        dsl.newGameFlagPtr   = static_cast<volatile uint8_t*>(resolveRipRelativeDisp32(loadSaveTrigSite, ngDisp, ngNext));
+
+        overlay::setDirectSaveLoadTargets(dsl, g_gameExePath.parent_path(), effPaths.saveRoot);
+        logger::logMessage(GRML_LOG_INFO, "AOBScanner",
+                           "Direct-to-Save targets resolved (menuObj=0x%p loadFn=0x%p uiStateOff=0x%X)",
+                           dsl.mainMenuObj, dsl.loadSaveHeaderFn, dsl.uiStateOff);
+    } else {
+        overlay::setDirectSaveLoadTargets({}, g_gameExePath.parent_path(), effPaths.saveRoot);
+        logger::logMessage(GRML_LOG_WARN, "DirectLoad",
+                           "One or more Direct-to-Save signatures missed (menuLoop=%d uiState=%d loadHdr=%d loadTrig=%d) — auto-load disabled",
+                           menuLoopSite != nullptr, menuUiStateSite != nullptr,
+                           loadSaveHdrSite != nullptr, loadSaveTrigSite != nullptr);
+    }
+
+    if (introSkipSite) {
+        const uint32_t jeOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "intro_skip_je_off", 24));
+        auto* patchAddr = static_cast<uint8_t*>(introSkipSite) + jeOff;
+        if (patchAddr[0] == 0x74 && patchAddr[1] == 0x38) {
+            DWORD oldProt = 0;
+            if (VirtualProtect(patchAddr, 2, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                patchAddr[0] = 0x90;
+                patchAddr[1] = 0x90;
+                VirtualProtect(patchAddr, 2, oldProt, &oldProt);
+                FlushInstructionCache(GetCurrentProcess(), patchAddr, 2);
+                logger::logMessage(GRML_LOG_INFO, "IntroSkip",
+                                   "Patched intro logo timer gate @ 0x%p (devlogo/publogo skipped)", patchAddr);
+            }
+        }
+    }
+
+    if (grmlIni.getBool("general", "show_menu_status", true)) {
+        installMenuStatusTag(offsetsIni.getString("signatures", "menu_version_fmt_wide", ""), overlayVk);
+    }
+
+    overlay::setLoadingScreenGameVersion(g_gameVersion);
+    overlay::setLoadingScreenSaveTarget(save_events::peekPendingAutoLoad());
+    overlay::setLoadingPhase(overlay::LoadingPhase::CoreReady);
+    overlay::setCoreReady(true);
+
+    // Do not load plugins until the first core-ready Present frame. This keeps
+    // GRML's hooks/patches ahead of plugin hooks while still using the game's
+    // own loading screen as the pre-menu stage. If DX11 hooks failed, there is
+    // no Present callback to wait for, so continue immediately.
+    if (overlayInstalled) {
+        overlay::waitForPreMenuStage();
+    }
+    if (!g_bootstrapped.load(std::memory_order_acquire)) return false;
+
     // Discover & topologically sort plugins
     DiscoveryResult disc = discoverAllPlugins(g_loaderRoot, g_gameExePath, grmlIni);
     for (const auto& w : disc.warnings) {
@@ -1021,16 +1178,41 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     std::vector<LoadedPluginRecord> records;
     records.reserve(ordered.size());
 
+    struct LoadingModGuard {
+        size_t&             idx;
+        size_t              total;
+        std::string         name;
+        LoadedPluginRecord* rec;
+        ~LoadingModGuard() {
+            overlay::finishLoadingMod(name,
+                                      rec->meta.version,
+                                      rec->meta.author,
+                                      loaderKindDisplayName(rec->meta),
+                                      rec->status,
+                                      rec->failed);
+            ++idx;
+            overlay::setLoadingProgress(idx, total, std::string{});
+        }
+    };
+
+    overlay::beginLoadingMods(ordered.size());
+
+    // Suppress modal popups (MessageBox/DialogBox) for the duration of the load
+    // phase so a misbehaving mod cannot block the bootstrap thread with an alert.
+    modal_guard::install();
+    size_t loadingIdx = 0;
     for (const auto& p : ordered) {
         LoadedPluginRecord rec;
         rec.meta      = p;
         rec.loadOrder = orderIdx++;
+        LoadingModGuard loadingGuard{loadingIdx, ordered.size(), p.name, &rec};
+        overlay::setLoadingProgress(loadingIdx, ordered.size(), p.name);
 
         if (isTempDisabled(p.id)) {
             rec.failed = false;
             rec.status = "Temporarily disabled for launch";
             logger::logMessage(GRML_LOG_INFO, "Supervisor", "Skipping '%s' (temporarily disabled for launch)", p.id.c_str());
-            records.push_back(std::move(rec));
+            records.push_back(rec);
             continue;
         }
 
@@ -1053,7 +1235,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                                    "[AOB_MISSING] Skipped loading '%s' (%s): missing required offset(s): %s",
                                    p.name.c_str(), p.id.c_str(), joined.c_str());
                 aobMissingErrors.push_back({p.id, p.name, std::move(missingReqs)});
-                records.push_back(std::move(rec));
+                records.push_back(rec);
                 continue;
             }
         }
@@ -1061,7 +1243,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         if (p.blockedByDependencyOrConflict) {
             rec.failed = true;
             rec.status = p.warning.empty() ? "Blocked by dependency/conflict" : p.warning;
-            records.push_back(std::move(rec));
+            records.push_back(rec);
             continue;
         }
 
@@ -1078,7 +1260,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
             rec.status = buf;
             logger::logMessage(GRML_LOG_ERROR, "Supervisor", "%s: %s (%s)",
                                p.id.c_str(), rec.status.c_str(), wideToUtf8(p.dllPath.wstring()).c_str());
-            records.push_back(std::move(rec));
+            records.push_back(rec);
             continue;
         }
         rec.module = mod;
@@ -1140,7 +1322,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                 g_crashModules.push_back({mod, rec.meta.id, rec.meta.name, wideToUtf8(rec.meta.dllPath.wstring())});
             }
         }
-        records.push_back(std::move(rec));
+        records.push_back(rec);
     }
 
     // Phase 2: Single-pass .text AOB scan across uncached grml_offsets.ini + plugin requests
@@ -1177,97 +1359,6 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
             snap.offsets          = g_resolvedOffsets;
             snap.aobMissingErrors = aobMissingErrors;
             save_events::publishOffsetDiagnostics(std::move(snap));
-        }
-    }
-
-    // Apply GRML internal targets from declarative sections (with legacy [signatures] fallback)
-    uintptr_t namedVal = 0;
-    if (hostResolveNamedOffset("in_game_flag", &namedVal) && namedVal != 0) {
-        g_inGameFlagPtr = reinterpret_cast<const volatile uint8_t*>(namedVal);
-        overlay::setInGameFlagPtr(g_inGameFlagPtr);
-        logger::logMessage(GRML_LOG_INFO, "Offsets", "in_game_flag resolved -> 0x%p", g_inGameFlagPtr);
-    } else if (inGameFlagSite) {
-        const uint32_t dispOff   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "in_game_flag_disp_off", 15));
-        const uint32_t nextIpOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "in_game_flag_next_ip_off", 19));
-        void* flagPtr = resolveRipRelativeDisp32(inGameFlagSite, dispOff, nextIpOff);
-        g_inGameFlagPtr = static_cast<const volatile uint8_t*>(flagPtr);
-        overlay::setInGameFlagPtr(g_inGameFlagPtr);
-        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "in_game_flag_aob resolved -> 0x%p", flagPtr);
-    }
-
-    if (hostResolveNamedOffset("resource_vector", &namedVal) && namedVal != 0) {
-        g_resourceVectorAddr = reinterpret_cast<void*>(namedVal);
-        uintptr_t strideVal = 0;
-        if (hostResolveNamedOffset("resource_stride", &strideVal) && strideVal >= 0x200 && strideVal <= 0x1000) {
-            g_wrsrOffsets.res_stride = static_cast<uint32_t>(strideVal);
-        }
-        logger::logMessage(GRML_LOG_INFO, "Offsets", "resource_vector resolved -> 0x%p (stride=0x%X)",
-                           g_resourceVectorAddr, g_wrsrOffsets.res_stride);
-    } else if (priceTableSite) {
-        const uint32_t vecDisp   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_vec_disp_off", 14));
-        const uint32_t vecNextIp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_vec_next_ip_off", 18));
-        const uint32_t strideOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "price_table_stride_imm_off", 45));
-        g_resourceVectorAddr = resolveRipRelativeDisp32(priceTableSite, vecDisp, vecNextIp);
-        uint32_t immStride = 0;
-        std::memcpy(&immStride, static_cast<const uint8_t*>(priceTableSite) + strideOff, sizeof(immStride));
-        if (immStride >= 0x200 && immStride <= 0x1000) {
-            g_wrsrOffsets.res_stride = immStride;
-        }
-        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "price_table_aob resolved -> 0x%p (stride=0x%X)",
-                           g_resourceVectorAddr, g_wrsrOffsets.res_stride);
-    }
-
-    if (hostResolveNamedOffset("evaluate_dist_task", &namedVal) && namedVal != 0) {
-        g_evalDistTaskAddr = reinterpret_cast<void*>(namedVal);
-        logger::logMessage(GRML_LOG_INFO, "Offsets", "evaluate_dist_task resolved -> 0x%p", g_evalDistTaskAddr);
-    } else if (evalDistSite) {
-        g_evalDistTaskAddr = evalDistSite;
-        logger::logMessage(GRML_LOG_INFO, "AOBScanner", "dispatch_check_aob resolved -> 0x%p", g_evalDistTaskAddr);
-    }
-    if (menuLoopSite && menuUiStateSite && loadSaveHdrSite && loadSaveTrigSite) {
-        overlay::DirectSaveLoadTargets dsl{};
-        const uint32_t actDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_active_disp_off", 3));
-        const uint32_t actNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_active_next_ip_off", 7));
-        const uint32_t objDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_obj_disp_off", 52));
-        const uint32_t objNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_obj_next_ip_off", 56));
-        const uint32_t uiImm   = static_cast<uint32_t>(offsetsIni.getInt("signatures", "main_menu_uistate_imm_off", 2));
-        const uint32_t reqDisp = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_req_disp_off", 11));
-        const uint32_t reqNext = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_req_next_ip_off", 16));
-        const uint32_t ngDisp  = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_newgame_disp_off", 23));
-        const uint32_t ngNext  = static_cast<uint32_t>(offsetsIni.getInt("signatures", "load_save_newgame_next_ip_off", 28));
-
-        dsl.menuActivePtr    = static_cast<const volatile uint8_t*>(resolveRipRelativeDisp32(menuLoopSite, actDisp, actNext));
-        dsl.mainMenuObj      = static_cast<uint8_t*>(resolveRipRelativeDisp32(menuLoopSite, objDisp, objNext));
-        std::memcpy(&dsl.uiStateOff, static_cast<const uint8_t*>(menuUiStateSite) + uiImm, sizeof(dsl.uiStateOff));
-        dsl.loadSaveHeaderFn = loadSaveHdrSite;
-        dsl.loadRequestedPtr = static_cast<volatile uint8_t*>(resolveRipRelativeDisp32(loadSaveTrigSite, reqDisp, reqNext));
-        dsl.newGameFlagPtr   = static_cast<volatile uint8_t*>(resolveRipRelativeDisp32(loadSaveTrigSite, ngDisp, ngNext));
-
-        overlay::setDirectSaveLoadTargets(dsl, g_gameExePath.parent_path(), effPaths.saveRoot);
-        logger::logMessage(GRML_LOG_INFO, "AOBScanner",
-                           "Direct-to-Save targets resolved (menuObj=0x%p loadFn=0x%p uiStateOff=0x%X)",
-                           dsl.mainMenuObj, dsl.loadSaveHeaderFn, dsl.uiStateOff);
-    } else {
-        overlay::setDirectSaveLoadTargets({}, g_gameExePath.parent_path(), effPaths.saveRoot);
-        logger::logMessage(GRML_LOG_WARN, "DirectLoad",
-                           "One or more Direct-to-Save signatures missed (menuLoop=%d uiState=%d loadHdr=%d loadTrig=%d) — auto-load disabled",
-                           menuLoopSite != nullptr, menuUiStateSite != nullptr,
-                           loadSaveHdrSite != nullptr, loadSaveTrigSite != nullptr);
-    }
-
-    if (introSkipSite) {
-        const uint32_t jeOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "intro_skip_je_off", 24));
-        auto* patchAddr = static_cast<uint8_t*>(introSkipSite) + jeOff;
-        if (patchAddr[0] == 0x74 && patchAddr[1] == 0x38) {
-            DWORD oldProt = 0;
-            if (VirtualProtect(patchAddr, 2, PAGE_EXECUTE_READWRITE, &oldProt)) {
-                patchAddr[0] = 0x90;
-                patchAddr[1] = 0x90;
-                VirtualProtect(patchAddr, 2, oldProt, &oldProt);
-                FlushInstructionCache(GetCurrentProcess(), patchAddr, 2);
-                logger::logMessage(GRML_LOG_INFO, "IntroSkip",
-                                   "Patched intro logo timer gate @ 0x%p (devlogo/publogo skipped)", patchAddr);
-            }
         }
     }
 
@@ -1349,16 +1440,16 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     }
     overlay::publishLoadedMods(std::move(uiList));
 
-    if (grmlIni.getBool("general", "show_menu_status", true)) {
-        installMenuStatusTag(offsetsIni.getString("signatures", "menu_version_fmt_wide", ""), overlayVk);
-    }
-
     {
         std::lock_guard lock(g_supMutex);
         g_loadedPlugins = std::move(records);
     }
 
-    logger::logMessage(GRML_LOG_INFO, "Core", "GRML bootstrap complete");
+    // Loading is done — restore normal modal behaviour before handing control back.
+    modal_guard::remove();
+
+    overlay::setPluginsReady(true);
+    logger::logMessage(GRML_LOG_INFO, "Core", "GRML plugin phase complete");
     return true;
 }
 
@@ -1367,6 +1458,7 @@ void shutdown()
     if (!g_bootstrapped.exchange(false)) return;
 
     logger::logMessage(GRML_LOG_INFO, "Core", "GRML shutting down — unloading plugins in reverse load order");
+    modal_guard::remove();
     overlay::shutdown();
     hooks::shutdown();
     save_events::shutdown();
