@@ -1,6 +1,7 @@
 // config_registry_test.cpp — Unit tests for path-based mod config redirection
 // Build: cmake --build build --target run_tests
 #include "common/ini_util.hpp"
+#include "common/ui_schema.hpp"
 #include "runtime/config_registry.hpp"
 
 #include <cstdio>
@@ -45,6 +46,22 @@ static fs::path makeMod(fs::path root, const std::string& id, const std::string&
     f = std::fopen(ini.string().c_str(), "wb");
     if (f) { std::fprintf(f, "[general]\nkey=1\n"); std::fclose(f); }
     return dll;
+}
+
+// Creates a multi-DLL pack folder: one DLL per entry plus a shared set of INIs.
+static void makePack(const fs::path& dir,
+                     const std::vector<std::string>& dllStems,
+                     const std::vector<std::string>& iniStems)
+{
+    fs::create_directories(dir);
+    for (const auto& s : dllStems) {
+        std::FILE* f = std::fopen((dir / (s + ".dll")).string().c_str(), "wb");
+        if (f) std::fclose(f);
+    }
+    for (const auto& s : iniStems) {
+        std::FILE* f = std::fopen((dir / (s + ".ini")).string().c_str(), "wb");
+        if (f) { std::fprintf(f, "[general]\nkey=1\n"); std::fclose(f); }
+    }
 }
 
 // ── sanitize / resolve ────────────────────────────────────────────────────────
@@ -192,6 +209,64 @@ TEST(Registry_UnknownPathReturnsNull)
 
     EXPECT(reg.lookup(L"c:\\game\\media_soviet\\config.ini") == nullptr);
     EXPECT(reg.lookup(L"c:\\other\\unknown.ini") == nullptr);
+    reg.clear();
+    fs::remove_all(root);
+}
+
+// ── multi-DLL pack: token/boundary INI matching ────────────────────────────────
+
+TEST(FindModIniPath_MatchesTokenPackIni)
+{
+    auto root = fs::temp_directory_path() / "grml_test_pack";
+    fs::remove_all(root);
+    const fs::path dir = root / "pack";
+    makePack(dir, {"wr_vias", "wr_faixas", "wr_pontes"}, {"vias", "faixas", "pontes"});
+
+    const auto vias = grml::findModIniPath(dir / "wr_vias.dll", {}, nullptr);
+    EXPECT(vias.filename() == L"vias.ini");
+    const auto faixas = grml::findModIniPath(dir / "wr_faixas.dll", {}, nullptr);
+    EXPECT(faixas.filename() == L"faixas.ini");
+    const auto pontes = grml::findModIniPath(dir / "wr_pontes.dll", {}, nullptr);
+    EXPECT(pontes.filename() == L"pontes.ini");
+    fs::remove_all(root);
+}
+
+TEST(FindModIniPath_AmbiguousTokenFallsBackToStem)
+{
+    auto root = fs::temp_directory_path() / "grml_test_pack_amb";
+    fs::remove_all(root);
+    const fs::path dir = root / "pack";
+    // Both INI stems normalize to "vias" -> ambiguous -> no unique match.
+    makePack(dir, {"wr_vias"}, {"vias", "via_s"});
+
+    const auto ini = grml::findModIniPath(dir / "wr_vias.dll", {}, nullptr);
+    EXPECT(ini.filename() == L"wr_vias.ini"); // non-existent stem fallback
+    fs::remove_all(root);
+}
+
+TEST(Registry_ResolvesTokenPackConfigs)
+{
+    auto root = fs::temp_directory_path() / "grml_test_reg_pack";
+    fs::remove_all(root);
+    const fs::path dataRoot = root / "data";
+    const fs::path dir = root / "pack";
+    makePack(dir, {"wr_vias", "wr_faixas", "wr_pontes"}, {"vias", "faixas", "pontes"});
+
+    std::vector<std::pair<std::string, fs::path>> dlls{
+        {"tesmio.wr.vias", dir / "wr_vias.dll"},
+        {"tesmio.wr.faixas", dir / "wr_faixas.dll"},
+        {"tesmio.wr.pontes", dir / "wr_pontes.dll"},
+    };
+    auto& reg = grml::ConfigRegistry::get();
+    reg.rebuild(dlls, dataRoot);
+    EXPECT(reg.size() == 3);
+
+    const auto* e = reg.lookup(grml::normalizeConfigKey((dir / "vias.ini").wstring()));
+    EXPECT(e != nullptr);
+    if (e) {
+        EXPECT(e->id == "tesmio.wr.vias");
+        EXPECT(e->defaultPath.filename() == L"vias.ini");
+    }
     reg.clear();
     fs::remove_all(root);
 }

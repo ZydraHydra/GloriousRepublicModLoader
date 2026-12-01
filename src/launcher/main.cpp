@@ -382,7 +382,11 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         // default) so the launcher/MCP edit configs/<id>.ini, not the Workshop copy.
         auto iniPath = grml::resolvePluginConfigPath(dataDir, p.id);
         if (!iniPath.empty() && !defIni.empty()) grml::ensurePluginConfigSeeded(iniPath, defIni);
-        if (iniPath.empty()) iniPath = defIni;
+        // Only report the canonical configs/<id>.ini when it actually exists;
+        // otherwise fall back to the mod's default so the UI never points at a
+        // missing/empty stub (e.g. unresolved multi-DLL INI name mismatches).
+        std::error_code iniEc;
+        if (iniPath.empty() || !std::filesystem::is_regular_file(iniPath, iniEc)) iniPath = defIni;
         const uint32_t ord  = (p.enabled && !p.blockedByDependencyOrConflict) ? orderNum++ : 0;
 
         out += "    {\n";

@@ -311,6 +311,60 @@ std::string normalizeAlnumLower(std::string_view sv)
     return out;
 }
 
+std::wstring normalizeAlnumLowerW(std::wstring_view sv)
+{
+    std::wstring out;
+    out.reserve(sv.size());
+    for (wchar_t c : sv) {
+        if (std::iswalnum(c)) out += std::towlower(c);
+    }
+    return out;
+}
+
+// Splits a stem into normalized alphanumeric tokens on any non-alphanumeric
+// separator (`_`, `-`, `.`, spaces, ...). "wr_vias" -> {"wr","vias"}.
+std::vector<std::wstring> tokenizeAlnumW(std::wstring_view sv)
+{
+    std::vector<std::wstring> out;
+    std::wstring cur;
+    for (wchar_t c : sv) {
+        if (std::iswalnum(c)) {
+            cur += std::towlower(c);
+        } else if (!cur.empty()) {
+            out.push_back(std::move(cur));
+            cur.clear();
+        }
+    }
+    if (!cur.empty()) out.push_back(std::move(cur));
+    return out;
+}
+
+// Matches one of several candidate INI stems to a DLL/manifest stem by token or
+// separator-boundary suffix (e.g. `vias` -> `wr_vias`). Returns the index of the
+// single matching candidate, or -1 when there is no match or the match is
+// ambiguous (more than one candidate matches), so callers keep their fallback.
+int matchIniStemByToken(const std::wstring& dllStem,
+                        const std::wstring& manifestStem,
+                        const std::vector<std::wstring>& iniStems)
+{
+    std::vector<std::wstring> accept = tokenizeAlnumW(dllStem);
+    for (const auto& t : tokenizeAlnumW(manifestStem)) accept.push_back(t);
+
+    int found = -1;
+    for (size_t i = 0; i < iniStems.size(); ++i) {
+        const std::wstring n = normalizeAlnumLowerW(iniStems[i]);
+        if (n.empty()) continue;
+        bool matched = false;
+        for (const auto& t : accept) {
+            if (t == n) { matched = true; break; }
+        }
+        if (!matched) continue;
+        if (found != -1) return -1; // ambiguous -> caller falls back
+        found = static_cast<int>(i);
+    }
+    return found;
+}
+
 bool equalsInsensitiveW(std::wstring_view a, std::wstring_view b)
 {
     if (a.size() != b.size()) return false;
@@ -680,6 +734,17 @@ std::filesystem::path findModIniPath(const std::filesystem::path& dllPath,
                 return p;
             }
         }
+
+        // Token / boundary-suffix match for packs whose INI drops the DLL prefix
+        // (e.g. `vias.ini` next to `wr_vias.dll`). Unique-only: ambiguous -> fall back.
+        std::vector<std::wstring> iniStems;
+        iniStems.reserve(dirInis.size());
+        for (const auto& p : dirInis) iniStems.push_back(p.stem().wstring());
+        const std::wstring manStem = manifestPath.empty()
+                                         ? std::wstring{}
+                                         : manifestPath.stem().stem().wstring();
+        const int idx = matchIniStemByToken(dllPath.stem().wstring(), manStem, iniStems);
+        if (idx >= 0) return dirInis[static_cast<size_t>(idx)];
     }
 
     return stemIni;

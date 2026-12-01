@@ -4,6 +4,7 @@
 #include "runtime/config_registry.hpp"
 
 #include "common/ini_util.hpp"
+#include "common/ui_schema.hpp"
 
 #include <algorithm>
 #include <mutex>
@@ -95,27 +96,12 @@ void ConfigRegistry::rebuild(
     for (const auto& [id, dllPath] : dlls) {
         if (id.empty() || dllPath.empty()) continue;
 
-        // The mod's declared settings INI: <DllStem>.ini next to the DLL, else the
-        // single *.ini in the DLL folder. (Mirrors findModIniPath's common cases
-        // without pulling the full UI schema in here.)
+        // The mod's declared settings INI. Reuse the shared resolver so the
+        // runtime VFS redirect matches the launcher exactly (explicit hint ->
+        // <DllStem>.ini -> unique/token-matched *.ini in the DLL folder).
         std::error_code ec;
-        const std::filesystem::path dir = dllPath.parent_path();
-        std::filesystem::path defaultIni;
-
-        const auto stemIni = dir / (dllPath.stem().wstring() + L".ini");
-        if (std::filesystem::is_regular_file(stemIni, ec)) {
-            defaultIni = stemIni;
-        } else {
-            std::vector<std::filesystem::path> dirInis;
-            for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-                if (!entry.is_regular_file(ec)) continue;
-                const auto ext = entry.path().extension().wstring();
-                if (ext != L".ini" && ext != L".INI") continue;
-                dirInis.push_back(entry.path());
-            }
-            if (dirInis.size() == 1) defaultIni = dirInis.front();
-        }
-        if (defaultIni.empty()) continue;
+        const std::filesystem::path defaultIni = findModIniPath(dllPath, {}, nullptr);
+        if (defaultIni.empty() || !std::filesystem::is_regular_file(defaultIni, ec)) continue;
 
         ConfigRedirectEntry entry;
         entry.id            = id;
