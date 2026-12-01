@@ -1,6 +1,7 @@
 #include "runtime/tesmio_bridge.hpp"
 #include "runtime/ring_logger.hpp"
 #include "common/ini_util.hpp"
+#include "common/jump_decode.hpp"
 #include "common/pe_scanner.hpp"
 
 #include <MinHook.h>
@@ -272,78 +273,6 @@ int tsmPatchIat(void* module, const char* dll, const char* fn, void* detour, voi
     return 1;
 }
 
-// True if p points at committed executable memory (a valid detour destination).
-static int executablePtr(const void* p)
-{
-    if (!p) return 0;
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(p, &mbi, sizeof mbi)) return 0;
-    if (mbi.State != MEM_COMMIT) return 0;
-    const DWORD exec = PAGE_EXECUTE | PAGE_EXECUTE_READ |
-                       PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    return (mbi.Protect & exec) != 0;
-}
-
-// Decodes a hook jump a previous inline hook left at the target entry. Returns 1
-// and stores the previous detour in *prevDetour for every realistic x64 form:
-//   E9 <rel32>                 5   jmp rel32                 (MinHook)
-//   EB <rel8>                  2   jmp rel8                  (short / MinHook patchAbove)
-//   FF 25 <disp32> <abs64>     6+  jmp qword ptr [rip+disp32] (disp 0 = Tesmio/manual)
-//   48 B8 <imm64> FF E0        12  mov rax, imm64 ; jmp rax
-//   49 BB <imm64> 41 FF E3     13  mov r11, imm64 ; jmp r11
-//   68 <imm32> C3              6   push imm32 ; ret
-//   48 B8 <imm64> 50 C3        13  mov rax, imm64 ; push rax ; ret
-static int decodeHookJump(const unsigned char* t, size_t available, void** prevDetour)
-{
-    if (!t || available < 5) return 0;
-
-    // FF 25: jmp qword ptr [rip+disp32]; the 8-byte target is at +6+disp32.
-    if (t[0] == 0xFF && t[1] == 0x25 && available >= 6) {
-        int32_t disp = 0;
-        std::memcpy(&disp, t + 2, sizeof disp);
-        const unsigned char* slot = t + 6 + disp;
-        if (!tsmReadablePtr(slot, sizeof(void*))) return 0;
-        std::memcpy(prevDetour, slot, sizeof(void*));
-        return *prevDetour != nullptr;
-    }
-    // E9 rel32.
-    if (t[0] == 0xE9) {
-        int32_t rel = 0;
-        std::memcpy(&rel, t + 1, sizeof rel);
-        *prevDetour = const_cast<unsigned char*>(t + 5 + rel);
-        return *prevDetour != nullptr;
-    }
-    // EB rel8 (short jump; also MinHook's patchAbove entry).
-    if (t[0] == 0xEB) {
-        const int8_t rel = static_cast<int8_t>(t[1]);
-        *prevDetour = const_cast<unsigned char*>(t + 2 + rel);
-        return *prevDetour != nullptr;
-    }
-    // 48 B8 <imm64> FF E0 : mov rax, imm64 ; jmp rax
-    if (available >= 12 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0xFF && t[11] == 0xE0) {
-        std::memcpy(prevDetour, t + 2, sizeof(void*));
-        return *prevDetour != nullptr;
-    }
-    // 49 BB <imm64> 41 FF E3 : mov r11, imm64 ; jmp r11
-    if (available >= 13 && t[0] == 0x49 && t[1] == 0xBB && t[10] == 0x41 && t[11] == 0xFF && t[12] == 0xE3) {
-        std::memcpy(prevDetour, t + 3, sizeof(void*));
-        return *prevDetour != nullptr;
-    }
-    // 68 <imm32> C3 : push imm32 ; ret
-    if (available >= 6 && t[0] == 0x68 && t[5] == 0xC3) {
-        uint32_t addr = 0;
-        std::memcpy(&addr, t + 1, sizeof addr);
-        *prevDetour = reinterpret_cast<void*>(static_cast<uintptr_t>(addr));
-        return *prevDetour != nullptr;
-    }
-    // 48 B8 <imm64> 50 C3 : mov rax, imm64 ; push rax ; ret
-    if (available >= 13 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0x50 && t[11] == 0xC3) {
-        std::memcpy(prevDetour, t + 2, sizeof(void*));
-        return *prevDetour != nullptr;
-    }
-    return 0;
-}
-
 // Builds a 14-byte absolute-jump hook by hand and chains onto an already-installed
 // hook. MinHook writes a 5-byte E9 relative jump at the target, which MinHook itself
 // cannot hook a second time; this extends the chain instead. The trampoline is an
@@ -424,8 +353,8 @@ int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
     // passed pristine bytes (e.g. resources) or the live jump bytes (e.g. spacerace).
     if (tsmReadablePtr(target, stolen)) {
         void* prevDetour = nullptr;
-        if (decodeHookJump(static_cast<unsigned char*>(target), stolen, &prevDetour) &&
-            executablePtr(prevDetour)) {
+        if (grml::jump::decodeHookJump(static_cast<unsigned char*>(target), stolen, &prevDetour) &&
+            grml::jump::executablePtr(prevDetour)) {
             if (stolen > 64) return 0;
             unsigned char original[64];
             std::memcpy(original, target, stolen);

@@ -1,5 +1,6 @@
 #include "runtime/hook_manager.hpp"
 #include "runtime/ring_logger.hpp"
+#include "common/jump_decode.hpp"
 
 #include <MinHook.h>
 #include <windows.h>
@@ -18,6 +19,10 @@ struct ManagedHook {
     std::string hookName;
     void*       target{nullptr};
     bool        core{false};
+    // Manually-chained hook (target was already hooked): `original` holds the 14
+    // bytes we overwrote so rollback can restore the previous link.
+    bool        manual{false};
+    unsigned char original[14]{};
 };
 
 std::mutex               g_hookMutex;
@@ -50,6 +55,45 @@ bool hasTargetLocked(void* target) noexcept
     return false;
 }
 
+// Attempts to chain a new detour onto an already-hooked target. Returns:
+//   1  chained successfully
+//   0  target is not a recognised hook (caller should fall through to MinHook)
+//  -1  recognised hook but the chain patch failed (caller should fail the request)
+int32_t tryChainHook(const char* pluginId, const char* hookName,
+                     void* target, void* detour, void** outOriginal)
+{
+    void* prevDetour = nullptr;
+    if (!grml::jump::decodeHookJump(static_cast<const unsigned char*>(target), 14, &prevDetour))
+        return 0;
+    if (!grml::jump::executablePtr(prevDetour)) return -1;
+
+    void* tramp = grml::jump::buildChainTrampoline(prevDetour);
+    if (!tramp) return -1;
+
+    unsigned char original[14];
+    std::memcpy(original, target, sizeof original);
+    if (!grml::jump::writeAbsJump(target, detour, sizeof original)) {
+        VirtualFree(tramp, 0, MEM_RELEASE);
+        return -1;
+    }
+
+    *outOriginal = tramp;
+    {
+        std::lock_guard lock(g_hookMutex);
+        ManagedHook h;
+        h.pluginId = pluginId ? pluginId : "unknown";
+        h.hookName = hookName ? hookName : "unnamed";
+        h.target   = target;
+        h.manual   = true;
+        std::memcpy(h.original, original, sizeof original);
+        g_managedHooks.push_back(std::move(h));
+    }
+    logger::logMessage(GRML_LOG_INFO, "HookMgr",
+                       "[%s] Chained hook '%s' @ 0x%p onto an existing hook",
+                       pluginId ? pluginId : "?", hookName ? hookName : "?", target);
+    return 1;
+}
+
 int32_t GRML_CALL apiCreateHook(
     const char* pluginId,
     const char* hookName,
@@ -60,11 +104,14 @@ int32_t GRML_CALL apiCreateHook(
     if (!target || !detour || !outOriginal) return 0;
     ensureMinHookInitialized();
 
+    const int32_t chained = tryChainHook(pluginId, hookName, target, detour, outOriginal);
+    if (chained != 0) return chained > 0 ? 1 : 0;
+
     {
         std::lock_guard lock(g_hookMutex);
         if (hasTargetLocked(target)) {
             logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                               "[%s] Hook '%s' refused: target 0x%p already owned by GRML or another plugin",
+                               "[%s] Hook '%s' refused: target 0x%p already owned (unrecognized modification)",
                                pluginId ? pluginId : "?", hookName ? hookName : "?", target);
             return 0;
         }
@@ -97,25 +144,43 @@ int32_t GRML_CALL apiCreateApiHook(
     if (!moduleName || !procName || !detour || !outOriginal) return 0;
     ensureMinHookInitialized();
 
-    void* target = nullptr;
-    const MH_STATUS st = MH_CreateHookApiEx(moduleName, procName, detour, outOriginal, &target);
-    if (st != MH_OK || !target) {
+    HMODULE mod = GetModuleHandleW(moduleName);
+    if (!mod) mod = LoadLibraryW(moduleName);
+    if (!mod) {
         logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                           "[%s] MH_CreateHookApiEx('%s', %s) failed (%d)",
-                           pluginId ? pluginId : "?", hookName ? hookName : "?",
-                           procName, static_cast<int>(st));
+                           "[%s] API hook '%s' (%s) failed: module not found",
+                           pluginId ? pluginId : "?", hookName ? hookName : "?", procName);
         return 0;
     }
+    void* target = reinterpret_cast<void*>(GetProcAddress(mod, procName));
+    if (!target) {
+        logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                           "[%s] API hook '%s' (%s) failed: procedure not found",
+                           pluginId ? pluginId : "?", hookName ? hookName : "?", procName);
+        return 0;
+    }
+
+    const int32_t chained = tryChainHook(pluginId, hookName, target, detour, outOriginal);
+    if (chained != 0) return chained > 0 ? 1 : 0;
+
     {
         std::lock_guard lock(g_hookMutex);
         if (hasTargetLocked(target)) {
             logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                               "[%s] API hook '%s' (%s) refused: target 0x%p already owned",
+                               "[%s] API hook '%s' (%s) refused: target 0x%p already owned (unrecognized modification)",
                                pluginId ? pluginId : "?", hookName ? hookName : "?",
                                procName, target);
-            MH_RemoveHook(target);
             return 0;
         }
+    }
+
+    const MH_STATUS st = MH_CreateHook(target, detour, outOriginal);
+    if (st != MH_OK) {
+        logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                           "[%s] MH_CreateHook('%s', %s) failed (%d)",
+                           pluginId ? pluginId : "?", hookName ? hookName : "?",
+                           procName, static_cast<int>(st));
+        return 0;
     }
 
     recordHook(pluginId, hookName, target);
@@ -189,8 +254,17 @@ void rollbackPluginHooks(const std::string& pluginId)
         }
     }
     for (auto it = mine.rbegin(); it != mine.rend(); ++it) {
-        MH_DisableHook(it->target);
-        MH_RemoveHook(it->target);
+        if (it->manual) {
+            DWORD prot = 0;
+            if (VirtualProtect(it->target, 14, PAGE_EXECUTE_READWRITE, &prot)) {
+                std::memcpy(it->target, it->original, 14);
+                VirtualProtect(it->target, 14, prot, &prot);
+                FlushInstructionCache(GetCurrentProcess(), it->target, 14);
+            }
+        } else {
+            MH_DisableHook(it->target);
+            MH_RemoveHook(it->target);
+        }
         logger::logMessage(GRML_LOG_WARN, "HookMgr",
                            "Rolled back hook '%s' for '%s'",
                            it->hookName.c_str(), pluginId.c_str());
@@ -206,8 +280,17 @@ void shutdown()
         g_managedHooks.clear();
     }
     for (auto it = all.rbegin(); it != all.rend(); ++it) {
-        MH_DisableHook(it->target);
-        MH_RemoveHook(it->target);
+        if (it->manual) {
+            DWORD prot = 0;
+            if (VirtualProtect(it->target, 14, PAGE_EXECUTE_READWRITE, &prot)) {
+                std::memcpy(it->target, it->original, 14);
+                VirtualProtect(it->target, 14, prot, &prot);
+                FlushInstructionCache(GetCurrentProcess(), it->target, 14);
+            }
+        } else {
+            MH_DisableHook(it->target);
+            MH_RemoveHook(it->target);
+        }
     }
 }
 
