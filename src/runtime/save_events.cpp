@@ -362,6 +362,7 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
     // Config INI redirection (mod settings INIs -> configs\<id>.ini). Default-deny:
     // game/save paths and unregistered INIs pass through untouched.
     if (const wchar_t* cr = vfs_redirect::tryResolveConfigW(lpFileName, cfgNormBuf, isWriteOpen)) {
+        if (isWriteOpen) grml::backupConfigFile(cr);
         lpFileName = cr;
         redirected = true;
     }

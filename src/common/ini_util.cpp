@@ -4,7 +4,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
+#include <ctime>
+#include <string>
+#include <vector>
 
 namespace grml {
 
@@ -95,6 +99,7 @@ bool readFileBytesW(const std::filesystem::path& path, std::string& outBytes)
 
 bool writeFileBytesW(const std::filesystem::path& path, std::string_view bytes)
 {
+    backupConfigFile(path);
     std::error_code ec;
     if (path.has_parent_path()) {
         std::filesystem::create_directories(path.parent_path(), ec);
@@ -324,6 +329,8 @@ bool updateIniFilePreservingComments(const std::filesystem::path& path,
     if (updates.empty()) {
         return true;
     }
+
+    backupConfigFile(path);
 
     std::string raw;
     readFileBytesW(path, raw); // OK if missing; we'll build a new file
@@ -555,6 +562,122 @@ bool ensurePluginConfigSeeded(const std::filesystem::path& canonicalPath,
     std::filesystem::copy_file(defaultIniPath, canonicalPath,
                                std::filesystem::copy_options::skip_existing, ec);
     return std::filesystem::exists(canonicalPath, ec);
+}
+
+// ── Config backup helpers ─────────────────────────────────────────────────────
+
+namespace {
+
+std::wstring configBackupTimestamp(const std::filesystem::path& fileTimeSource)
+{
+    // Prefer the file's last-write time for migrations; fall back to "now".
+    std::error_code ec;
+    auto tp = std::filesystem::last_write_time(fileTimeSource, ec);
+    if (ec) tp = std::filesystem::file_time_type::clock::now();
+    // file_time_type's epoch differs from system_clock's; shift via the
+    // current instant so the calendar date is correct.
+    const auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+        tp - std::filesystem::file_time_type::clock::now() + std::chrono::system_clock::now());
+    const std::time_t t = std::chrono::system_clock::to_time_t(sctp);
+    std::tm tm{};
+#ifdef _WIN32
+    gmtime_s(&tm, &t);
+#else
+    gmtime_r(&t, &tm);
+#endif
+    wchar_t buf[32]{};
+    swprintf_s(buf, L"%04u-%02u-%02u_%02u-%02u-%02u",
+               tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+               tm.tm_hour, tm.tm_min, tm.tm_sec);
+    return std::wstring(buf);
+}
+
+int readMaxConfigBackups(const std::filesystem::path& dataRoot)
+{
+    IniFile cfg;
+    if (!cfg.loadFromFile(dataRoot / L"grml.ini")) return 3;
+    const int n = cfg.getInt("general", "max_save_backups", 3);
+    return (n < 1) ? 1 : n;
+}
+
+// Returns the configs dir if `path` is a file directly inside `…\GRML\configs\`
+// (and not inside the backups subfolder), else an empty path.
+std::filesystem::path configBackupRootFor(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return {};
+    const auto parent = path.parent_path();
+    if (parent.empty()) return {};
+    if (parent.filename() == L"backups") return {};
+    // The configs dir is the parent; its parent must be the GRML data root.
+    const auto dataRoot = parent.parent_path();
+    if (dataRoot.empty()) return {};
+    return parent;
+}
+
+} // namespace
+
+void backupConfigFile(const std::filesystem::path& path)
+{
+    const std::filesystem::path configsDir = configBackupRootFor(path);
+    if (configsDir.empty()) return;
+
+    const std::filesystem::path dataRoot = configsDir.parent_path();
+    const std::filesystem::path backupDir = configsDir / L"backups" / path.stem();
+    std::error_code ec;
+    std::filesystem::create_directories(backupDir, ec);
+
+    const std::wstring stamp = configBackupTimestamp(path);
+    std::filesystem::path dest = backupDir / (stamp + L".ini");
+    // Disambiguate same-second snapshots.
+    int suffix = 1;
+    while (std::filesystem::exists(dest, ec)) {
+        dest = backupDir / (stamp + L"_" + std::to_wstring(suffix++) + L".ini");
+    }
+    std::filesystem::copy_file(path, dest, std::filesystem::copy_options::none, ec);
+    if (ec) return;
+
+    // Prune oldest beyond max_save_backups (sort by filename, like save backups).
+    const int maxBackups = readMaxConfigBackups(dataRoot);
+    std::vector<std::filesystem::path> snaps;
+    for (const auto& ent : std::filesystem::directory_iterator(backupDir, ec)) {
+        if (!ent.is_regular_file(ec)) continue;
+        const auto ext = ent.path().extension().wstring();
+        if (ext != L".ini" && ext != L".INI") continue;
+        snaps.push_back(ent.path());
+    }
+    std::sort(snaps.begin(), snaps.end(), [](const auto& a, const auto& b) {
+        return a.filename().wstring() < b.filename().wstring();
+    });
+    while (static_cast<int>(snaps.size()) > maxBackups) {
+        std::filesystem::remove(snaps.front(), ec);
+        snaps.erase(snaps.begin());
+    }
+}
+
+void migrateConfigBackups(const std::filesystem::path& dataRoot)
+{
+    if (dataRoot.empty()) return;
+    const std::filesystem::path legacyDir = dataRoot / L"configs" / L"backup";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(legacyDir, ec)) return;
+
+    for (const auto& ent : std::filesystem::directory_iterator(legacyDir, ec)) {
+        if (!ent.is_regular_file(ec)) continue;
+        const auto ext = ent.path().extension().wstring();
+        if (ext != L".ini" && ext != L".INI") continue;
+        const auto id = ent.path().stem().wstring();
+        const auto backupDir = dataRoot / L"configs" / L"backups" / id;
+        std::filesystem::create_directories(backupDir, ec);
+        const std::wstring stamp = configBackupTimestamp(ent.path());
+        auto dest = backupDir / (stamp + L".ini");
+        int suffix = 1;
+        while (std::filesystem::exists(dest, ec)) {
+            dest = backupDir / (stamp + L"_" + std::to_wstring(suffix++) + L".ini");
+        }
+        std::filesystem::copy_file(ent.path(), dest, std::filesystem::copy_options::none, ec);
+        if (!ec) std::filesystem::remove(ent.path(), ec);
+    }
 }
 
 bool syncDefaultIniKeys(const std::filesystem::path& targetIniPath,

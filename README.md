@@ -71,6 +71,7 @@ All user files live in `%LOCALAPPDATA%\GRML`:
 - `grml.ini` — enabled mods, game path, discovery options, and overlay hotkey
 - `grml_vfs.ini` — Asset Override pack order and toggles
 - `configs/<plugin_id>.ini` — update-safe per-mod `.ini` settings for GRML SDK v2 mods
+- `configs/backups/<plugin_id>/` — rotating pre-write config snapshots (retention: `max_save_backups`)
 - `grml_playlists.json` — saved mod playlists
 - `save_backups/<gameVersion>/` — automatic pre-launch savegame backups (configurable in **Settings**)
 - `grml.log` & `grml_session.json` — runtime log and last-loaded-save crash breadcrumb

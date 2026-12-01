@@ -425,8 +425,20 @@ void loadDeclarativeIni(RegisteredTab& tab)
 {
     IniFile ini;
     if (!ini.loadFromFile(tab.iniPath) && !g_dataRoot.empty() && !tab.pluginId.empty()) {
-        const auto backupPath = g_dataRoot / L"configs" / L"backup" / (utf8ToWide(tab.pluginId) + L".ini");
-        ini.loadFromFile(backupPath);
+        // Fall back to the newest rotating backup in configs/backups/<id>/.
+        const auto backupDir = g_dataRoot / L"configs" / L"backups" / utf8ToWide(tab.pluginId);
+        std::error_code ec;
+        std::filesystem::path newest;
+        if (std::filesystem::is_directory(backupDir, ec)) {
+            for (const auto& ent : std::filesystem::directory_iterator(backupDir, ec)) {
+                if (!ent.is_regular_file(ec)) continue;
+                const auto ext = ent.path().extension().wstring();
+                if (ext != L".ini" && ext != L".INI") continue;
+                if (newest.empty() || ent.path().filename().wstring() > newest.filename().wstring())
+                    newest = ent.path();
+            }
+        }
+        if (!newest.empty()) ini.loadFromFile(newest);
     }
     for (auto& f : tab.iniFields) {
         switch (f.type) {
@@ -523,18 +535,6 @@ bool saveDeclarativeIni(RegisteredTab& tab)
     }
     syncDeclarativeLivePtrs(tab);
     const bool ok = updateIniFilePreservingComments(tab.iniPath, updates);
-
-    // Best-effort backup to GRML config folder
-    if (!g_dataRoot.empty() && !tab.pluginId.empty()) {
-        const auto backupPath = g_dataRoot / L"configs" / L"backup" / (utf8ToWide(tab.pluginId) + L".ini");
-        std::error_code ec;
-        std::filesystem::create_directories(backupPath.parent_path(), ec);
-        if (!updateIniFilePreservingComments(backupPath, updates)) {
-            logger::logMessage(GRML_LOG_WARN, "OverlayHub",
-                "Backup INI write failed for '%s' -> %s",
-                tab.pluginId.c_str(), wideToUtf8(backupPath.wstring()).c_str());
-        }
-    }
 
     if (ok && tab.onIniApplied) {
         tab.onIniApplied(tab.iniUserData);

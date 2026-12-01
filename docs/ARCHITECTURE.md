@@ -20,6 +20,7 @@ grml_runtime.dll (src/runtime/, injected into SOVIET64.exe)
    ├── hook_manager     Centralized MinHook engine (GrmlHookApi) with per-plugin rollback
    ├── vfs_redirect     Zero-alloc Media VFS hooks (CreateFileW/A/2, GetFileAttributes*) + mod config INI redirection
     ├── config_registry  Path-based map: a mod's own settings INI -> %LOCALAPPDATA%\GRML\configs\<id>.ini
+    ├── config backups   Pre-write rotating snapshots -> configs\backups\<id>\<timestamp>.ini (max_save_backups)
    ├── save_events      Centralized CreateFileW save load/unload/write tracker
    ├── plugin_supervisor SEH-guarded load, rollback on start failure, CrashGuard filter
    ├── tesmio_bridge    RML API v1 + Tesmio API v3/v4 host + per-plugin hook rollback

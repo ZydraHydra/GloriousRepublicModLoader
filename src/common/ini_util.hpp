@@ -68,6 +68,17 @@ std::filesystem::path resolvePluginConfigPath(const std::filesystem::path& dataR
 bool ensurePluginConfigSeeded(const std::filesystem::path& canonicalPath,
                               const std::filesystem::path& defaultIniPath);
 
+// Pre-write snapshot: if `path` is a file under `…\GRML\configs\` (and not under
+// `…\configs\backups\`), copies the CURRENT file to a timestamped snapshot
+// `…\configs\backups\<id>\<YYYY-MM-DD_HH-MM-SS>.ini` and prunes the oldest beyond
+// `max_save_backups` (read from `…\GRML\grml.ini`, default 3). No-op when the file
+// does not exist yet. Safe against reentrancy (uses CopyFileExW, not CreateFileW).
+void backupConfigFile(const std::filesystem::path& path);
+
+// One-time migration: moves legacy `configs\backup\*.ini` into the rotating layout
+// `configs\backups\<id>\<mtime-timestamp>.ini`. No-op when there is nothing to move.
+void migrateConfigBackups(const std::filesystem::path& dataRoot);
+
 struct IniKeyUpdate {
     std::string section;
     std::string key;

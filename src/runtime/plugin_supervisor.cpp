@@ -673,6 +673,8 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     g_loaderRoot = loaderRootDir;
     const std::filesystem::path dataRoot = getAppDataDir(g_loaderRoot);
     g_dataRoot = dataRoot;
+    // One-time migration of legacy configs\backup\*.ini into configs\backups\<id>\.
+    grml::migrateConfigBackups(dataRoot);
     // Rotate grml.log into <dataRoot>\logs on each start, keeping 10x the
     // configured "Maximum Backups to Keep" (max_save_backups).
     grml::IniFile logCfg;

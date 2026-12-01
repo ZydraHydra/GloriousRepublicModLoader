@@ -196,6 +196,92 @@ TEST(Registry_UnknownPathReturnsNull)
     fs::remove_all(root);
 }
 
+// ── backup / rotation ─────────────────────────────────────────────────────────
+
+static fs::path writeFile(const fs::path& p, const std::string& body)
+{
+    fs::create_directories(p.parent_path());
+    std::FILE* f = std::fopen(p.string().c_str(), "wb");
+    if (f) { std::fwrite(body.data(), 1, body.size(), f); std::fclose(f); }
+    return p;
+}
+
+TEST(BackupConfigFile_CreatesSnapshot)
+{
+    auto root = fs::temp_directory_path() / "grml_test_bk";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    fs::path cfg = writeFile(dataRoot / "configs" / "local.waittime.ini", "[general]\nvehicle=38\n");
+    writeFile(dataRoot / "grml.ini", "[general]\nmax_save_backups = 3\n");
+
+    grml::backupConfigFile(cfg);
+    auto bdir = dataRoot / "configs" / "backups" / "local.waittime";
+    EXPECT(fs::is_directory(bdir));
+    int n = 0;
+    for (const auto& e : fs::directory_iterator(bdir)) (void)e, ++n;
+    EXPECT(n == 1);
+    fs::remove_all(root);
+}
+
+TEST(BackupConfigFile_NoSnapshotWhenMissing)
+{
+    auto root = fs::temp_directory_path() / "grml_test_bk_missing";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    fs::path cfg = dataRoot / "configs" / "nope.ini";
+    grml::backupConfigFile(cfg);
+    EXPECT(!fs::exists(dataRoot / "configs" / "backups"));
+    fs::remove_all(root);
+}
+
+TEST(BackupConfigFile_RotatesToMax)
+{
+    auto root = fs::temp_directory_path() / "grml_test_bk_rot";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    writeFile(dataRoot / "grml.ini", "[general]\nmax_save_backups = 2\n");
+    fs::path cfg = writeFile(dataRoot / "configs" / "x.ini", "[g]\nk=1\n");
+    auto bdir = dataRoot / "configs" / "backups" / "x";
+
+    // Three writes -> three snapshots, but retention keeps only 2.
+    grml::backupConfigFile(cfg);
+    grml::backupConfigFile(cfg);
+    grml::backupConfigFile(cfg);
+
+    int n = 0;
+    for (const auto& e : fs::directory_iterator(bdir)) (void)e, ++n;
+    EXPECT(n == 2);
+    fs::remove_all(root);
+}
+
+TEST(BackupConfigFile_ExcludesBackupsDir)
+{
+    auto root = fs::temp_directory_path() / "grml_test_bk_excl";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    fs::path inside = writeFile(dataRoot / "configs" / "backups" / "x" / "y.ini", "[g]\nk=1\n");
+    grml::backupConfigFile(inside);
+    // Must not create backups/backups/...
+    EXPECT(!fs::exists(dataRoot / "configs" / "backups" / "backups"));
+    fs::remove_all(root);
+}
+
+TEST(MigrateConfigBackups_MovesLegacy)
+{
+    auto root = fs::temp_directory_path() / "grml_test_bk_mig";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    fs::path legacy = writeFile(dataRoot / "configs" / "backup" / "local.waittime.ini", "[g]\nk=1\n");
+    grml::migrateConfigBackups(dataRoot);
+    EXPECT(!fs::exists(legacy)); // legacy file removed
+    auto bdir = dataRoot / "configs" / "backups" / "local.waittime";
+    EXPECT(fs::is_directory(bdir));
+    int n = 0;
+    for (const auto& e : fs::directory_iterator(bdir)) (void)e, ++n;
+    EXPECT(n == 1);
+    fs::remove_all(root);
+}
+
 int main()
 {
     std::printf("Running config registry tests...\n");
