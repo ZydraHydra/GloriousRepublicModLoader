@@ -192,12 +192,68 @@ bool handleLoadingScreenClick(int clientX, int clientY) noexcept
 
 // ── Rendering ────────────────────────────────────────────────────────────────
 
+// Minimal fullscreen cover shown during a launcher quick-load (direct save)
+// when the full loading screen is disabled. The main menu may already be up and
+// the load can take a moment to start, so this makes it obvious that a specific
+// save is being launched rather than looking like a hang.
+static void renderQuickLaunchOverlay()
+{
+    g_loadingScreenActive.store(true, std::memory_order_relaxed);
+
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+    ImGui::GetIO().MouseDrawCursor = true;
+
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImDrawList* bg    = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilled(
+        vp->WorkPos,
+        ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y),
+        IM_COL32(6, 7, 10, 235));
+
+    std::wstring saveTarget;
+    {
+        std::lock_guard lock(g_loadingSaveTargetMutex);
+        saveTarget = g_loadingSaveTarget;
+    }
+    const std::string name =
+        saveTarget.empty() ? std::string("...") : wideToUtf8(saveTarget);
+
+    const float cx = vp->WorkPos.x + vp->WorkSize.x * 0.5f;
+    const float cy = vp->WorkPos.y + vp->WorkSize.y * 0.5f;
+
+    const char* title = "QUICK LAUNCHING SAVE";
+    if (ImFont* bold = ui::fontBold()) ImGui::PushFont(bold);
+    const ImVec2 ts = ImGui::CalcTextSize(title);
+    bg->AddText(ImVec2(cx - ts.x * 0.5f, cy - ts.y - 8.f),
+                IM_COL32(232, 196, 118, 255), title);
+    if (ui::fontBold()) ImGui::PopFont();
+
+    const ImVec2 ns = ImGui::CalcTextSize(name.c_str());
+    bg->AddText(ImVec2(cx - ns.x * 0.5f, cy + 8.f),
+                IM_COL32(236, 238, 242, 255), name.c_str());
+
+    ui::submitFrame();
+}
+
 void renderLoadingScreen()
 {
-    if (!g_loadingScreenEnabled.load(std::memory_order_relaxed) ||
-        g_loadingScreenClosed.load(std::memory_order_relaxed) ||
-        g_loadingScreenDismissed.load(std::memory_order_relaxed)) {
+    const bool closed    = g_loadingScreenClosed.load(std::memory_order_relaxed);
+    const bool dismissed = g_loadingScreenDismissed.load(std::memory_order_relaxed);
+    if (closed || dismissed) {
         g_loadingScreenActive.store(false, std::memory_order_relaxed);
+        return;
+    }
+
+    // With the full loading screen disabled, still cover a launcher quick-load
+    // with the minimal message so the wait is not mistaken for a stall.
+    if (!g_loadingScreenEnabled.load(std::memory_order_relaxed)) {
+        if (save_events::hasPendingAutoLoad()) {
+            renderQuickLaunchOverlay();
+        } else {
+            g_loadingScreenActive.store(false, std::memory_order_relaxed);
+        }
         return;
     }
 
