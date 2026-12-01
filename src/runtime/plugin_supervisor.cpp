@@ -1282,6 +1282,28 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         }
         rec.module = mod;
 
+        // Pre-register manifest hookIntents (wrsr.observed.rva_XXXXXXXX) as
+        // observed symbols so RML plugins can resolve them via get_symbol.
+        if (!p.hookIntentSymbols.empty()) {
+            const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            for (const auto& sym : p.hookIntentSymbols) {
+                const auto pos = sym.find("rva_");
+                if (pos == std::string::npos) continue;
+                uintptr_t rva = 0;
+                bool valid = true;
+                for (const char* hex = sym.c_str() + pos + 4; *hex; ++hex) {
+                    const char c = *hex;
+                    uintptr_t d;
+                    if (c >= '0' && c <= '9')       d = static_cast<uintptr_t>(c - '0');
+                    else if (c >= 'a' && c <= 'f')  d = static_cast<uintptr_t>(c - 'a' + 10);
+                    else if (c >= 'A' && c <= 'F')  d = static_cast<uintptr_t>(c - 'A' + 10);
+                    else { valid = false; break; }
+                    rva = (rva << 4) | d;
+                }
+                if (valid && rva != 0) compat::registerObservedSymbol(sym, base + rva);
+            }
+        }
+
         bool ok = true;
         // Exactly one init path runs, chosen by loader precedence
         // (GRML -> RML -> Tesmio -> Raw). A mod may export several entry points

@@ -55,6 +55,10 @@ struct DiscoveredPlugin {
     std::vector<std::string>  requiredOffsets;
     std::vector<std::string>  optionalOffsets;
 
+    // RML manifest `hookIntents[].symbol` ids (e.g. "wrsr.observed.rva_005f3290"),
+    // pre-registered as observed symbols so RML plugins can resolve them.
+    std::vector<std::string>  hookIntentSymbols;
+
     std::string               warning;
     bool                      blockedByDependencyOrConflict{false};
 };

@@ -69,6 +69,7 @@ struct ParsedManifest {
     std::vector<std::string> supportedGameVersions;
     std::vector<std::string> requiredOffsets;
     std::vector<std::string> optionalOffsets;
+    std::vector<std::string> hookIntentSymbols;
     std::filesystem::path    manifestPath;
     bool                     isGrmlManifest{false};
 };
@@ -124,6 +125,18 @@ std::optional<ParsedManifest> parseManifestFile(const std::filesystem::path& pat
     readList("gameVersions", "game_versions", m.supportedGameVersions);
     readList("required_offsets", "requiredOffsets", m.requiredOffsets);
     readList("optional_offsets", "optionalOffsets", m.optionalOffsets);
+
+    // RML hookIntents: array of objects, each with a "symbol" id.
+    if (auto* v = root->get("hookIntents")) {
+        if (v->isArray()) {
+            for (const auto& item : std::get<JsonArray>(v->data)) {
+                if (auto* s = item.get("symbol")) {
+                    std::string sym = s->asString();
+                    if (!sym.empty()) m.hookIntentSymbols.push_back(std::move(sym));
+                }
+            }
+        }
+    }
 
     if (m.id.empty() || m.name.empty() || m.dll.empty()) {
         outWarn = wideToUtf8(path.filename().wstring()) + ": manifest missing id/name/dll";
@@ -400,6 +413,7 @@ DiscoveryResult discoverAllPlugins(const std::filesystem::path& loaderBaseDir,
                 p.supportedGameVersions = m.supportedGameVersions;
                 p.requiredOffsets       = m.requiredOffsets;
                 p.optionalOffsets       = m.optionalOffsets;
+                p.hookIntentSymbols     = m.hookIntentSymbols;
                 p.imagePath             = findModImage(m.image);
             } else {
                 p.id        = syntheticIdFromFilename(entry.path());

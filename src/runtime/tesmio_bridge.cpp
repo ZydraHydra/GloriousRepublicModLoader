@@ -67,6 +67,10 @@ std::vector<ServiceEntry>        g_serviceVals;
 std::vector<OwnedInlineHook>     g_inlineHookTargets;
 std::vector<OwnedManualHook>     g_manualInlineHooks;
 std::vector<OwnedIatHook>        g_iatHooks;
+// Observed symbol ids (e.g. "wrsr.observed.rva_005f3290") -> absolute address,
+// learned from Tesmio inline-hook requests and manifest hookIntents. Mirrors
+// canonical RML's symbol_registry_observe_target().
+std::unordered_map<std::string, uintptr_t> g_observedSymbols;
 
 using RmlQueryFn   = int(__cdecl*)(uint32_t, RmlPluginDescriptor*);
 using RmlLoadFn    = int(__cdecl*)(const RmlHostApi*);
@@ -107,12 +111,24 @@ int __cdecl rmlHostGetSymbol(void*, const char* symbolId, RmlSymbolInfo* outInfo
         outInfo->resolver   = "GRML single-pass anchor + .pdata resolver";
         return 1;
     }
+    {
+        std::lock_guard lock(g_compatMutex);
+        auto it = g_observedSymbols.find(symbolId);
+        if (it != g_observedSymbols.end()) {
+            outInfo->id         = it->first.c_str();
+            outInfo->address    = it->second;
+            outInfo->confidence = RML_SYMBOL_OBSERVED;
+            outInfo->resolver   = "runtime-observation";
+            return 1;
+        }
+    }
     return 0;
 }
 
 uint32_t __cdecl rmlHostGetSymbolCount(void*)
 {
-    return (g_resourceGetAddr != 0) ? 1u : 0u;
+    std::lock_guard lock(g_compatMutex);
+    return static_cast<uint32_t>((g_resourceGetAddr != 0 ? 1u : 0u) + g_observedSymbols.size());
 }
 
 int __cdecl rmlHostGetSymbolByIndex(void* ctx, uint32_t index, RmlSymbolInfo* outInfo)
@@ -120,7 +136,17 @@ int __cdecl rmlHostGetSymbolByIndex(void* ctx, uint32_t index, RmlSymbolInfo* ou
     if (index == 0 && g_resourceGetAddr != 0) {
         return rmlHostGetSymbol(ctx, "wrsr.resource_get", outInfo);
     }
-    return 0;
+    const uint32_t observedBase = (g_resourceGetAddr != 0) ? 1u : 0u;
+    if (index < observedBase) return 0;
+    std::string id;
+    {
+        std::lock_guard lock(g_compatMutex);
+        auto it = g_observedSymbols.begin();
+        for (uint32_t i = observedBase; i < index && it != g_observedSymbols.end(); ++i) ++it;
+        if (it == g_observedSymbols.end()) return 0;
+        id = it->first;
+    }
+    return rmlHostGetSymbol(ctx, id.c_str(), outInfo);
 }
 
 int __cdecl rmlHostProvideService(void* ctx, const char* name, uint32_t version, void* service)
@@ -288,10 +314,32 @@ static bool installChainedInlineHook(void* target, void* detour, void** trampoli
     return true;
 }
 
+// Records a symbol id -> address so RML plugins can resolve it via get_symbol.
+// Locked internally; safe to call before the per-hook bookkeeping locks.
+void registerObservedSymbolImpl(const std::string& symbolId, uintptr_t address)
+{
+    if (symbolId.empty() || address == 0) return;
+    std::lock_guard lock(g_compatMutex);
+    g_observedSymbols[symbolId] = address;
+}
+
 int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
                          const unsigned char* expect, size_t stolen, const char* label)
 {
     if (!target || !detour || !trampoline || stolen < 14) return 0;
+
+    // Learn the target as an observed symbol (wrsr.observed.rva_XXXXXXXX) so an
+    // RML-native plugin can resolve the same address by id.
+    {
+        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const uintptr_t addr = reinterpret_cast<uintptr_t>(target);
+        if (base && addr >= base) {
+            char id[64];
+            std::snprintf(id, sizeof id, "wrsr.observed.rva_%08x",
+                          static_cast<unsigned>(addr - base));
+            registerObservedSymbolImpl(id, addr);
+        }
+    }
 
     // Chaining: if the target already begins with a 14-byte absolute jump
     // (FF 25 00000000 <addr>) a previous inline hook installed, extend the chain
@@ -601,6 +649,11 @@ void initialize(const std::filesystem::path& gameBaseDir,
     g_tsmHost.provide           = &tsmProvide;
     g_tsmHost.consume           = &tsmConsume;
     g_tsmHost.vfsRoot           = g_vfsRootUtf8.c_str();
+}
+
+void registerObservedSymbol(const std::string& symbolId, uintptr_t address)
+{
+    registerObservedSymbolImpl(symbolId, address);
 }
 
 void setPluginDllDir(const std::string& pluginId, const std::filesystem::path& dllDir)

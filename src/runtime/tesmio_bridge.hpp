@@ -116,6 +116,11 @@ void initialize(const std::filesystem::path& gameBaseDir,
 // own default INI (id -> dll dir). Safe to call before/after initialize.
 void setPluginDllDir(const std::string& pluginId, const std::filesystem::path& dllDir);
 
+// Registers an observed symbol id (e.g. "wrsr.observed.rva_005f3290") -> absolute
+// address so RML plugins can resolve it through get_symbol. Used for manifest
+// hookIntents pre-seeding and runtime inline-hook observation.
+void registerObservedSymbol(const std::string& symbolId, uintptr_t address);
+
 void shutdown();
 void rollbackPluginHooks(const std::string& pluginId);
 
