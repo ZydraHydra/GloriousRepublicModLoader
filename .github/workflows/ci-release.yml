@@ -34,7 +34,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   repo-hygiene:
@@ -65,6 +65,8 @@ jobs:
     name: Build Release x64 (/MT + WebView2 + SvelteKit)
     needs: repo-hygiene
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -172,6 +174,72 @@ jobs:
             build/steam_changelog.txt
           retention-days: 14
 
+      - name: Stage Dev Build for GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $zip = Get-ChildItem "release\GRML_v*\GRML-v*-win64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "Packaged zip not found for GitHub Pages staging" }
+
+          New-Item -ItemType Directory -Force -Path "_pages" | Out-Null
+          $destZip = "_pages/GRML-dev-latest-win64.zip"
+          Copy-Item $zip.FullName $destZip -Force
+
+          $hash = (Get-FileHash $destZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  GRML-dev-latest-win64.zip" | Out-File -FilePath "_pages/GRML-dev-latest-win64.zip.sha256" -Encoding ascii -NoNewline
+
+          if (Test-Path "build/steam_changelog.txt") {
+            Copy-Item "build/steam_changelog.txt" "_pages/changelog.txt" -Force
+          }
+
+          $safeMsg = [System.Net.WebUtility]::HtmlEncode(($env:COMMIT_MSG -split "`n")[0])
+          $safeVer = [System.Net.WebUtility]::HtmlEncode($env:BUILD_VERSION)
+          $shortSha = "${{ github.sha }}".Substring(0, 7)
+          $timestamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
+
+          $html = @"
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>GRML Dev Build (main)</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; color: #1f2328; }
+              .btn { display: inline-block; padding: 0.6rem 1.1rem; background: #0969da; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
+              .btn:hover { background: #0550ae; }
+              code { background: #f6f8fa; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.9em; word-break: break-all; }
+              ul { padding-left: 1.25rem; }
+            </style>
+          </head>
+          <body>
+            <h1>Glorious Republic Mod Loader — Dev Build</h1>
+            <p>Latest automated Windows x64 build from <code>main</code>.</p>
+            <p>
+              <a class="btn" href="./GRML-dev-latest-win64.zip">Download GRML-dev-latest-win64.zip</a>
+              &nbsp;(<a href="./GRML-dev-latest-win64.zip.sha256">SHA-256</a> | <a href="./changelog.txt">Changelog</a>)
+            </p>
+            <ul>
+              <li><strong>Base Version:</strong> <code>$safeVer</code></li>
+              <li><strong>Commit:</strong> <code>$shortSha</code> (${{ github.sha }})</li>
+              <li><strong>Message:</strong> $safeMsg</li>
+              <li><strong>Built:</strong> $timestamp</li>
+              <li><strong>SHA-256:</strong> <code>$hash</code></li>
+            </ul>
+          </body>
+          </html>
+          "@
+          [IO.File]::WriteAllText("$PWD/_pages/index.html", $html, [Text.Encoding]::UTF8)
+
+      - name: Upload Pages Artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _pages
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v3
@@ -237,3 +305,22 @@ jobs:
             $pubId = $Matches[1]
             "Published **GRML v${{ steps.meta.outputs.version }}** -> Steam Workshop ID ``$pubId`` (https://steamcommunity.com/sharedfiles/filedetails/?id=$pubId)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           }
+
+  deploy-dev-pages:
+    name: Deploy Dev Build to GitHub Pages
+    needs: build-x64
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
