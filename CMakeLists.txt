@@ -173,6 +173,7 @@ add_executable(grml_injector WIN32
     src/launcher/injector.cpp
     src/launcher/http_server.cpp
     src/launcher/mcp_server.cpp
+    src/launcher/screenshot.cpp
     src/launcher/webview_host.cpp
     src/launcher/launcher.rc
 )
@@ -202,6 +203,7 @@ target_link_libraries(grml_injector PRIVATE
     version
     wevtapi
     winhttp
+    WindowsCodecs
 )
 set_target_properties(grml_injector PROPERTIES
     OUTPUT_NAME "GloriousRepublicModLoader"

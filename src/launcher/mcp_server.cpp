@@ -1,5 +1,6 @@
 #include "launcher/mcp_server.hpp"
 #include "launcher/launcher_api.hpp"
+#include "launcher/screenshot.hpp"
 #include "common/ini_util.hpp"
 #include "common/json_min.hpp"
 
@@ -289,6 +290,26 @@ std::string buildToolsListJson()
           "gameExe": { "type": "string", "description": "Optional override path to SOVIET64.exe" }
         }
       }
+    },
+    {
+      "name": "capture_screenshot",
+      "description": "Capture the running game window to a PNG (OBS-style) and return its file path, so an agent can visually verify what is on screen (loading screen, quick-launch cover, F9 hub, in-game). Call as often as needed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": { "type": "integer", "description": "Optional SOVIET64 PID to capture (0 = auto-detect the running game)" }
+        }
+      }
+    },
+    {
+      "name": "toggle_overlay",
+      "description": "Send the GRML overlay hotkey (default F9) to the game window to open/close the in-game Mod Settings hub before a screenshot.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": { "type": "integer", "description": "Optional SOVIET64 PID (0 = auto-detect the running game)" }
+        }
+      }
     }
   ]
 })GRML_JSON";
@@ -540,6 +561,36 @@ std::string handleToolCall(const std::filesystem::path& loaderDir,
     if (name == "get_offsets_status") {
         const std::filesystem::path gameExe = grml::utf8ToWide(strArg(args, "gameExe"));
         return toolTextResult(grml::launcher_api::buildDiscoverJson(loaderDir, gameExe));
+    }
+
+    if (name == "capture_screenshot" || name == "toggle_overlay") {
+        uint32_t pid = static_cast<uint32_t>((std::max)(0, intArg(args, "pid", 0)));
+        if (pid == 0) {
+            const auto pids = grml::launcher_api::getRunningSovietPids();
+            if (pids.empty()) return toolTextResult("SOVIET64.exe is not running.", true);
+            pid = pids.front();
+        }
+
+        if (name == "toggle_overlay") {
+            const bool ok = grml::launcher::toggleGameOverlay(pid);
+            std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") +
+                              ",\"pid\":" + std::to_string(pid) +
+                              ",\"message\":\"" +
+                              (ok ? "Posted overlay hotkey (F9) to game window."
+                                  : "No game window found for PID " + std::to_string(pid) + ".") +
+                              "\"}";
+            return toolTextResult(out, !ok);
+        }
+
+        const auto sr = grml::launcher::captureGameWindow(pid, dataDir / L"screenshots");
+        std::string out = std::string("{\"ok\":") + (sr.ok ? "true" : "false") +
+                          ",\"pid\":" + std::to_string(pid) +
+                          ",\"path\":\"" + grml::launcher_api::jsonEscape(wideToUtf8(sr.path.wstring())) + "\"" +
+                          ",\"width\":" + std::to_string(sr.width) +
+                          ",\"height\":" + std::to_string(sr.height) +
+                          ",\"lookedBlack\":" + (sr.lookedBlack ? "true" : "false") +
+                          ",\"message\":\"" + grml::launcher_api::jsonEscape(sr.message) + "\"}";
+        return toolTextResult(out, !sr.ok);
     }
 
     return toolTextResult("Unknown tool: " + name, true);
