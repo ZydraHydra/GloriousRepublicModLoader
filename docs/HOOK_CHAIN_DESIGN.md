@@ -1,194 +1,190 @@
-# Design: MinHook-owned single hook per target + GRML dispatcher
+# Inline Hook Chaining — Implemented Design + Future Dispatcher Option
 
-**Status:** PROPOSED — not implemented. Recorded so it can be built later.
+**Status:** IMPLEMENTED (retarget chaining) — dispatcher design in §6 is PROPOSED / not built.
 **Date:** 2026-12-01
-**Related code:** `src/runtime/tesmio_bridge.cpp` (`tsmInstallInlineHook`, `OwnedInlineHook`,
-`OwnedManualHook`, `rollbackPluginHooks`, `shutdown`)
-**Related bug:** Space Race [1.2.0.9] — `space-race.resources` / `spacerace` / `tramdo`
-inline hooks failed to install because MinHook cannot hook an already-hooked target.
+**Shared code:** `src/common/jump_decode.hpp` (`decodeHookJump`, `retargetHookJump`, `restorePatch`, `allocNear`)
+**Call sites:** `src/runtime/tesmio_bridge.cpp` (`tsmInstallInlineHook` → `installChainedInlineHook`),
+`src/runtime/hook_manager.cpp` (`GrmlHookApi::CreateHook` / `CreateApiHook` → `tryChainHook`)
+**Tests:** `tests/jump_chain_test.cpp` (`grml_jump_tests`, 7 tests)
+**Trigger:** Space Race [1.2.0.9] — `space-race.experts` / `space-race.resources` / `spacerace` / `tramdo`
+all hook the same engine choke points.
 
 ---
 
 ## 1. Background
 
-GRML hosts Tesmio API v4 / RML v1 plugins. A plugin installs an inline hook by calling the
-host callback `installInlineHook(target, detour, &trampoline, expect, stolen, label)`
-(`tesmio_bridge.cpp`). The plugin's detour does pre-work, calls `trampoline` to run the
-original, then does post-work.
+GRML hosts Tesmio API v4 / RML v1 plugins (`tesmio_bridge.cpp`) and GRML-native v2 plugins
+(`hook_manager.cpp`). Both install inline hooks through **MinHook**.
 
-Today `tsmInstallInlineHook` delegates to **MinHook** (`MH_CreateHook` / `MH_EnableHook`).
-MinHook is a mature inline-hook engine that **relocates instructions** (fixes up RIP-relative
-operands and relative branches in the stolen prologue). That makes it the right tool for
-hooking an arbitrary function from just its address.
-
-**MinHook's hard limitation:** it does not support hooking the same target twice. A second
-`MH_CreateHook` on the same address returns `MH_ERROR_ALREADY_CREATED`, and MinHook cannot
-relocate the `FF 25 00000000 <addr>` absolute jump that the first hook wrote. So when several
-plugins legitimately hook the same engine choke point (e.g. `ResourceGet`, `TickAllBuildings`,
-`CanUseBuilding`), the 2nd..Nth plugin's hook fails.
-
-### Current shipped fix (the "hybrid")
-A narrow manual branch was added: if the target already begins with `FF 25 00000000`, GRML
-builds the trampoline by hand (copy the stolen bytes + append `jmp target+stolen`) and writes a
-14-byte `FF 25` jump to the new detour. This chains correctly and is low risk, but it is a
-second, non-MinHook code path. This document describes the alternative "mostly MinHook"
-architecture that avoids a second inline-hook implementation by making GRML the single owner of
-each target's hook.
+MinHook is the right tool for a *pristine* target: it relocates the stolen prologue (fixing up
+RIP-relative operands and relative branches) and writes `E9 rel32` at the entry. Its hard
+limitation is that it cannot hook a target twice — a second `MH_CreateHook` returns
+`MH_ERROR_ALREADY_CREATED`, and it cannot relocate an existing hook's jump. Several plugins
+legitimately share choke points (`ResourceGet`, `TickAllBuildings`, `CanUseBuilding`), so the
+2nd..Nth plugin needs a different mechanism.
 
 ---
 
-## 2. Goals / non-goals
+## 2. Implemented design: retarget the existing jump
 
-**Goals**
-- Use MinHook for the actual inline patch on every target (one MinHook hook per unique target).
-- Support N plugins on one target with correct onion ordering (pre/post composition).
-- Keep the existing plugin ABI (`installInlineHook` signature and the `trampoline` out-param
-  contract) working without plugin changes.
-- Correct rollback on plugin failure and on shutdown.
-- Handle targets already hooked outside GRML (foreign hook / another loader) safely.
+When `decodeHookJump()` recognises that the target already begins with a hook jump, GRML does
+**not** patch the prologue. It rewrites only the *destination operand* of the jump the previous
+hook installed:
 
-**Non-goals**
-- Replacing IAT hooks (they already chain via slot save/restore; leave as is).
-- Changing GRML's own core hooks (DX11 Present/ResizeBuffers, DirectInput, CreateFileW, VFS,
-  modal guard) — those are single-owner already.
-- Relocating arbitrary prologues ourselves (MinHook keeps doing that).
+```
+before:  target: E9 <rel32 -> detourA>        (MinHook's hook, plugin A)
+after :  target: E9 <rel32 -> detourB>        (plugin B, chained)
+
+plugin B's "trampoline"/"original" = detourA
+=> calling it runs plugin A, which calls its own original (MinHook trampoline) => real function
+```
+
+The chain is therefore LIFO: the newest plugin runs first and reaches the older ones through its
+`original` pointer, exactly like the `pre → call original → post` contract plugins already use.
+
+Supported entry forms (all decoded by `decodeHookJump`):
+
+| Form | Bytes | Retarget operation |
+|---|---|---|
+| `E9 rel32` (MinHook) | 5 | rewrite `rel32`; allocate a nearby relay if the detour is out of ±2 GiB |
+| `FF 25 disp32` | 6+ | `disp == 0`: rewrite the inline 8-byte slot. `disp != 0`: allocate our own slot and repoint `disp32` (never touches a shared IAT entry) |
+| `EB rel8` (MinHook `patchAbove`) | 2 | follow to the `E9 rel32` five bytes earlier and retarget that |
+| `48 B8 imm64 FF E0` | 12 | rewrite `imm64` |
+| `49 BB imm64 41 FF E3` | 13 | rewrite `imm64` |
+| `48 B8 imm64 50 C3` | 13 | rewrite `imm64` |
+| `68 imm32 C3` | 6 | refused (cannot carry a 64-bit address) |
+
+Each patch records `{address, size, previous bytes}` in a `grml::jump::Patch`, so rollback
+restores the previous link exactly (`restorePatch`), in reverse install order.
+
+Anything that is *not* a recognised jump is still refused rather than guessed at.
 
 ---
 
-## 3. Architecture
+## 3. Post-mortem: why the first implementation crashed
 
-### 3.1 Single owner + dispatcher
-GRML keeps a registry keyed by **target address**. For each unique target there is exactly one
-MinHook hook, whose detour is a **GRML dispatcher**. Plugins are entries in an ordered chain
-list attached to that target.
+The first shipped version did this instead:
+
+```cpp
+// WRONG — do not reintroduce
+copy 14 bytes of the target
+write FF 25 00000000 <detourB> over the target   // 14 bytes
+trampoline = FF 25 00000000 <detourA>
+```
+
+That is unsound whenever the previous hook stole **fewer than 14 bytes**, which is the normal
+case. `TickAllBuildings` (RVA `0x1523B0`) begins:
+
+```
+48 8B C4   mov rax, rsp     (3)
+55         push rbp         (4)
+41 54      push r12         (6)   <- MinHook's stolen length
+```
+
+MinHook's trampoline resumes at `target + 6` — which, after the 14-byte overwrite, was the middle
+of the new jump's 8-byte detour pointer. The first in-game tick executed those pointer bytes as
+code and faulted:
+
+```
+[CrashGuard] FATAL 0xC0000005 in module 'SOVIET64.exe' (+0x1523B6)
+```
+
+`+0x1523B6` = `target + 6`. Menu/boot smoke tests passed because the hook is not called until the
+simulation ticks, which is why the crash only appeared after loading a save.
+
+**Rule:** chaining must never write into the bytes the previous hook's trampoline resumes into.
+Retargeting the destination operand is the only safe operation, because the instruction stream
+and the relocated prologue stay byte-identical.
+
+`tests/jump_chain_test.cpp` reproduces the 6-byte-stolen shape and asserts that
+`target + 5 .. target + 15` is byte-identical after chaining.
+
+---
+
+## 4. Install flow (`tsmInstallInlineHook` / `tryChainHook`)
+
+1. Validate args; register the target as an observed symbol (`wrsr.observed.rva_XXXXXXXX`).
+2. `decodeHookJump(target, available, &prevDetour)`:
+   - **recognised + `executablePtr(prevDetour)`** → `retargetHookJump(target, detour, &patch)`,
+     record the patch, return `prevDetour` as the plugin's original. Refuse if retargeting fails
+     (never silently fall through to MinHook on a modified target).
+   - **not recognised** → `expect` byte check (Tesmio) → MinHook (`MH_CreateHook` +
+     `MH_EnableHook`), the pristine path, unchanged.
+3. Rollback (`rollbackPluginHooks`) / shutdown: `restorePatch` the chained hooks in reverse order
+   first, then `MH_DisableHook`/`MH_RemoveHook` the MinHook ones.
+
+`prevDetour == detour` (a plugin hooking the same site twice) is refused to avoid self-recursion.
+
+---
+
+## 5. Known limitations / caveats
+
+1. **Ordering is LIFO and pre/post nests.** `B → A → real` means A's post-work runs *before* B's
+   post-work. That matches the usual "call original in the middle" detour shape, but a plugin that
+   assumes it is the outermost hook cannot be satisfied generically.
+2. **A plugin that never calls `original` skips the older hooks** — normal hook semantics.
+3. **MinHook disable/remove of an inner hook wipes the outer link.** If plugin A is later
+   `MH_DisableHook`ed, MinHook restores the pristine prologue and the chained outer hook is gone.
+   In practice hooks are installed at startup and only rolled back for failed plugins.
+4. **Patching is not thread-suspended.** MinHook suspends threads while patching; the chain patch
+   is a plain 4- or 8-byte write. Hooks are installed during plugin init before the simulation
+   runs, so this window is not exercised today. If hooks ever become hot-pluggable at runtime,
+   reuse MinHook's thread-halt approach.
+5. **`expect` is not re-checked on a chained target** — the bytes are a jump by definition; the
+   destination was validated instead (`executablePtr`).
+
+---
+
+## 6. Future option: MinHook-owned single hook + GRML dispatcher (NOT implemented)
+
+Recorded for later. Instead of one inline patch per plugin, GRML would own exactly one MinHook
+hook per unique target whose detour is a GRML dispatcher, with an ordered list of plugin entries:
 
 ```
 game calls target
-   -> MinHook trampoline (GRML dispatcher detour)
-        -> plugin[last]  detour  (pre) -> per-plugin tramp -> real original (MinHook trampoline)
-        -> plugin[last-1] detour (pre) -> per-plugin tramp -> plugin[last] ...
-        -> plugin[0] detour ...
+   -> MinHook trampoline (GRML dispatcher)
+        -> plugin[last]   detour -> its trampoline -> next entry ...
+        -> plugin[0]      detour -> its trampoline -> MinHook trampoline -> real function
 ```
 
-Each plugin receives, as its `trampoline` out-param, a **GRML-built per-plugin trampoline**
-that invokes "the rest of the chain after this plugin" (the next plugin's detour, or the real
-original for the last plugin). This reproduces the onion while MinHook is used only once.
-
-### 3.2 Data structures (sketch)
+Each plugin still receives a trampoline that runs "the rest of the chain", so the plugin ABI is
+unchanged and MinHook remains the only component that relocates instructions.
 
 ```cpp
 struct ChainEntry {
-    void*    detour;        // plugin's detour function
-    void*    trampoline;    // GRML-built: runs the rest of the chain (or real original)
+    void*       detour;
+    void*       trampoline;   // GRML-built: runs the rest of the chain, or the real original
     std::string pluginId;
 };
 
 struct HookTarget {
     void*                   target;
-    size_t                  stolen;        // bytes MinHook displaced
-    void*                   mhookTramp;    // MinHook's trampoline to the real original
-    std::vector<ChainEntry> chain;         // ordered, load order
+    size_t                  stolen;
+    void*                   mhookTramp;   // MinHook trampoline to the real original
+    std::vector<ChainEntry> chain;        // load order
 };
-
-// key: target address -> HookTarget
-std::unordered_map<void*, HookTarget> g_hookTargets;
 ```
 
-The per-plugin trampoline is a small executable stub (VirtualAlloc RWX) that jumps/calls the
-"next" pointer. Simplest form: a 14-byte `FF 25 00000000 <next>` where `<next>` is patched to
-point at the next plugin's detour, or at `mhookTramp` for the last plugin. (Alternative: a
-single shared stub that indexes a per-thread slot — more complex, not needed initially.)
+**Blocker (unchanged):** a generic dispatcher cannot know the target's signature. Options are a
+per-signature generated stub, or letting the *first* plugin's detour be the MinHook detour (which
+fixes the chain order and special-cases the first plugin). The shipped retarget approach avoids
+this entirely, because every plugin's own detour remains the entry point and GRML only supplies a
+trampoline pointer.
 
-### 3.3 Install flow (`tsmInstallInlineHook`)
-1. Validate args (`stolen >= 14`, readable).
-2. Look up `target` in `g_hookTargets`.
-   - **Not present:** create the `HookTarget`; `MH_CreateHook(target, dispatcher, &mhookTramp)`
-     + `MH_EnableHook`. Enforce the `expect` byte check here (pristine prologue) exactly as
-     today. If `expect` mismatches and the target is not already a GRML hook → refuse
-     ("expected bytes mismatch").
-   - **Present:** it's a GRML-owned target; skip MinHook. Do **not** require `expect` to match
-     (the bytes are the dispatcher's jump).
-3. Build the per-plugin trampoline for the new entry, pointing at the previous chain tail
-   (the existing last entry's "next", or `mhookTramp` if the chain was empty).
-4. Append the new `ChainEntry` to `chain`. Patch the previous tail's "next" to the new
-   detour (if the trampolines are mutable), or build each trampoline to reference a stable
-   per-entry slot that GRML updates.
-5. Return the per-plugin trampoline via `*trampoline`.
-
-### 3.4 Dispatcher detour
-A single generic function. It must call the chain in order with correct pre/post semantics.
-Because each plugin's detour already contains "pre → call tramp → post", the dispatcher simply
-invokes `chain[0].detour` with `chain[0].trampoline`; the per-plugin trampolines cascade the
-rest. The dispatcher itself does not need to know the plugins' signatures beyond the first call
-— but note the detour signature must match the target function's signature, which GRML cannot
-know generically. **Open issue:** the dispatcher is target-specific by signature. See §6.
-
-### 3.5 Rollback / shutdown
-- **Plugin failure / unload:** remove that plugin's `ChainEntry`; rebuild the affected
-  per-plugin trampolines so the chain stays contiguous (the removed plugin's neighbours now
-  link directly). If the chain becomes empty, `MH_RemoveHook(target)` and erase the `HookTarget`.
-- **Shutdown:** `MH_RemoveHook` every target (MinHook restores the original bytes), free the
-  per-plugin trampolines and executable stubs.
+Secondary open issues for that design: mutable per-entry trampolines, chain mutation vs. running
+threads, and trampoline lifetime if a plugin stores it.
 
 ---
 
-## 4. Why this is "mostly MinHook"
-- MinHook performs every actual inline patch and every instruction relocation.
-- GRML never hand-writes a jump over a *pristine* prologue; it only builds tiny per-plugin
-  trampoline stubs that jump to the next detour.
-- The manual `FF 25` copy path from the hybrid is not needed for GRML-owned targets; it is kept
-  only as a last-resort fallback for a target already hooked by something GRML did not create.
+## 7. Verification
 
----
-
-## 5. Comparison with the shipped hybrid
-
-| Aspect | Shipped hybrid (manual chaining) | This design (dispatcher) |
-|---|---|---|
-| Inline patch mechanism | MinHook for pristine, manual `FF 25` for already-hooked | MinHook for every target (one per target) |
-| Code size | ~40 lines, one new branch | Registry + dispatcher + per-plugin trampolines + rebuild logic |
-| Plugin ABI change | none | none (trampoline out-param kept) |
-| Chaining correctness | correct (onion) | correct (onion) |
-| Foreign (non-GRML) hook on target | handled by `FF 25` detection | needs same fallback |
-| Risk | low (narrow) | higher (new dispatcher, signature issue) |
-| Conceptual model | "extend the chain" | "execute once, fan out in order" |
-
----
-
-## 6. Open issues to resolve before implementing
-1. **Dispatcher signature.** A generic dispatcher cannot know the target function's parameter
-   list/return type. Options:
-   - Make the dispatcher target-specific: GRML generates/uses a small typed stub per distinct
-     signature (the plugin would need to declare it, or GRML infers from the detour — not
-     possible generically).
-   - Keep the *plugin's* detour as the MinHook detour for the **first** plugin (so the signature
-     is the plugin's own), and only use the dispatcher for subsequent plugins — but then the
-     first plugin is special-cased and the chain order is fixed.
-   - This is the main blocker; the hybrid avoids it entirely because each plugin's own detour is
-     the MinHook detour and GRML only supplies a trampoline.
-2. **Per-plugin trampoline mutability.** If built as `FF 25 <next>`, updating the chain on
-   removal requires either rebuilding stubs or patching the `<next>` pointer. Choose one.
-3. **Re-entrancy / thread safety.** The dispatcher runs on game threads; chain mutation happens
-   at load/unload. Need the same lock discipline as today (`g_compatMutex`) and a guarantee that
-   no mutation happens while a target is executing (acceptable: load/unload is single-threaded
-   at startup/shutdown).
-4. **Plugin calling `trampoline` more than once, or storing it.** The per-plugin trampoline must
-   remain valid for the plugin's lifetime; document this.
-5. **Interaction with `expect`.** For GRML-owned targets the expect check is skipped; ensure a
-   plugin can't accidentally hook a wrong address that GRML already owns (it can't — GRML owns
-   it only after a prior successful validated hook).
-
----
-
-## 7. Rollout
-- Land behind the existing `tsmInstallInlineHook` entry point; no plugin/manifest changes.
-- Keep the hybrid's `FF 25` fallback for foreign hooks.
-- Verify with the Space Race set + the user's existing Tesmio plugins (camera, daynight,
-  resources, tramdo, waittime, etc.) that shared sites chain and roll back correctly.
-
-## 8. Verification checklist
-- `space-race.resources` loads, `ResourceGet` chains onto `local.resources`.
-- `spacerace` `TickAllBuildings` chains onto `experts`; `5/5 hooks`.
-- `tramdo CanUseBuilding` chains onto `spacerace`.
-- Force a plugin to fail after hooking → its neighbours relink; no dangling jumps.
-- Shutdown restores original bytes (no crash on process exit).
+| Check | Result |
+|---|---|
+| `grml_jump_tests` (7) — decode, retarget keeps prologue, 3-deep chain, `FF 25` slot, relay path, `patchAbove`, refusal | pass |
+| `grml_tests` / `grml_config_tests` / `grml_proton_tests` (50) | pass |
+| Boot smoke test | pass |
+| Quick-load `autosave1` (×2) | pass |
+| 50 s in-game simulation after load | no crash, `crashGuardHits: []`, `werCrash.found: false` |
+| `spacerace TickAllBuildings` chained onto `experts`, `5/5 hooks` | yes |
+| `tramdo CanUseBuilding` chained | yes |
+| Chain actually executes in-game | yes — `experts` logged `0 experts in the republic…` 2 s into the simulation, reachable only through `spacerace`'s detour |
