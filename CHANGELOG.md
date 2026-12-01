@@ -2,6 +2,11 @@
 
 ## Glorious Republic Mod Loader (GRML) v2.1.0
 
+### Custom Mod Load Order (Launcher)
+- **User-defined load order:** Reorder plugins directly in the launcher's **Mods** list with per-row ↑/↓ controls; the order persists to `grml.ini` `[load_order]` (plugin id → integer rank) and is honored by both the launcher and `grml_runtime.dll` at load time.
+- **Constraint-aware resolution:** User order is a soft priority. Topological constraints (`dependencies` / `loadAfter` / `loadBefore`) and `conflictsWith` always take precedence, so reordering can never break dependency resolution. Rows whose resolved position differs from the chosen one are flagged with a ⚠ tooltip.
+- **Reset & safety:** A **Reset Order** action clears `[load_order]` and restores manifest `defaultPriority` ordering. Reordering is paused while a search/filter is active to avoid ambiguity. New mods without a rank sort after ranked ones.
+
 ### Offsets & Signatures Page
 - **Dedicated "Offsets & Signatures" launcher page (`OffsetsView.svelte`):** Displays all 6 offset categories (`core`, `simulation`, `rendering`, `input`, `audio`, `ui`) with per-row `OK` / `CACHED` / `MISSING` status badges, aligned fixed-width columns, latest verified game build badge, and a `+N` hover popover listing all older verified builds.
 - **Multi-version AOB patterns in `config/grml_offsets.ini`:** Each offset entry now carries separate `pattern_1_1_1_7`, `pattern_1_2_0_8`, and `pattern_1_2_0_9` variants so the runtime can resolve the correct byte sequence without manual edits on game updates.

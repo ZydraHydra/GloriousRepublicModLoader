@@ -63,6 +63,89 @@
 		(app.discovery?.mods || []).find((m) => m.id === app.selectedModId) ?? null
 	);
 
+	const hasActiveFilter = $derived(
+		searchQuery.trim() !== '' || abiFilter !== 'all' || versionFilter !== 'all'
+	);
+
+	// Per-mod explanation of why a chosen position was overridden. A mod is only
+	// listed when one of ITS OWN manifest edges (dependencies / loadAfter /
+	// loadBefore) is inverted by the chosen order — innocent neighbors that merely
+	// shifted are not flagged. Each entry names the other mod and the relation so
+	// the tooltip reads e.g. 'Loads after "Realism Core" — this mod depends on it.'
+	const constrainedReasons = $derived.by(() => {
+		const mods = app.discovery?.mods || [];
+		const byId = new Map(mods.map((m) => [m.id, m]));
+		const enabled = mods.filter((m) => m.enabled && !m.blocked && m.loadOrder > 0);
+		const pos = new Map<string, number>();
+		for (const m of enabled) pos.set(m.id, m.userRank ?? Number.MAX_SAFE_INTEGER);
+		const p = (id: string) => pos.get(id) ?? Number.MAX_SAFE_INTEGER;
+		const name = (id: string) => byId.get(id)?.name?.trim() || id;
+
+		const reasons = new Map<string, string[]>();
+		const add = (id: string, msg: string) => {
+			const arr = reasons.get(id);
+			if (arr) arr.push(msg);
+			else reasons.set(id, [msg]);
+		};
+		// `before` must load before `after`; if the user inverted them, explain both.
+		const violate = (
+			before: string,
+			after: string,
+			msgBefore: string,
+			msgAfter: string
+		) => {
+			if (p(after) < p(before)) {
+				add(before, msgBefore);
+				add(after, msgAfter);
+			}
+		};
+		for (const m of enabled) {
+			for (const d of m.dependencies || [])
+				violate(
+					d,
+					m.id,
+					t('loadOrder.reasonDependedOn', { mod: name(m.id) }),
+					t('loadOrder.reasonDependency', { mod: name(d) })
+				);
+			for (const y of m.loadAfter || [])
+				violate(
+					y,
+					m.id,
+					t('loadOrder.reasonLoadAfterTarget', { mod: name(m.id) }),
+					t('loadOrder.reasonLoadAfter', { mod: name(y) })
+				);
+			for (const z of m.loadBefore || [])
+				violate(
+					m.id,
+					z,
+					t('loadOrder.reasonLoadBefore', { mod: name(z) }),
+					t('loadOrder.reasonLoadBeforeTarget', { mod: name(m.id) })
+				);
+		}
+		return reasons;
+	});
+
+	function orderTip(mod: ModItem): string {
+		const rs = constrainedReasons.get(mod.id);
+		if (rs && rs.length > 0) return t('loadOrder.constrainedTip') + '\n' + rs.join('\n');
+		return t('loadOrder.resolvedTip', { n: mod.loadOrder });
+	}
+
+	// Enabled mods (in current array order) are the only ones that participate in
+	// load order. Disabled mods keep their place and get no reorder controls.
+	const enabledIndex = $derived.by(() => {
+		const m = new Map<string, number>();
+		(app.discovery?.mods || [])
+			.filter((x) => x.enabled && !x.blocked)
+			.forEach((x, i) => m.set(x.id, i));
+		return m;
+	});
+	const enabledCount = $derived(enabledIndex.size);
+
+	function moveMod(id: string, delta: number) {
+		app.moveMod(id, delta);
+	}
+
 	function toggleMod(mod: ModItem, checked: boolean) {
 		if (mod.blocked) return;
 		mod.enabled = checked;
@@ -183,6 +266,34 @@
 						</Badge>
 					{/if}
 				</div>
+
+				{#if mod.enabled && !mod.blocked}
+					<div class="mod-order">
+						{#if mod.loadOrder > 0}
+							<span
+								class="mod-rank"
+								class:constrained={constrainedReasons.has(mod.id)}
+								title={orderTip(mod)}
+							>
+								#{mod.loadOrder}{#if constrainedReasons.has(mod.id)} ⚠{/if}
+							</span>
+						{/if}
+						<div class="mod-order-btns">
+							<Button
+								size="sm"
+								disabled={hasActiveFilter || (enabledIndex.get(mod.id) ?? 0) === 0}
+								title={hasActiveFilter ? t('loadOrder.clearFiltersTip') : t('loadOrder.moveUp')}
+								onclick={(e) => { e.stopPropagation(); moveMod(mod.id, -1); }}
+							>↑</Button>
+							<Button
+								size="sm"
+								disabled={hasActiveFilter || (enabledIndex.get(mod.id) ?? 0) >= enabledCount - 1}
+								title={hasActiveFilter ? t('loadOrder.clearFiltersTip') : t('loadOrder.moveDown')}
+								onclick={(e) => { e.stopPropagation(); moveMod(mod.id, 1); }}
+							>↓</Button>
+						</div>
+					</div>
+				{/if}
 			</div>
 		{/each}
 	{/snippet}
@@ -190,6 +301,9 @@
 	{#snippet footer()}
 		<Button size="sm" onclick={enableAll}>{t('mods.enableAll')}</Button>
 		<Button size="sm" onclick={disableAll}>{t('mods.disableAll')}</Button>
+		<Button size="sm" onclick={() => app.resetLoadOrder()} title={t('loadOrder.resetTip')}>
+			{t('loadOrder.reset')}
+		</Button>
 		<div style="margin-left:auto;">
 			<Button size="sm" onclick={reloadMods}>{t('mods.reloadBtn')}</Button>
 		</div>

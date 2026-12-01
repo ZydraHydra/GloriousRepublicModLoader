@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "O dependență sau un conflict impune această poziție; ordinea aleasă este anulată.",
+		"resolvedTip": "Se încarcă la poziția {n} (ordine rezolvată).",
+		"clearFiltersTip": "Șterge căutarea și filtrele pentru a reordona.",
+		"moveUp": "Mută în sus în ordinea de încărcare",
+		"moveDown": "Mută în jos în ordinea de încărcare",
+		"reset": "Resetează ordinea",
+		"resetTip": "Șterge ordinea personalizată și restaurează prioritatea implicită din manifest.",
+		"savedStatus": "Ordine de încărcare salvată.",
+		"resetStatus": "Ordine personalizată ștearsă.",
+		"reasonDependency": "Se încarcă după \"{mod}\" — acest mod depinde de el.",
+		"reasonDependedOn": "Se încarcă înainte de \"{mod}\" — \"{mod}\" depinde de acest mod.",
+		"reasonLoadAfter": "Se încarcă după \"{mod}\" — acest mod declară loadAfter.",
+		"reasonLoadAfterTarget": "Se încarcă înainte de \"{mod}\" — \"{mod}\" declară loadAfter pe acest mod.",
+		"reasonLoadBefore": "Se încarcă înainte de \"{mod}\" — acest mod declară loadBefore.",
+		"reasonLoadBeforeTarget": "Se încarcă după \"{mod}\" — \"{mod}\" declară loadBefore pe acest mod."
 	}
 }

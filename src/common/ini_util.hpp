@@ -62,6 +62,11 @@ struct IniKeyUpdate {
 bool updateIniFilePreservingComments(const std::filesystem::path& path,
                                      const std::vector<IniKeyUpdate>& updates);
 
+// Removes an entire [section] (header + its keys) from an .ini file while
+// preserving every other section, comment, and blank line. No-op if the file
+// or section is missing. Returns true on success.
+bool removeIniSection(const std::filesystem::path& path, std::string_view section);
+
 // Ensures every key in embeddedDefaultIni exists in targetIniPath (preserving
 // existing user values, comments, and formatting). Creates targetIniPath if missing.
 bool syncDefaultIniKeys(const std::filesystem::path& targetIniPath,

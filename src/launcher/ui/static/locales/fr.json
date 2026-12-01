@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Une dépendance ou un conflit impose cette position ; votre ordre choisi est annulé.",
+		"resolvedTip": "Se charge à la position {n} (ordre résolu).",
+		"clearFiltersTip": "Effacez la recherche et les filtres pour réordonner.",
+		"moveUp": "Monter dans l’ordre de chargement",
+		"moveDown": "Descendre dans l’ordre de chargement",
+		"reset": "Réinitialiser l’ordre",
+		"resetTip": "Efface l’ordre personnalisé et rétablit la priorité par défaut du manifeste.",
+		"savedStatus": "Ordre de chargement enregistré.",
+		"resetStatus": "Ordre personnalisé effacé.",
+		"reasonDependency": "Se charge après « {mod} » — ce mod en dépend.",
+		"reasonDependedOn": "Se charge avant « {mod} » — « {mod} » dépend de ce mod.",
+		"reasonLoadAfter": "Se charge après « {mod} » — ce mod déclare loadAfter.",
+		"reasonLoadAfterTarget": "Se charge avant « {mod} » — « {mod} » déclare loadAfter sur ce mod.",
+		"reasonLoadBefore": "Se charge avant « {mod} » — ce mod déclare loadBefore.",
+		"reasonLoadBeforeTarget": "Se charge après « {mod} » — « {mod} » déclare loadBefore sur ce mod."
 	}
 }

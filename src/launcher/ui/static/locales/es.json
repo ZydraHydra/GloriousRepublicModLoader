@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Una dependencia o conflicto fuerza esta posición; tu orden elegido se anula.",
+		"resolvedTip": "Se carga en la posición {n} (orden resuelto).",
+		"clearFiltersTip": "Borra la búsqueda y los filtros para reordenar.",
+		"moveUp": "Subir en el orden de carga",
+		"moveDown": "Bajar en el orden de carga",
+		"reset": "Restablecer orden",
+		"resetTip": "Borra el orden personalizado y restaura la prioridad predeterminada del manifiesto.",
+		"savedStatus": "Orden de carga guardado.",
+		"resetStatus": "Orden personalizado borrado.",
+		"reasonDependency": "Se carga después de \"{mod}\" — este mod depende de él.",
+		"reasonDependedOn": "Se carga antes de \"{mod}\" — \"{mod}\" depende de este mod.",
+		"reasonLoadAfter": "Se carga después de \"{mod}\" — este mod declara loadAfter.",
+		"reasonLoadAfterTarget": "Se carga antes de \"{mod}\" — \"{mod}\" declara loadAfter sobre este mod.",
+		"reasonLoadBefore": "Se carga antes de \"{mod}\" — este mod declara loadBefore.",
+		"reasonLoadBeforeTarget": "Se carga después de \"{mod}\" — \"{mod}\" declara loadBefore sobre este mod."
 	}
 }

@@ -48,6 +48,7 @@ export interface ModItem {
 	blocked: boolean;
 	loadOrder: number;
 	defaultPriority: number;
+	userRank?: number | null;
 	warning: string;
 	supportedGameVersions?: string[];
 	gameVersionMismatch?: boolean;
@@ -56,6 +57,10 @@ export interface ModItem {
 	optionalOffsets?: string[];
 	missingRequiredOffsets?: string[];
 	missingOptionalOffsets?: string[];
+	dependencies?: string[];
+	conflictsWith?: string[];
+	loadAfter?: string[];
+	loadBefore?: string[];
 	offsetCompatibility?: 'ready' | 'degraded' | 'needs_update' | 'legacy';
 	uiSchema?: UiSchema | null;
 }
@@ -306,6 +311,9 @@ class AppStore {
 	// Serializes VFS saves so overlapping toggles can't resolve out of order.
 	private vfsSaveChain: Promise<void> = Promise.resolve();
 	private vfsSaveGen = 0;
+	// Debounced, serialized load-order saves (mirrors the VFS save pattern).
+	private loadOrderSaveChain: Promise<void> = Promise.resolve();
+	private loadOrderSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 	get launchLocked(): boolean {
 		return isLaunchLocked(this.launching, this.diagData?.running);
@@ -577,6 +585,70 @@ class AppStore {
 			if (enabled && !pack.enabled) pack.enabled = true;
 			this.saveVfsConfig();
 		}
+	}
+
+	// Reorders the ENABLED mods by moving one entry `delta` slots among enabled mods.
+	// Disabled mods are not part of the load order and never move. The new order is
+	// applied optimistically (userRank + loadOrder number) and persisted debounced;
+	// we deliberately do NOT refetch, so the list stays put instead of jumping. The ⚠
+	// badge explains any manifest constraint that will override the chosen position.
+	moveMod(id: string, delta: number) {
+		const mods = this.discovery?.mods;
+		if (!mods || delta === 0) return;
+		const enabled = mods.filter((m) => m.enabled && !m.blocked);
+		const idx = enabled.findIndex((m) => m.id === id);
+		if (idx < 0) return;
+		const target = idx + delta;
+		if (target < 0 || target >= enabled.length) return;
+		const a = mods.indexOf(enabled[idx]);
+		const b = mods.indexOf(enabled[target]);
+		if (a < 0 || b < 0 || a === b) return;
+		[mods[a], mods[b]] = [mods[b], mods[a]];
+		// Re-derive enabled order AFTER the swap and renumber optimistically.
+		mods
+			.filter((m) => m.enabled && !m.blocked)
+			.forEach((m, i) => {
+				m.userRank = i;
+				m.loadOrder = i + 1;
+			});
+		this.scheduleLoadOrderSave(false, false);
+	}
+
+	// Clears the user order (grml.ini [load_order]) and reverts to manifest
+	// defaultPriority ordering. Refetches so the default order is shown again.
+	resetLoadOrder() {
+		this.scheduleLoadOrderSave(true, true);
+	}
+
+	private scheduleLoadOrderSave(reset: boolean, refetch: boolean) {
+		if (this.loadOrderSaveTimer) clearTimeout(this.loadOrderSaveTimer);
+		this.loadOrderSaveTimer = setTimeout(() => {
+			this.loadOrderSaveTimer = null;
+			void this.persistLoadOrder(reset, refetch);
+		}, 350);
+	}
+
+	private persistLoadOrder(reset: boolean, refetch: boolean): Promise<void> {
+		// Invalidate any in-flight state reload so it can't overwrite our order.
+		this.stateGen++;
+		const orderedIds = (this.discovery?.mods || []).map((m) => m.id);
+		const run = async () => {
+			const resp = await fetch('/api/config', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ loadOrder: reset ? null : orderedIds })
+			});
+			const ok = (await resp.json()).ok;
+			if (ok) {
+				this.setStatus(reset ? t('loadOrder.resetStatus') : t('loadOrder.savedStatus'));
+				if (refetch) await this.fetchState();
+			} else if (!refetch) {
+				// Save failed — resync so the optimistic order can't silently drift.
+				await this.fetchState();
+			}
+		};
+		this.loadOrderSaveChain = this.loadOrderSaveChain.then(run, run);
+		return this.loadOrderSaveChain;
 	}
 
 	async fetchSaves(preselectName: string | null = null) {

@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Egy függőség vagy ütközés kényszeríti ezt a pozíciót; a választott sorrend felülírva.",
+		"resolvedTip": "A {n}. pozícióban töltődik be (feloldott sorrend).",
+		"clearFiltersTip": "Az átrendezéshez töröld a keresést és a szűrőket.",
+		"moveUp": "Mozgatás feljebb a betöltési sorrendben",
+		"moveDown": "Mozgatás lejjebb a betöltési sorrendben",
+		"reset": "Sorrend visszaállítása",
+		"resetTip": "Törli az egyéni sorrendet és visszaállítja a manifest alapértelmezett prioritását.",
+		"savedStatus": "Betöltési sorrend mentve.",
+		"resetStatus": "Egyéni sorrend törölve.",
+		"reasonDependency": "{mod} után töltődik be — ez a mod ettől függ.",
+		"reasonDependedOn": "{mod} előtt töltődik be — {mod} ettől a modtól függ.",
+		"reasonLoadAfter": "{mod} után töltődik be — ez a mod loadAfter-t deklarál.",
+		"reasonLoadAfterTarget": "{mod} előtt töltődik be — {mod} loadAfter-t deklarál erre a modra.",
+		"reasonLoadBefore": "{mod} előtt töltődik be — ez a mod loadBefore-t deklarál.",
+		"reasonLoadBeforeTarget": "{mod} után töltődik be — {mod} loadBefore-t deklarál erre a modra."
 	}
 }

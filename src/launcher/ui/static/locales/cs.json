@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Závislost nebo konflikt vynucuje tuto pozici; vaše volba pořadí je přepsána.",
+		"resolvedTip": "Načítá se na pozici {n} (vypočtené pořadí).",
+		"clearFiltersTip": "Pro změnu pořadí vymažte hledání a filtry.",
+		"moveUp": "Posunout nahoru v pořadí načítání",
+		"moveDown": "Posunout dolů v pořadí načítání",
+		"reset": "Obnovit pořadí",
+		"resetTip": "Vymaže vlastní pořadí a obnoví výchozí prioritu z manifestu.",
+		"savedStatus": "Pořadí načítání uloženo.",
+		"resetStatus": "Vlastní pořadí vymazáno.",
+		"reasonDependency": "Načítá se po „{mod}“ — tento modul na něm závisí.",
+		"reasonDependedOn": "Načítá se před „{mod}“ — „{mod}“ závisí na tomto modulu.",
+		"reasonLoadAfter": "Načítá se po „{mod}“ — tento modul deklaruje loadAfter.",
+		"reasonLoadAfterTarget": "Načítá se před „{mod}“ — „{mod}“ deklaruje loadAfter na tento modul.",
+		"reasonLoadBefore": "Načítá se před „{mod}“ — tento modul deklaruje loadBefore.",
+		"reasonLoadBeforeTarget": "Načítá se po „{mod}“ — „{mod}“ deklaruje loadBefore na tento modul."
 	}
 }

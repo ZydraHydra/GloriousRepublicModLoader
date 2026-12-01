@@ -29,6 +29,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
   - Newly discovered mods start **disabled by default** until you turn them on.
   - Filter by name, Workshop ID, ABI, or supported game version, and save reusable **Playlists** to switch setups in one click.
   - Automatic dependency & conflict checking with clear version-compatibility badges.
+  - Reorder plugins with per-row ↑/↓ controls; the custom load order persists to `grml.ini [load_order]` and is honored in-game, while dependency/conflict constraints still take precedence (flagged with a ⚠ when they override your choice).
 - **Visual Mod Settings (Launcher + In-Game Overlay):**
   - Edit mod settings with sliders, toggles, dropdowns, and tooltips—no manual `.ini` editing required.
   - Even legacy mods that only ship an `.ini` file automatically get a structured settings UI.

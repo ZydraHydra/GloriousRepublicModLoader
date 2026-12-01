@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "의존성 또는 충돌이 이 위치를 강제합니다. 선택한 순서는 무시됩니다.",
+		"resolvedTip": "위치 {n}에서 로드됩니다(해결된 순서).",
+		"clearFiltersTip": "재정렬하려면 검색과 필터를 지우세요.",
+		"moveUp": "로드 순서에서 위로 이동",
+		"moveDown": "로드 순서에서 아래로 이동",
+		"reset": "순서 초기화",
+		"resetTip": "사용자 지정 순서를 지우고 매니페스트 기본 우선순위를 복원합니다.",
+		"savedStatus": "로드 순서가 저장되었습니다.",
+		"resetStatus": "사용자 지정 순서가 지워졌습니다.",
+		"reasonDependency": "\"{mod}\" 다음에 로드됩니다 — 이 모드가 여기에 의존합니다.",
+		"reasonDependedOn": "\"{mod}\" 전에 로드됩니다 — \"{mod}\"이(가) 이 모드에 의존합니다.",
+		"reasonLoadAfter": "\"{mod}\" 다음에 로드됩니다 — 이 모드가 loadAfter를 선언합니다.",
+		"reasonLoadAfterTarget": "\"{mod}\" 전에 로드됩니다 — \"{mod}\"이(가) 이 모드에 loadAfter를 선언합니다.",
+		"reasonLoadBefore": "\"{mod}\" 전에 로드됩니다 — 이 모드가 loadBefore를 선언합니다.",
+		"reasonLoadBeforeTarget": "\"{mod}\" 다음에 로드됩니다 — \"{mod}\"이(가) 이 모드에 loadBefore를 선언합니다."
 	}
 }

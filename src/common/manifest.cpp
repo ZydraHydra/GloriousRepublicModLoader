@@ -432,8 +432,26 @@ DiscoveryResult discoverAllPlugins(const std::filesystem::path& loaderBaseDir,
     return result;
 }
 
-std::vector<DiscoveredPlugin> resolveLoadOrder(std::vector<DiscoveredPlugin> plugins,
-                                               std::vector<std::string>& outWarnings)
+std::unordered_map<std::string, int> readUserLoadOrder(const IniFile& grmlConfig)
+{
+    std::unordered_map<std::string, int> out;
+    if (const auto* keys = grmlConfig.sectionKeys("load_order")) {
+        out.reserve(keys->size());
+        for (const auto& [id, val] : *keys) {
+            try {
+                out[id] = std::stoi(val);
+            } catch (...) {
+                // Ignore non-numeric ranks; plugin keeps manifest ordering.
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<DiscoveredPlugin> resolveLoadOrder(
+    std::vector<DiscoveredPlugin> plugins,
+    std::vector<std::string>& outWarnings,
+    const std::unordered_map<std::string, int>& userRank)
 {
     std::vector<DiscoveredPlugin> enabled;
     enabled.reserve(plugins.size());
@@ -513,11 +531,20 @@ std::vector<DiscoveredPlugin> resolveLoadOrder(std::vector<DiscoveredPlugin> plu
         }
     }
 
-    // Priority min-heap: smaller defaultPriority loads first, tie-break by id
-    auto cmp = [&](size_t a, size_t b) {
-        if (enabled[a].defaultPriority != enabled[b].defaultPriority) {
-            return enabled[a].defaultPriority > enabled[b].defaultPriority;
+    // Priority min-heap. A user-chosen rank (from grml.ini [load_order]) is the
+    // primary key when present; unranked plugins sort after all ranked ones and
+    // fall back to manifest defaultPriority. Lower key loads first; tie-break by id.
+    constexpr int kUnrankedBase = 0x3FFFFFFF; // above any realistic user rank
+    auto prioKey = [&](size_t i) -> long long {
+        if (auto it = userRank.find(enabled[i].id); it != userRank.end()) {
+            return it->second;
         }
+        return static_cast<long long>(kUnrankedBase) + enabled[i].defaultPriority;
+    };
+    auto cmp = [&](size_t a, size_t b) {
+        const long long ka = prioKey(a);
+        const long long kb = prioKey(b);
+        if (ka != kb) return ka > kb;
         return enabled[a].id > enabled[b].id;
     };
     std::priority_queue<size_t, std::vector<size_t>, decltype(cmp)> pq(cmp);
@@ -548,9 +575,9 @@ std::vector<DiscoveredPlugin> resolveLoadOrder(std::vector<DiscoveredPlugin> plu
     }
     if (!remaining.empty()) {
         std::sort(remaining.begin(), remaining.end(), [&](size_t a, size_t b) {
-            if (enabled[a].defaultPriority != enabled[b].defaultPriority) {
-                return enabled[a].defaultPriority < enabled[b].defaultPriority;
-            }
+            const long long ka = prioKey(a);
+            const long long kb = prioKey(b);
+            if (ka != kb) return ka < kb;
             return enabled[a].id < enabled[b].id;
         });
         outWarnings.push_back("Dependency cycle detected among enabled plugins; falling back to priority order for cyclic nodes.");

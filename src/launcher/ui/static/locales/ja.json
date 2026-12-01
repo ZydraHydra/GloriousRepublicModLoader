@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "依存関係または競合によりこの位置が強制されています。選択した順序は上書きされます。",
+		"resolvedTip": "位置 {n} で読み込まれます（解決済み順序）。",
+		"clearFiltersTip": "並べ替えるには検索とフィルターをクリアしてください。",
+		"moveUp": "読み込み順で上に移動",
+		"moveDown": "読み込み順で下に移動",
+		"reset": "順序をリセット",
+		"resetTip": "カスタム順序をクリアし、マニフェストの既定の優先度に戻します。",
+		"savedStatus": "読み込み順序を保存しました。",
+		"resetStatus": "カスタム順序をクリアしました。",
+		"reasonDependency": "「{mod}」の後に読み込まれます — このMODはそれに依存しています。",
+		"reasonDependedOn": "「{mod}」の前に読み込まれます — 「{mod}」はこのMODに依存しています。",
+		"reasonLoadAfter": "「{mod}」の後に読み込まれます — このMODは loadAfter を宣言しています。",
+		"reasonLoadAfterTarget": "「{mod}」の前に読み込まれます — 「{mod}」はこのMODに loadAfter を宣言しています。",
+		"reasonLoadBefore": "「{mod}」の前に読み込まれます — このMODは loadBefore を宣言しています。",
+		"reasonLoadBeforeTarget": "「{mod}」の後に読み込まれます — 「{mod}」はこのMODに loadBefore を宣言しています。"
 	}
 }

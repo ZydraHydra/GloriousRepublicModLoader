@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Een afhankelijkheid of conflict dwingt deze positie; je gekozen volgorde wordt overschreven.",
+		"resolvedTip": "Laadt op positie {n} (opgeloste volgorde).",
+		"clearFiltersTip": "Wis zoeken en filters om te herordenen.",
+		"moveUp": "Omhoog in laadvolgorde",
+		"moveDown": "Omlaag in laadvolgorde",
+		"reset": "Volgorde herstellen",
+		"resetTip": "Wis de aangepaste volgorde en herstel de manifest-standaardprioriteit.",
+		"savedStatus": "Laadvolgorde opgeslagen.",
+		"resetStatus": "Aangepaste volgorde gewist.",
+		"reasonDependency": "Laadt na \"{mod}\" — deze mod is hiervan afhankelijk.",
+		"reasonDependedOn": "Laadt vóór \"{mod}\" — \"{mod}\" is afhankelijk van deze mod.",
+		"reasonLoadAfter": "Laadt na \"{mod}\" — deze mod declareert loadAfter.",
+		"reasonLoadAfterTarget": "Laadt vóór \"{mod}\" — \"{mod}\" declareert loadAfter op deze mod.",
+		"reasonLoadBefore": "Laadt vóór \"{mod}\" — deze mod declareert loadBefore.",
+		"reasonLoadBeforeTarget": "Laadt na \"{mod}\" — \"{mod}\" declareert loadBefore op deze mod."
 	}
 }

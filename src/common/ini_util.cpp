@@ -450,6 +450,58 @@ bool updateIniFilePreservingComments(const std::filesystem::path& path,
     return writeFileBytesW(path, out);
 }
 
+bool removeIniSection(const std::filesystem::path& path, std::string_view section)
+{
+    std::string raw;
+    if (!readFileBytesW(path, raw)) return true; // missing file => nothing to remove
+
+    std::string_view view(raw);
+    if (view.size() >= 3 &&
+        static_cast<unsigned char>(view[0]) == 0xEF &&
+        static_cast<unsigned char>(view[1]) == 0xBB &&
+        static_cast<unsigned char>(view[2]) == 0xBF) {
+        view.remove_prefix(3);
+    }
+
+    const std::string targetLower = lowerAscii(section);
+    const bool useCrlf = (view.find("\r\n") != std::string_view::npos);
+    const std::string nl = useCrlf ? "\r\n" : "\n";
+
+    std::vector<std::string> lines;
+    lines.reserve(64);
+    size_t pos = 0;
+    std::string currentSecLower;
+    bool skipping = false;
+    while (pos < view.size()) {
+        size_t eol = view.find('\n', pos);
+        const bool hasNl = (eol != std::string_view::npos);
+        if (!hasNl) eol = view.size();
+        std::string line(view.substr(pos, eol - pos));
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        pos = hasNl ? (eol + 1) : view.size();
+
+        const std::string trimmed = trimView(line);
+        if (!trimmed.empty() && trimmed.front() == '[' && trimmed.back() == ']' && trimmed.size() >= 2) {
+            currentSecLower = lowerAscii(trimView(std::string_view(trimmed).substr(1, trimmed.size() - 2)));
+            skipping = (currentSecLower == targetLower);
+            if (skipping) continue; // drop the section header
+        }
+        if (!skipping) lines.push_back(std::move(line));
+    }
+
+    // Drop a trailing blank line left behind where the section used to be.
+    while (!lines.empty() && trimView(lines.back()).empty()) lines.pop_back();
+
+    std::string out;
+    out.reserve(raw.size());
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (i > 0) out += nl;
+        out += lines[i];
+    }
+    if (!lines.empty()) out += nl;
+    return writeFileBytesW(path, out);
+}
+
 std::filesystem::path getAppDataDir(const std::filesystem::path& fallbackDir)
 {
     wchar_t buf[MAX_PATH * 4]{};

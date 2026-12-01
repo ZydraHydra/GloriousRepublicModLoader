@@ -272,8 +272,9 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
     if (hfMapped != INVALID_HANDLE_VALUE) CloseHandle(hfMapped);
 
     grml::DiscoveryResult disc = grml::discoverAllPlugins(loaderDir, gameExe, cfg);
+    const std::unordered_map<std::string, int> userRank = grml::readUserLoadOrder(cfg);
     std::vector<std::string> topoWarn;
-    auto ordered = grml::resolveLoadOrder(disc.plugins, topoWarn);
+    auto ordered = grml::resolveLoadOrder(disc.plugins, topoWarn, userRank);
 
     std::vector<grml::DiscoveredPlugin> combined;
     combined.reserve(disc.plugins.size());
@@ -395,10 +396,15 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         out += "      \"blocked\": " + std::string(p.blockedByDependencyOrConflict ? "true" : "false") + ",\n";
         addFmt("      \"loadOrder\": %u,\n", ord);
         addFmt("      \"defaultPriority\": %d,\n", p.defaultPriority);
+        {
+            auto urIt = userRank.find(p.id);
+            addFmt("      \"userRank\": %s,\n", urIt != userRank.end() ? std::to_string(urIt->second).c_str() : "null");
+        }
         out += "      \"warning\": \"" + jsonEsc(p.warning) + "\",\n";
         out += "      \"dependencies\": " + jsonStrArray(p.dependencies) + ",\n";
         out += "      \"conflictsWith\": " + jsonStrArray(p.conflictsWith) + ",\n";
         out += "      \"loadAfter\": " + jsonStrArray(p.loadAfter) + ",\n";
+        out += "      \"loadBefore\": " + jsonStrArray(p.loadBefore) + ",\n";
         std::vector<std::string> missingReq;
         std::vector<std::string> missingOpt;
         auto isOffsetOk = [&](const std::string& offName) -> bool {
@@ -569,8 +575,22 @@ int runSaveConfig(const std::filesystem::path& loaderDir)
             updates.push_back({"plugins", k, v.asBool(false) ? "1" : "0"});
         }
     }
+    // Optional user load order (array of ids => ranks; null => clear section).
+    bool clearLoadOrder = false;
+    if (const auto* lo = root->get("loadOrder")) {
+        if (lo->isNull()) {
+            clearLoadOrder = true;
+        } else if (lo->isArray()) {
+            int rank = 0;
+            for (const auto& v : std::get<grml::JsonArray>(lo->data)) {
+                if (v.isString()) updates.push_back({"load_order", v.asString(), std::to_string(rank++)});
+            }
+        }
+    }
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
-    const bool ok = grml::updateIniFilePreservingComments(dataDir / L"grml.ini", updates);
+    const std::filesystem::path iniPath = dataDir / L"grml.ini";
+    if (clearLoadOrder) grml::removeIniSection(iniPath, "load_order");
+    const bool ok = grml::updateIniFilePreservingComments(iniPath, updates);
     std::printf("{\"ok\":%s}\n", ok ? "true" : "false");
     return ok ? 0 : 1;
 }
@@ -1791,8 +1811,24 @@ bool saveConfigFromJson(const std::filesystem::path& loaderDir, const std::strin
             updates.push_back({"plugins", k, v.asBool(false) ? "1" : "0"});
         }
     }
+    // Optional user load order: an array of plugin ids in display order is
+    // written as sequential ranks under [load_order]; an explicit null clears
+    // the section (reset to manifest defaultPriority ordering).
+    bool clearLoadOrder = false;
+    if (const auto* lo = root->get("loadOrder")) {
+        if (lo->isNull()) {
+            clearLoadOrder = true;
+        } else if (lo->isArray()) {
+            int rank = 0;
+            for (const auto& v : std::get<grml::JsonArray>(lo->data)) {
+                if (v.isString()) updates.push_back({"load_order", v.asString(), std::to_string(rank++)});
+            }
+        }
+    }
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
-    const bool ok = grml::updateIniFilePreservingComments(dataDir / L"grml.ini", updates);
+    const std::filesystem::path iniPath = dataDir / L"grml.ini";
+    if (clearLoadOrder) grml::removeIniSection(iniPath, "load_order");
+    const bool ok = grml::updateIniFilePreservingComments(iniPath, updates);
     outJson = std::string("{\"ok\":") + (ok ? "true" : "false") + "}\n";
     return ok;
 }

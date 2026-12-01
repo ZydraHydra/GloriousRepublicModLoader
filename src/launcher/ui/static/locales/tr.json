@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Bir bağımlılık veya çakışma bu konumu zorluyor; seçtiğiniz sıra geçersiz kılınıyor.",
+		"resolvedTip": "{n}. konumda yüklenir (çözümlenmiş sıra).",
+		"clearFiltersTip": "Yeniden sıralamak için aramayı ve filtreleri temizleyin.",
+		"moveUp": "Yükleme sırasında yukarı taşı",
+		"moveDown": "Yükleme sırasında aşağı taşı",
+		"reset": "Sırayı sıfırla",
+		"resetTip": "Özel sırayı temizler ve manifest varsayılan önceliğini geri yükler.",
+		"savedStatus": "Yükleme sırası kaydedildi.",
+		"resetStatus": "Özel sıra temizlendi.",
+		"reasonDependency": "\"{mod}\" sonrasında yüklenir — bu mod buna bağımlıdır.",
+		"reasonDependedOn": "\"{mod}\" öncesinde yüklenir — \"{mod}\" bu moda bağımlıdır.",
+		"reasonLoadAfter": "\"{mod}\" sonrasında yüklenir — bu mod loadAfter bildirir.",
+		"reasonLoadAfterTarget": "\"{mod}\" öncesinde yüklenir — \"{mod}\" bu mod için loadAfter bildirir.",
+		"reasonLoadBefore": "\"{mod}\" öncesinde yüklenir — bu mod loadBefore bildirir.",
+		"reasonLoadBeforeTarget": "\"{mod}\" sonrasında yüklenir — \"{mod}\" bu mod için loadBefore bildirir."
 	}
 }

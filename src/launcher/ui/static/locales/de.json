@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Eine Abhängigkeit oder ein Konflikt erzwingt diese Position; deine gewählte Reihenfolge wird überschrieben.",
+		"resolvedTip": "Lädt an Position {n} (berechnete Reihenfolge).",
+		"clearFiltersTip": "Zum Sortieren Suche und Filter zurücksetzen.",
+		"moveUp": "In der Ladereihenfolge nach oben",
+		"moveDown": "In der Ladereihenfolge nach unten",
+		"reset": "Reihenfolge zurücksetzen",
+		"resetTip": "Eigene Ladereihenfolge löschen und Manifest-Standardpriorität wiederherstellen.",
+		"savedStatus": "Ladereihenfolge gespeichert.",
+		"resetStatus": "Eigene Ladereihenfolge gelöscht.",
+		"reasonDependency": "Lädt nach „{mod}“ — dieses Modul hängt davon ab.",
+		"reasonDependedOn": "Lädt vor „{mod}“ — „{mod}“ hängt von diesem Modul ab.",
+		"reasonLoadAfter": "Lädt nach „{mod}“ — dieses Modul deklariert loadAfter.",
+		"reasonLoadAfterTarget": "Lädt vor „{mod}“ — „{mod}“ deklariert loadAfter für dieses Modul.",
+		"reasonLoadBefore": "Lädt vor „{mod}“ — dieses Modul deklariert loadBefore.",
+		"reasonLoadBeforeTarget": "Lädt nach „{mod}“ — „{mod}“ deklariert loadBefore für dieses Modul."
 	}
 }

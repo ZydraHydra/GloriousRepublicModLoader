@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "Зависимость или конфликт принудительно задают эту позицию; выбранный вами порядок переопределяется.",
+		"resolvedTip": "Загружается на позиции {n} (вычисленный порядок).",
+		"clearFiltersTip": "Очистите поиск и фильтры, чтобы изменить порядок.",
+		"moveUp": "Переместить вверх в порядке загрузки",
+		"moveDown": "Переместить вниз в порядке загрузки",
+		"reset": "Сбросить порядок",
+		"resetTip": "Очищает пользовательский порядок и восстанавливает приоритет по умолчанию из манифеста.",
+		"savedStatus": "Порядок загрузки сохранён.",
+		"resetStatus": "Пользовательский порядок очищен.",
+		"reasonDependency": "Загружается после «{mod}» — этот мод от него зависит.",
+		"reasonDependedOn": "Загружается перед «{mod}» — «{mod}» зависит от этого мода.",
+		"reasonLoadAfter": "Загружается после «{mod}» — этот мод объявляет loadAfter.",
+		"reasonLoadAfterTarget": "Загружается перед «{mod}» — «{mod}» объявляет loadAfter для этого мода.",
+		"reasonLoadBefore": "Загружается перед «{mod}» — этот мод объявляет loadBefore.",
+		"reasonLoadBeforeTarget": "Загружается после «{mod}» — «{mod}» объявляет loadBefore для этого мода."
 	}
 }

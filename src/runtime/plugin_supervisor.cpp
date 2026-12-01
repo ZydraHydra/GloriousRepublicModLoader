@@ -1119,7 +1119,8 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         logger::logMessage(GRML_LOG_WARN, "Discovery", "%s", w.c_str());
     }
     std::vector<std::string> orderWarnings;
-    std::vector<DiscoveredPlugin> ordered = resolveLoadOrder(disc.plugins, orderWarnings);
+    const std::unordered_map<std::string, int> userRank = readUserLoadOrder(grmlIni);
+    std::vector<DiscoveredPlugin> ordered = resolveLoadOrder(disc.plugins, orderWarnings, userRank);
     for (const auto& w : orderWarnings) {
         logger::logMessage(GRML_LOG_WARN, "TopoSort", "%s", w.c_str());
     }

@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "A dependency or conflict forces this load position; your chosen order is overridden.",
+		"resolvedTip": "Loads at position {n} (resolved order).",
+		"clearFiltersTip": "Clear search and filters to reorder.",
+		"moveUp": "Move up in load order",
+		"moveDown": "Move down in load order",
+		"reset": "Reset Order",
+		"resetTip": "Clear the custom load order and restore manifest default priority.",
+		"savedStatus": "Load order saved.",
+		"resetStatus": "Custom load order cleared.",
+		"reasonDependency": "Loads after \"{mod}\" — this mod depends on it.",
+		"reasonDependedOn": "Loads before \"{mod}\" — \"{mod}\" depends on this mod.",
+		"reasonLoadAfter": "Loads after \"{mod}\" — this mod declares loadAfter.",
+		"reasonLoadAfterTarget": "Loads before \"{mod}\" — \"{mod}\" declares loadAfter on this mod.",
+		"reasonLoadBefore": "Loads before \"{mod}\" — this mod declares loadBefore.",
+		"reasonLoadBeforeTarget": "Loads after \"{mod}\" — \"{mod}\" declares loadBefore on this mod."
 	}
 }

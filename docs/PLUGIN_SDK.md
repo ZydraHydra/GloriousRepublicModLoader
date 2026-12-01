@@ -68,3 +68,8 @@ Mods compiled with `/MT` can continue exporting `RmlPluginQuery` / `RmlPluginLoa
 - **`required_offsets`:** Named sections in `grml_offsets.ini` that the mod strictly requires. Both the UI Launcher (pre-flight on-disk PE scan) and `grml_runtime.dll` (Pre-Init Offset Gate before `LoadLibraryW` / `DllMain` / `GrmlPluginInit`) check these entries. If any required offset is `MISSING`, the runtime skips loading the mod cleanly and emits an `AOB_MISSING` error to `grml_session.json`.
 - **`optional_offsets`:** Named sections used for secondary features that degrade gracefully if missing (`Degraded` badge in the UI Launcher; the mod still loads).
 - Legacy `*.rml.json` manifests (and `*.grml.json` manifests omitting both fields) remain 100% supported.
+
+### Load Order (`defaultPriority`, dependencies & user order)
+- **`defaultPriority` (manifest):** Baseline load priority (default `1000`, lower loads first). Used as the topological-sort tie-break when the user has not chosen a custom order.
+- **User load order (`grml.ini [load_order]`):** The launcher writes `plugin.id = <rank>` (0 = loads first) when you reorder the **Mods** list. Both the launcher and `grml_runtime.dll` read this via `resolveLoadOrder(..., userRank)`, so the in-game load order matches the launcher. A mod absent from `[load_order]` falls back to `defaultPriority`.
+- **Constraints always win:** `dependencies`, `loadAfter`, `loadBefore`, and `conflictsWith` are hard edges that override user ranks, so a custom order can never break dependency resolution or enable conflicting plugins. Use **Reset Order** in the launcher to clear the section.

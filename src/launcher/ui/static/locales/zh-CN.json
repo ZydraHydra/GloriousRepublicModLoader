@@ -391,5 +391,22 @@
 		"pruning": "Removing old backups over retention limit...",
 		"preparing": "Launching WRSR...",
 		"filesProgress": "{done} / {total} files"
+	},
+	"loadOrder": {
+		"constrainedTip": "依赖或冲突强制了此位置；您选择的顺序被覆盖。",
+		"resolvedTip": "在位置 {n} 加载（解析后的顺序）。",
+		"clearFiltersTip": "清除搜索和筛选以重新排序。",
+		"moveUp": "在加载顺序中上移",
+		"moveDown": "在加载顺序中下移",
+		"reset": "重置顺序",
+		"resetTip": "清除自定义顺序并恢复清单默认优先级。",
+		"savedStatus": "加载顺序已保存。",
+		"resetStatus": "自定义顺序已清除。",
+		"reasonDependency": "在“{mod}”之后加载 — 此模组依赖它。",
+		"reasonDependedOn": "在“{mod}”之前加载 — “{mod}”依赖此模组。",
+		"reasonLoadAfter": "在“{mod}”之后加载 — 此模组声明了 loadAfter。",
+		"reasonLoadAfterTarget": "在“{mod}”之前加载 — “{mod}”对此模组声明了 loadAfter。",
+		"reasonLoadBefore": "在“{mod}”之前加载 — 此模组声明了 loadBefore。",
+		"reasonLoadBeforeTarget": "在“{mod}”之后加载 — “{mod}”对此模组声明了 loadBefore。"
 	}
 }
