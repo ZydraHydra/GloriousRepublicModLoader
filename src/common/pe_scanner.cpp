@@ -230,6 +230,70 @@ DiskPeExports inspectDiskPeExports(const std::filesystem::path& path)
     return result;
 }
 
+std::string readDiskPeExportString(const std::filesystem::path& path, const char* exportName)
+{
+    std::string result;
+    if (!exportName || !*exportName) return result;
+
+    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) return result;
+    HANDLE hMap = CreateFileMappingW(hFile, nullptr, PAGE_READONLY | SEC_IMAGE, 0, 0, nullptr);
+    if (!hMap) { CloseHandle(hFile); return result; }
+    void* view = MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, 0);
+    if (!view) { CloseHandle(hMap); CloseHandle(hFile); return result; }
+
+    const auto* base = static_cast<const uint8_t*>(view);
+    const auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic == IMAGE_DOS_SIGNATURE && dos->e_lfanew > 0 && dos->e_lfanew < 0x100000) {
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature == IMAGE_NT_SIGNATURE &&
+            nt->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
+            nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+            const uint32_t imageSize = nt->OptionalHeader.SizeOfImage;
+            const auto& expDir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+            if (expDir.VirtualAddress && expDir.Size >= sizeof(IMAGE_EXPORT_DIRECTORY) &&
+                expDir.VirtualAddress < imageSize) {
+                const auto* exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + expDir.VirtualAddress);
+                if (exp->AddressOfNames && exp->AddressOfNames < imageSize &&
+                    exp->AddressOfNameOrdinals && exp->AddressOfNameOrdinals < imageSize &&
+                    exp->AddressOfFunctions && exp->AddressOfFunctions < imageSize) {
+                    const auto* nameRvas   = reinterpret_cast<const uint32_t*>(base + exp->AddressOfNames);
+                    const auto* ordinals   = reinterpret_cast<const uint16_t*>(base + exp->AddressOfNameOrdinals);
+                    const auto* funcRvas   = reinterpret_cast<const uint32_t*>(base + exp->AddressOfFunctions);
+                    const uint32_t limit   = (std::min<uint32_t>)(exp->NumberOfNames, 8192u);
+                    for (uint32_t i = 0; i < limit; ++i) {
+                        if (nameRvas[i] >= imageSize) continue;
+                        const char* name = reinterpret_cast<const char*>(base + nameRvas[i]);
+                        if (std::strcmp(name, exportName) != 0) continue;
+                        const uint32_t ord = ordinals[i];
+                        if (ord >= exp->NumberOfFunctions) break;
+                        const uint32_t funcRva = funcRvas[ord];
+                        if (!funcRva || funcRva >= imageSize) break;
+                        // Bound the read to the rest of the image; a data export is
+                        // a NUL-terminated ASCII string within it.
+                        const char* str = reinterpret_cast<const char*>(base + funcRva);
+                        const size_t maxLen = static_cast<size_t>(imageSize - funcRva);
+                        size_t n = 0;
+                        while (n < maxLen && str[n] != 0) {
+                            unsigned char c = static_cast<unsigned char>(str[n]);
+                            if (c < 0x20 || c > 0x7E) break;   // not a plain ASCII string
+                            ++n;
+                        }
+                        if (n > 0 && n < maxLen && str[n] == 0) result.assign(str, n);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    UnmapViewOfFile(view);
+    CloseHandle(hMap);
+    CloseHandle(hFile);
+    return result;
+}
+
 std::string computeFileSha256(const std::filesystem::path& path)
 {
     HANDLE hFile = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,

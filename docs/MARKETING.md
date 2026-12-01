@@ -56,5 +56,5 @@ Ready-to-use announcements, release notes, and publishing checklists for **Glori
 Building native C++ DLL mods for WRSR? **GRML** gives you a single-header pure-C ABI (`include/grml_api.h`) while keeping your mod compatible with legacy loaders:
 - **Zero ImGui/MinHook boilerplate:** Register settings tabs, tables, and hotkeys directly via `GrmlUiApi` and `GrmlHookApi` (with automatic SEH sandboxing and hook rollback on fault).
 - **Declarative UI (`*.ui.yaml` / `*.ui.json`):** Define sliders, toggles, dropdowns, and tooltips once — rendered identically in both the launcher and in-game `F9`.
-- **Shared Multi-Version Offsets (`grml_offsets.ini`):** Declare `required_offsets` / `optional_offsets` in your manifest instead of shipping duplicate AOB scanners in every DLL.
+- **Shared Multi-Version Offsets (`grml_offsets.ini`):** Declare `required_offsets` / `optional_offsets` in your manifest instead of shipping duplicate AOB scanners in every DLL. *(This "declare once, no per-patch edits" benefit applies to GRML-API mods; RML v1 / Tesmio v3/v4 mods ship their own addresses and stay loadable but not patch-proof.)*
 ```

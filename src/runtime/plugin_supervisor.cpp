@@ -1294,9 +1294,28 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                 }
                 break;
             }
-            case PluginLoaderKind::TesmioLegacy:
+            case PluginLoaderKind::TesmioLegacy: {
+                // Tesmio plugins built with TSM_RELEASE_VERSION_TEXT export a
+                // `TsmPluginTargetVersion[]` data string naming the game build
+                // they were compiled against. Surface a mismatch (e.g. a plugin
+                // built for 1.2.0.8 running on 1.2.0.9) — GRML keeps it loadable,
+                // but its own hard-coded RVAs may refuse to hook on a new build.
+                const std::string target = readDiskPeExportString(p.dllPath, "TsmPluginTargetVersion");
+                if (!target.empty()) {
+                    rec.meta.tesmioTargetVersion = target;
+                    if (g_gameVersion != "unknown" && target != g_gameVersion) {
+                        logger::logMessage(GRML_LOG_WARN, "Supervisor",
+                                           "%s targets Tesmio build %s but running game is %s — "
+                                           "loadable, but its built-in offsets may not match",
+                                           p.id.c_str(), target.c_str(), g_gameVersion.c_str());
+                    } else {
+                        logger::logMessage(GRML_LOG_INFO, "Supervisor",
+                                           "%s declares Tesmio target %s", p.id.c_str(), target.c_str());
+                    }
+                }
                 ok = compat::invokeTesmioInit(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.status);
                 break;
+            }
             case PluginLoaderKind::RmlNative:
                 ok = compat::invokeRmlPlugin(mod, rec.meta.id, rec.meta.name, rec.meta.version, rec.meta.author, rec.status);
                 break;

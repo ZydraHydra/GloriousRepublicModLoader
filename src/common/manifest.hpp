@@ -30,6 +30,10 @@ struct DiscoveredPlugin {
     std::string               workshopId;
     std::string               sha256;
 
+    // For Tesmio plugins: the game build declared by their `TsmPluginTargetVersion`
+    // data export (e.g. "1.2.0.8"), read from disk at load time. Empty when absent.
+    std::string               tesmioTargetVersion;
+
     PluginLoaderKind          loaderKind{PluginLoaderKind::RawNative};
     bool                      hasGrmlManifest{false};
     bool                      hasGrmlInit{false};

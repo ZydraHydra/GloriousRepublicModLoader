@@ -113,6 +113,29 @@ This catalog documents every declarative offset section in [config/grml_offsets.
 
 ---
 
+## Gameplay Offset Coverage
+
+GRML's offset catalog is **version-tolerant AOB** based: patterns are resolved once at
+startup and mods consume stable names via `host->ResolveNamedOffset(...)`, so only GRML
+needs updating per game patch. The gameplay offsets below use prologue signatures rather
+than fixed RVAs, so a function that only *moves* between builds still resolves.
+
+| Gameplay area | GRML offsets |
+| :--- | :--- |
+| Resources, market prices, customs | `resource_vector`, `resource_stride`, `player_treasury`, `border_customs_tick` |
+| Finite deposits, mine tick | `mine_tick`, `mine_panel` |
+| Day/night cycle, weather, daily passes | `calendar_clock`, `game_speed_state`, `c3d_timer_paused`, `weather_tick`, `light_factor`, `snow_season`, `daily_pollution`, `daily_loans`, `daily_notices` |
+| Grid batteries, building dispatch | `ElectricGridManager`, `building_manager`, `building_dispatch`, `substation_share`, `electric_panel` |
+| Walk/drive distance limits | `evaluate_dist_task`, `road_vehicle_*` |
+
+These gameplay patterns are `required = false` and were verified `count == 1` against the
+real 1.2.0.8 binary (49/49 OK). On 1.2.0.9, most survive the reflow as bonus coverage
+(47/49 OK); the few that no longer match are disabled cleanly. To add 1.2.0.9 coverage for
+a missing one, map its 1.2.0.8 address into the 1.2.0.9 binary with
+`scripts/map_rvas.py`, then `gen_sig.py --write` a `pattern.1.2.0.9` override + `--verify-all`.
+
+---
+
 ## Contributing New Offsets
 
 1. **Discover candidate RVAs** using `.rdata` string XREFs or MSVC RTTI vtables:

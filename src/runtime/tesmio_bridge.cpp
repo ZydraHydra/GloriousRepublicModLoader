@@ -283,8 +283,35 @@ long tsmFaultFilter(const char* what, void* ep)
 {
     const auto* pointers = static_cast<EXCEPTION_POINTERS*>(ep);
     const DWORD code = (pointers && pointers->ExceptionRecord) ? pointers->ExceptionRecord->ExceptionCode : 0;
+    void* addr = (pointers && pointers->ExceptionRecord) ? pointers->ExceptionRecord->ExceptionAddress : nullptr;
+
+    // Resolve the faulting address to module+rva (like Tesmio's own filter) so a
+    // plugin's fault points at the exact module and offset that faulted.
+    char loc[200];
+    loc[0] = 0;
+    if (addr) {
+        HMODULE hMod = nullptr;
+        const bool haveMod = GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(addr), &hMod) != 0;
+        if (haveMod && hMod) {
+            wchar_t modPath[MAX_PATH]{};
+            const DWORD got = GetModuleFileNameW(hMod, modPath, MAX_PATH);
+            std::string mod = (got > 0) ? wideToUtf8(modPath) : std::string("<module>");
+            const size_t slash = mod.find_last_of("\\/");
+            const char* shortName = (slash == std::string::npos) ? mod.c_str() : mod.c_str() + slash + 1;
+            std::snprintf(loc, sizeof(loc), " at %s+0x%llX (0x%p)", shortName,
+                          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(addr) -
+                                                          reinterpret_cast<uintptr_t>(hMod)),
+                          addr);
+        } else {
+            std::snprintf(loc, sizeof(loc), " at 0x%p", addr);
+        }
+    }
+
     logger::logMessage(GRML_LOG_ERROR, "TesmioCompat",
-                       "SEH fault inside '%s' (code=0x%08lX)", what ? what : "unknown", code);
+                       "SEH fault inside '%s'%s (code=0x%08lX)",
+                       what ? what : "unknown", loc, code);
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
@@ -397,7 +424,11 @@ void initialize(const std::filesystem::path& gameBaseDir,
     g_resourceGetAddr = resourceGetAddr;
     g_baseDirUtf8     = wideToUtf8(gameBaseDir.wstring());
     g_pluginDirUtf8   = wideToUtf8(pluginsDir.wstring());
-    g_vfsRootUtf8     = wideToUtf8((gameBaseDir / L"media_soviet").wstring());
+    // Tesmio's vfsRoot is the folder that *contains* `media_soviet` (baseDir\vfs),
+    // and plugins write paths like `media_soviet\tesmio\...` relative to it. Report
+    // the game directory (parent of `media_soviet`) so those writes land in the
+    // real game folder instead of a doubled `media_soviet\media_soviet\...`.
+    g_vfsRootUtf8     = wideToUtf8(gameBaseDir.wstring());
 
     const auto exeRange = []() {
         PeModuleInfo pe{};

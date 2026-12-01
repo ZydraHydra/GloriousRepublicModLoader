@@ -17,6 +17,8 @@
 
 GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.ini` settings from a clean UI or **in-game**, layer non-destructive asset packs, and diagnose crashes or missing Workshop items in your saves—while staying **100% compatible** with existing **RML v1**, **TesmioLoader v3/v4**, and standalone DLL mods.
 
+> **Note on the "update once" advantage:** GRML's centralized, version-tolerant offset catalog (`grml_offsets.ini`) means mods built against the **GRML API** (`include/grml_api.h` / `GrmlPluginInit`) keep working across game patches **without per-mod updates**—only GRML itself needs updating. This benefit applies **only to GRML-API mods**. Legacy **RML v1** and **TesmioLoader v3/v4** mods ship their own hard-coded addresses; GRML keeps them **loadable**, but cannot make them patch-proof—that is inherent to those SDKs, not something GRML can (or could) fix.
+
 ![GRML Launcher — Mods](docs/screenshots/01_mods.png)
 
 ---
@@ -52,6 +54,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
 - **Offsets & Pre-Flight Compatibility:**
   - Inspect all 6 categories of `grml_offsets.ini` signatures on the dedicated **Offsets & Signatures** page with live `OK` / `CACHED` / `MISSING` status, latest verified build + hover history, and one-click OTA updates from GitHub.
   - Pre-flight PE scanning cross-checks each mod's `required_offsets` / `optional_offsets` before launch (`Ready`, `Degraded`, `Needs Offset Update`, `Legacy`) and offers one-click temporary disabling of affected mods.
+  - The "declare offsets once, no per-patch mod edits" benefit is for **GRML-API mods** (resolved via the central catalog). **RML v1 / Tesmio v3/v4** mods carry their own addresses and remain loadable but not patch-proof.
 
 ---
 

@@ -73,6 +73,12 @@ bool verifyAobAtAddress(const uint8_t* addr,
 // Reads VS_FIXEDFILEINFO FileVersion ("A.B.C.D") from an executable, or "" if absent.
 std::string readPeFileVersion(const std::filesystem::path& exePath);
 
+// Reads a NUL-terminated ASCII string carried by a named data export of an
+// on-disk PE32+ (e.g. Tesmio's `TsmPluginTargetVersion[]`). Returns "" when the
+// export is absent, is not a readable string, or the file is not a valid PE.
+// Used to detect a mod's declared game target without loading the DLL.
+std::string readDiskPeExportString(const std::filesystem::path& path, const char* exportName);
+
 // Computes 64-bit FNV-1a hash of an arbitrary byte view.
 uint64_t fnv1a64(std::string_view data) noexcept;
 
