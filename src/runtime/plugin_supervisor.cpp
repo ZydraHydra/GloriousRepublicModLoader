@@ -1268,7 +1268,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
 
         bool ok = true;
         // Exactly one init path runs, chosen by loader precedence
-        // (GRML -> Tesmio -> RML -> Raw). A mod may export several entry points
+        // (GRML -> RML -> Tesmio -> Raw). A mod may export several entry points
         // purely for cross-loader compatibility, but only the active loader's
         // path is invoked — never more than one.
         switch (p.loaderKind) {
