@@ -844,7 +844,7 @@ class AppStore {
 				},
 				saveIni: () => this.saveGrmlIni(),
 				setStatus: (msg) => this.setStatus(msg),
-				fetchFn: fetch,
+				fetchFn: (input, init) => fetch(input, init),
 				gameExe: this.gameExeInput,
 				autoLoadSave: autoLoadSave || undefined,
 				tempDisabledIds,

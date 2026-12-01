@@ -280,8 +280,8 @@ int tsmPatchIat(void* module, const char* dll, const char* fn, void* detour, voi
 // hook's trampoline still resumes into `target + stolen` (which is often shorter
 // than 14 bytes), so overwriting it would resume execution inside our own patch.
 // Applies to every plugin that shares a hook site, not just one mod.
-static bool installChainedInlineHook(void* target, void* detour, void* prevDetour,
-                                     void** trampoline, size_t available, const char* label)
+static bool installChainedInlineHookLocked(void* target, void* detour, void* prevDetour,
+                                           void** trampoline, size_t available, const char* label)
 {
     if (!target || !detour || !prevDetour || !trampoline) return false;
     if (prevDetour == detour) return false;   // already the top of the chain
@@ -295,14 +295,11 @@ static bool installChainedInlineHook(void* target, void* detour, void* prevDetou
     }
 
     *trampoline = prevDetour;
-    {
-        std::lock_guard lock(g_compatMutex);
-        OwnedManualHook h;
-        h.pluginId = g_activePluginId;
-        h.target   = target;
-        h.patch    = patch;
-        g_manualInlineHooks.push_back(std::move(h));
-    }
+    OwnedManualHook h;
+    h.pluginId = g_activePluginId;
+    h.target   = target;
+    h.patch    = patch;
+    g_manualInlineHooks.push_back(std::move(h));
     logger::logMessage(GRML_LOG_INFO, "TesmioCompat",
                        "Inline hook '%s' chained onto an existing hook", label ? label : "unnamed");
     return true;
@@ -339,11 +336,14 @@ int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
     // hook installed (MinHook writes E9 rel32; others use FF25/mov+jmp), extend the
     // chain by hand. Done before the expect check so it works whether the caller
     // passed pristine bytes (e.g. resources) or the live jump bytes (e.g. spacerace).
-    if (tsmReadablePtr(target, stolen)) {
-        void* prevDetour = nullptr;
-        if (grml::jump::decodeHookJump(static_cast<unsigned char*>(target), stolen, &prevDetour) &&
-            grml::jump::executablePtr(prevDetour)) {
-            return installChainedInlineHook(target, detour, prevDetour, trampoline, stolen, label) ? 1 : 0;
+    {
+        std::lock_guard lock(g_compatMutex);
+        if (tsmReadablePtr(target, stolen)) {
+            void* prevDetour = nullptr;
+            if (grml::jump::decodeHookJump(static_cast<unsigned char*>(target), stolen, &prevDetour) &&
+                grml::jump::executablePtr(prevDetour)) {
+                return installChainedInlineHookLocked(target, detour, prevDetour, trampoline, stolen, label) ? 1 : 0;
+            }
         }
     }
 

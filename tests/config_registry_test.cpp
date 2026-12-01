@@ -2,7 +2,10 @@
 // Build: cmake --build build --target run_tests
 #include "common/ini_util.hpp"
 #include "common/ui_schema.hpp"
+#include "common/vfs_index.hpp"
 #include "runtime/config_registry.hpp"
+
+#include <windows.h>
 
 #include <cstdio>
 #include <filesystem>
@@ -354,6 +357,95 @@ TEST(MigrateConfigBackups_MovesLegacy)
     int n = 0;
     for (const auto& e : fs::directory_iterator(bdir)) (void)e, ++n;
     EXPECT(n == 1);
+    fs::remove_all(root);
+}
+
+TEST(NormalizeConfigKeyInto_ZeroAllocMatches)
+{
+    wchar_t buf[256]{};
+    const size_t len = grml::normalizeConfigKeyInto(L"C:/Mods\\\\MyMod/X.INI", buf, 256);
+    EXPECT(len > 0);
+    EXPECT(std::wstring_view(buf, len) == L"c:\\mods\\mymod\\x.ini");
+    EXPECT(grml::normalizeConfigKeyInto(L"C:/Mods/MyMod/X.INI", buf, 5) == 0);
+}
+
+TEST(Registry_RebuildWithManifestMatchesManifestStem)
+{
+    auto root = fs::temp_directory_path() / "grml_test_reg_man";
+    fs::remove_all(root);
+    fs::path dataRoot = root / "data";
+    fs::path modDir   = root / "mod";
+    fs::create_directories(modDir);
+
+    writeFile(modDir / "plugin.dll", "");
+    writeFile(modDir / "my_custom.grml.json", "{}");
+    writeFile(modDir / "my_custom.ini", "[general]\na=1\n");
+    writeFile(modDir / "other.ini", "[general]\na=2\n");
+
+    std::vector<grml::ConfigPluginSource> plugins{
+        {"local.custom", modDir / "plugin.dll", modDir / "my_custom.grml.json"},
+    };
+    auto& reg = grml::ConfigRegistry::get();
+    reg.rebuild(plugins, dataRoot);
+    EXPECT(reg.size() == 1);
+
+    const auto* e = reg.lookup(grml::normalizeConfigKey((modDir / "my_custom.ini").wstring()));
+    EXPECT(e != nullptr);
+    if (e) {
+        EXPECT(e->id == "local.custom");
+        EXPECT(!e->canonicalExists.load());
+        reg.markCanonicalPresent("local.custom");
+        EXPECT(e->canonicalExists.load());
+    }
+    reg.clear();
+    fs::remove_all(root);
+}
+
+TEST(VfsIndex_DirIndexMarksSubdirAsDirectory)
+{
+    auto root = fs::temp_directory_path() / "grml_test_vfs_dir";
+    fs::remove_all(root);
+    const fs::path loaderDir    = root / "loader";
+    const fs::path gameDir      = root / "game";
+    const fs::path overridesDir = loaderDir / "media_overrides";
+    fs::create_directories(gameDir);
+    writeFile(overridesDir / "packA" / "media_soviet" / "custom_sub" / "nested.txt", "hello");
+    writeFile(loaderDir / "grml_vfs.ini",
+              "[settings]\nenabled = 1\n[Priority]\n0 = local:packA\n[Enabled]\nlocal:packA = 1\n");
+
+    auto& vfs = grml::vfs::VfsIndex::get();
+    vfs.build(loaderDir, gameDir, false, {}, overridesDir);
+
+    const auto& di = vfs.dirIndex();
+    const auto rootIt = di.find(std::wstring_view(L"media_soviet"));
+    EXPECT(rootIt != di.end());
+    if (rootIt != di.end()) {
+        bool foundSub = false;
+        for (const auto& c : rootIt->second) {
+            if (c.name == L"custom_sub") {
+                foundSub = true;
+                EXPECT(c.isDirectory);
+                EXPECT((c.fileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
+            }
+        }
+        EXPECT(foundSub);
+    }
+
+    const auto subIt = di.find(std::wstring_view(L"media_soviet\\custom_sub"));
+    EXPECT(subIt != di.end());
+    if (subIt != di.end()) {
+        bool foundFile = false;
+        for (const auto& c : subIt->second) {
+            if (c.name == L"nested.txt") {
+                foundFile = true;
+                EXPECT(!c.isDirectory);
+                EXPECT((c.fileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0);
+                EXPECT(c.fileSizeLow == 5);
+            }
+        }
+        EXPECT(foundFile);
+    }
+
     fs::remove_all(root);
 }
 

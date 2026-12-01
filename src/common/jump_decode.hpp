@@ -61,11 +61,13 @@ inline int executablePtr(const void* p)
 }
 
 // One retarget patch: where we wrote, how many bytes, and what was there before.
-// Restoring it puts the previous hook's link back untouched.
+// Restoring it puts the previous hook's link back untouched (and frees any
+// relay/slot page allocated for the retarget).
 struct Patch {
     unsigned char* at{nullptr};
     size_t         size{0};
     unsigned char  saved[8]{};
+    void*          ownedAlloc{nullptr};
 
     bool valid() const { return at != nullptr && size != 0; }
 };
@@ -121,7 +123,7 @@ inline int decodeHookJump(const unsigned char* t, size_t available, void** prevD
     }
     // 49 BB <imm64> 41 FF E3 : mov r11, imm64 ; jmp r11
     if (available >= 13 && t[0] == 0x49 && t[1] == 0xBB && t[10] == 0x41 && t[11] == 0xFF && t[12] == 0xE3) {
-        std::memcpy(prevDetour, t + 3, sizeof(void*));
+        std::memcpy(prevDetour, t + 2, sizeof(void*));
         return *prevDetour != nullptr;
     }
     // 68 <imm32> C3 : push imm32 ; ret
@@ -132,7 +134,7 @@ inline int decodeHookJump(const unsigned char* t, size_t available, void** prevD
         return *prevDetour != nullptr;
     }
     // 48 B8 <imm64> 50 C3 : mov rax, imm64 ; push rax ; ret
-    if (available >= 13 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0x50 && t[11] == 0xC3) {
+    if (available >= 12 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0x50 && t[11] == 0xC3) {
         std::memcpy(prevDetour, t + 2, sizeof(void*));
         return *prevDetour != nullptr;
     }
@@ -158,8 +160,9 @@ inline int writePatch(unsigned char* at, const void* src, size_t n, Patch* patch
     return 1;
 }
 
-// Undoes a retarget patch, putting the previous hook's link back.
-inline int restorePatch(const Patch& patch)
+// Undoes a retarget patch, putting the previous hook's link back and freeing
+// any relay/slot allocation owned by this patch.
+inline int restorePatch(Patch& patch)
 {
     if (!patch.valid()) return 0;
     DWORD prot = 0;
@@ -167,6 +170,12 @@ inline int restorePatch(const Patch& patch)
     std::memcpy(patch.at, patch.saved, patch.size);
     VirtualProtect(patch.at, patch.size, prot, &prot);
     FlushInstructionCache(GetCurrentProcess(), patch.at, patch.size);
+    if (patch.ownedAlloc) {
+        VirtualFree(patch.ownedAlloc, 0, MEM_RELEASE);
+        patch.ownedAlloc = nullptr;
+    }
+    patch.at   = nullptr;
+    patch.size = 0;
     return 1;
 }
 
@@ -193,16 +202,23 @@ inline unsigned char* allocNear(void* anchor, size_t size)
     uintptr_t low  = (a > reach) ? (a - reach) : gran;
     uintptr_t high = (a + reach > a) ? (a + reach) : ~uintptr_t(0);
     low = (low + gran - 1) & ~(gran - 1);
-    for (uintptr_t p = low; p < high; p += gran) {
+    for (uintptr_t p = low; p < high;) {
         MEMORY_BASIC_INFORMATION mbi{};
         if (!VirtualQuery(reinterpret_cast<void*>(p), &mbi, sizeof mbi)) break;
-        if (mbi.State != MEM_FREE) continue;
-        const uintptr_t regionEnd =
-            reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-        if (regionEnd < p + size) continue;
-        if (void* got = VirtualAlloc(reinterpret_cast<void*>(p), size,
-                                     MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))
-            return static_cast<unsigned char*>(got);
+        const uintptr_t region = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+        const uintptr_t next   = region + mbi.RegionSize;
+        if (next <= p) break;
+        if (mbi.State == MEM_FREE) {
+            const uintptr_t cand = (p + gran - 1) & ~(gran - 1);
+            if (cand >= low && cand + size > cand && cand + size <= next && cand + size <= high) {
+                if (void* got = VirtualAlloc(reinterpret_cast<void*>(cand), size,
+                                             MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))
+                    return static_cast<unsigned char*>(got);
+            }
+        }
+        const uintptr_t alignedNext = (next + gran - 1) & ~(gran - 1);
+        if (alignedNext <= p) break;
+        p = alignedNext;
     }
     return nullptr;
 }
@@ -250,6 +266,7 @@ inline int retargetHookJump(void* target, void* newDetour, Patch* patch, size_t 
             VirtualFree(slot, 0, MEM_RELEASE);
             return 0;
         }
+        patch->ownedAlloc = slot;
         return 1;
     }
 
@@ -278,6 +295,7 @@ inline int retargetHookJump(void* target, void* newDetour, Patch* patch, size_t 
             VirtualFree(relay, 0, MEM_RELEASE);
             return 0;
         }
+        patch->ownedAlloc = relay;
         return 1;
     }
 
@@ -298,10 +316,10 @@ inline int retargetHookJump(void* target, void* newDetour, Patch* patch, size_t 
     // 49 BB <imm64> 41 FF E3 : mov r11, imm64 ; jmp r11
     if (available >= 13 && t[0] == 0x49 && t[1] == 0xBB && t[10] == 0x41 &&
         t[11] == 0xFF && t[12] == 0xE3)
-        return writePatch(t + 3, &newDetour, sizeof(void*), patch);
+        return writePatch(t + 2, &newDetour, sizeof(void*), patch);
 
     // 48 B8 <imm64> 50 C3 : mov rax, imm64 ; push rax ; ret
-    if (available >= 13 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0x50 && t[11] == 0xC3)
+    if (available >= 12 && t[0] == 0x48 && t[1] == 0xB8 && t[10] == 0x50 && t[11] == 0xC3)
         return writePatch(t + 2, &newDetour, sizeof(void*), patch);
 
     // `68 <imm32> C3` cannot carry a 64-bit address: not retargetable.

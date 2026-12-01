@@ -1,3 +1,4 @@
+#include "runtime/config_registry.hpp"
 #include "runtime/hook_manager.hpp"
 #include "runtime/loading_screen.hpp"
 #include "runtime/overlay_hub.hpp"
@@ -535,6 +536,11 @@ bool saveDeclarativeIni(RegisteredTab& tab)
     }
     syncDeclarativeLivePtrs(tab);
     const bool ok = updateIniFilePreservingComments(tab.iniPath, updates);
+    if (ok && !tab.pluginId.empty() && !g_dataRoot.empty()) {
+        if (tab.iniPath == grml::resolvePluginConfigPath(g_dataRoot, tab.pluginId)) {
+            grml::ConfigRegistry::get().markCanonicalPresent(tab.pluginId);
+        }
+    }
 
     if (ok && tab.onIniApplied) {
         tab.onIniApplied(tab.iniUserData);
@@ -567,9 +573,12 @@ int32_t GRML_CALL uiRegisterDeclarativeIniTab(const GrmlDeclarativeIniTabDesc* d
         tab.iniPath = grml::resolvePluginConfigPath(g_dataRoot, desc->plugin_id);
         if (tab.iniPath.empty() || !std::filesystem::exists(tab.iniPath)) {
             tab.iniPath = defIni;
-            if (!tab.iniPath.empty() && !g_dataRoot.empty())
-                grml::ensurePluginConfigSeeded(
-                    grml::resolvePluginConfigPath(g_dataRoot, desc->plugin_id), tab.iniPath);
+            if (!tab.iniPath.empty() && !g_dataRoot.empty()) {
+                if (grml::ensurePluginConfigSeeded(
+                        grml::resolvePluginConfigPath(g_dataRoot, desc->plugin_id), tab.iniPath)) {
+                    grml::ConfigRegistry::get().markCanonicalPresent(desc->plugin_id);
+                }
+            }
         }
     }
 
@@ -2848,8 +2857,11 @@ int32_t registerExternalUiSchemaTab(const std::string& pluginId,
     tab.iniPath           = grml::resolvePluginConfigPath(g_dataRoot, pluginId);
     if (tab.iniPath.empty() || !std::filesystem::exists(tab.iniPath)) {
         tab.iniPath = findModIniPath(dllPath, manifestPath, &schema);
-        if (!tab.iniPath.empty() && !g_dataRoot.empty())
-            grml::ensurePluginConfigSeeded(grml::resolvePluginConfigPath(g_dataRoot, pluginId), tab.iniPath);
+        if (!tab.iniPath.empty() && !g_dataRoot.empty()) {
+            if (grml::ensurePluginConfigSeeded(grml::resolvePluginConfigPath(g_dataRoot, pluginId), tab.iniPath)) {
+                grml::ConfigRegistry::get().markCanonicalPresent(pluginId);
+            }
+        }
     }
 
     for (const auto& c : schema.controls) {

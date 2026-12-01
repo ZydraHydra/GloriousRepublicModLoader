@@ -64,21 +64,21 @@ bool hasTargetLocked(void* target) noexcept
 int32_t tryChainHook(const char* pluginId, const char* hookName,
                      void* target, void* detour, void** outOriginal)
 {
-    void* prevDetour = nullptr;
-    if (!grml::jump::decodeHookJump(static_cast<const unsigned char*>(target), 16, &prevDetour))
-        return 0;
-    if (!grml::jump::executablePtr(prevDetour)) return -1;
-    if (prevDetour == detour) return -1;   // already the top of the chain
-
-    // Retarget the existing entry jump instead of overwriting the prologue: the
-    // previous hook's trampoline resumes into `target + stolen`, which is often
-    // shorter than an absolute jump, so clobbering it would crash.
-    grml::jump::Patch patch;
-    if (!grml::jump::retargetHookJump(target, detour, &patch, 16)) return -1;
-
-    *outOriginal = prevDetour;   // calling it runs the previous plugin, then the real function
     {
         std::lock_guard lock(g_hookMutex);
+        void* prevDetour = nullptr;
+        if (!grml::jump::decodeHookJump(static_cast<const unsigned char*>(target), 16, &prevDetour))
+            return 0;
+        if (!grml::jump::executablePtr(prevDetour)) return -1;
+        if (prevDetour == detour) return -1;   // already the top of the chain
+
+        // Retarget the existing entry jump instead of overwriting the prologue: the
+        // previous hook's trampoline resumes into `target + stolen`, which is often
+        // shorter than an absolute jump, so clobbering it would crash.
+        grml::jump::Patch patch;
+        if (!grml::jump::retargetHookJump(target, detour, &patch, 16)) return -1;
+
+        *outOriginal = prevDetour;   // calling it runs the previous plugin, then the real function
         ManagedHook h;
         h.pluginId   = pluginId ? pluginId : "unknown";
         h.hookName   = hookName ? hookName : "unnamed";
@@ -194,18 +194,20 @@ int32_t GRML_CALL apiEnableHook(void* target)
 {
     if (!target) return 0;
 
-    // Chained hook: re-apply the retarget that DisableHook undid.
+    // Chained hook (walk LIFO from top of chain): already active right after
+    // create_hook, or re-apply the retarget that DisableHook undid.
     {
         std::lock_guard lock(g_hookMutex);
-        for (auto& h : g_managedHooks) {
-            if (!h.manual || h.target != target || !h.disabled) continue;
+        for (auto it = g_managedHooks.rbegin(); it != g_managedHooks.rend(); ++it) {
+            if (!it->manual || it->target != target) continue;
+            if (!it->disabled) return 1;
             grml::jump::Patch patch;
-            if (!grml::jump::retargetHookJump(target, h.detour, &patch, 16)) return 0;
-            h.chainPatch = patch;
-            h.disabled   = false;
+            if (!grml::jump::retargetHookJump(target, it->detour, &patch, 16)) return 0;
+            it->chainPatch = patch;
+            it->disabled   = false;
             logger::logMessage(GRML_LOG_INFO, "HookMgr",
                                "[%s] Re-enabled chained hook '%s' @ 0x%p",
-                               h.pluginId.c_str(), h.hookName.c_str(), target);
+                               it->pluginId.c_str(), it->hookName.c_str(), target);
             return 1;
         }
     }
@@ -216,16 +218,17 @@ int32_t GRML_CALL apiDisableHook(void* target)
 {
     if (!target) return 0;
 
-    // Chained hook: put the previous link back so our detour is bypassed.
+    // Chained hook (walk LIFO): put the previous link back so the topmost
+    // active chained detour is bypassed.
     {
         std::lock_guard lock(g_hookMutex);
-        for (auto& h : g_managedHooks) {
-            if (!h.manual || h.target != target || h.disabled) continue;
-            grml::jump::restorePatch(h.chainPatch);
-            h.disabled = true;
+        for (auto it = g_managedHooks.rbegin(); it != g_managedHooks.rend(); ++it) {
+            if (!it->manual || it->target != target || it->disabled) continue;
+            grml::jump::restorePatch(it->chainPatch);
+            it->disabled = true;
             logger::logMessage(GRML_LOG_INFO, "HookMgr",
                                "[%s] Disabled chained hook '%s' @ 0x%p",
-                               h.pluginId.c_str(), h.hookName.c_str(), target);
+                               it->pluginId.c_str(), it->hookName.c_str(), target);
             return 1;
         }
     }
@@ -236,17 +239,17 @@ int32_t GRML_CALL apiRemoveHook(void* target)
 {
     if (!target) return 0;
 
-    // Chained hook: undo the retarget, otherwise the entry jump would keep
-    // pointing at a detour the plugin is about to tear down.
+    // Chained hook (walk LIFO): undo the topmost retarget, otherwise the entry
+    // jump would keep pointing at a detour the plugin is about to tear down.
     {
         std::lock_guard lock(g_hookMutex);
-        for (auto it = g_managedHooks.begin(); it != g_managedHooks.end(); ++it) {
-            if (!it->manual || it->target != target) continue;
-            if (!it->disabled) grml::jump::restorePatch(it->chainPatch);
+        for (auto rit = g_managedHooks.rbegin(); rit != g_managedHooks.rend(); ++rit) {
+            if (!rit->manual || rit->target != target) continue;
+            if (!rit->disabled) grml::jump::restorePatch(rit->chainPatch);
             logger::logMessage(GRML_LOG_WARN, "HookMgr",
                                "[%s] Removed chained hook '%s' @ 0x%p",
-                               it->pluginId.c_str(), it->hookName.c_str(), target);
-            g_managedHooks.erase(it);
+                               rit->pluginId.c_str(), rit->hookName.c_str(), target);
+            g_managedHooks.erase(std::next(rit).base());
             return 1;
         }
     }

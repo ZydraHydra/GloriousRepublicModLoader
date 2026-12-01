@@ -149,30 +149,71 @@ struct ScopedBypass {
     return path[prefixLen] == L'\0' || isSep(path[prefixLen]);
 }
 
+[[nodiscard]] inline char toLowerAsciiA(char c) noexcept
+{
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c;
+}
+
+[[nodiscard]] bool containsAsciiCaseInsensitive(const char* haystack, const char* needleLower, size_t needleLen) noexcept
+{
+    if (!haystack) return false;
+    for (const char* p = haystack; *p != '\0'; ++p) {
+        if (toLowerAsciiA(*p) != needleLower[0]) continue;
+        size_t i = 1;
+        for (; i < needleLen; ++i) {
+            const char c = p[i];
+            if (c == '\0' || toLowerAsciiA(c) != needleLower[i]) break;
+        }
+        if (i == needleLen) return true;
+    }
+    return false;
+}
+
+[[nodiscard]] bool endsWithIniA(const char* s) noexcept
+{
+    if (!s) return false;
+    const size_t len = std::strlen(s);
+    if (len < 4) return false;
+    return s[len - 4] == '.' &&
+           toLowerAsciiA(s[len - 3]) == 'i' &&
+           toLowerAsciiA(s[len - 2]) == 'n' &&
+           toLowerAsciiA(s[len - 1]) == 'i';
+}
+
+[[nodiscard]] bool mayNeedVfsOrConfigA(const char* lpFileName, bool checkConfig) noexcept
+{
+    if (!lpFileName || !*lpFileName) return false;
+    if (checkConfig && !grml::ConfigRegistry::get().empty() && endsWithIniA(lpFileName)) {
+        return true;
+    }
+    if (g_active.load(std::memory_order_relaxed) &&
+        containsAsciiCaseInsensitive(lpFileName, "media_soviet", 12)) {
+        return true;
+    }
+    if (g_devActive.load(std::memory_order_relaxed) &&
+        (containsAsciiCaseInsensitive(lpFileName, "media_soviet", 12) ||
+         containsAsciiCaseInsensitive(lpFileName, "784150", 6))) {
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] const char* tryResolveDevA(
     const char* lpFileName,
     wchar_t (&wideIn)[kNormBufCap],
     wchar_t (&outW)[kNormBufCap],
-    char (&outA)[kNormBufCap]) noexcept
+    char (&outA)[kNormBufCap],
+    bool* outHasWide = nullptr) noexcept
 {
+    if (outHasWide) *outHasWide = false;
     if (!lpFileName) return nullptr;
     const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
     if (wLen <= 0) return nullptr;
+    if (outHasWide) *outHasWide = true;
     const wchar_t* resolvedW = tryResolveDevPathW(wideIn, outW);
     if (!resolvedW) return nullptr;
     const int aLen = WideCharToMultiByte(CP_ACP, 0, resolvedW, -1, outA, static_cast<int>(kNormBufCap), nullptr, nullptr);
     return (aLen > 0) ? outA : nullptr;
-}
-
-[[nodiscard]] const wchar_t* tryResolveA(
-    const char* lpFileName,
-    wchar_t (&wideIn)[kNormBufCap],
-    wchar_t (&normBuf)[kNormBufCap]) noexcept
-{
-    if (!lpFileName) return nullptr;
-    const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-    if (wLen <= 0) return nullptr;
-    return tryResolveReadOnlyW(wideIn, normBuf);
 }
 
 HANDLE WINAPI detourCreateFileA(LPCSTR                lpFileName,
@@ -183,31 +224,26 @@ HANDLE WINAPI detourCreateFileA(LPCSTR                lpFileName,
                                 DWORD                 dwFlagsAndAttributes,
                                 HANDLE                hTemplateFile)
 {
-    const bool isReadOnly = ((dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) == 0) &&
-                            (dwCreationDisposition == OPEN_EXISTING);
-    wchar_t wideIn[kNormBufCap];
-    wchar_t normBuf[kNormBufCap];
-    wchar_t cfgBuf[kNormBufCap];
-    if (lpFileName) {
-        const int wLen0 = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-        if (wLen0 > 0) {
-            if (const wchar_t* cr = tryResolveConfigW(wideIn, cfgBuf, !isReadOnly)) {
+    if (g_bypassDepth == 0 && mayNeedVfsOrConfigA(lpFileName, true)) {
+        const bool isWriteOpen = (dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
+        const bool isReadOnly  = !isWriteOpen && (dwCreationDisposition == OPEN_EXISTING);
+        wchar_t wideIn[kNormBufCap];
+        wchar_t normBuf[kNormBufCap];
+        wchar_t cfgBuf[kNormBufCap];
+        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+        if (wLen > 0) {
+            if (const wchar_t* cr = tryResolveConfigW(wideIn, cfgBuf, isWriteOpen)) {
                 ScopedBypass bypass;
                 return CreateFileW(cr, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
                                    dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
             }
-        }
-    }
-    if (isReadOnly) {
-        if (const wchar_t* redirected = tryResolveA(lpFileName, wideIn, normBuf)) {
-            ScopedBypass bypass;
-            return CreateFileW(redirected, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
-                               dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
-        }
-    }
-    if (g_devActive.load(std::memory_order_relaxed) && lpFileName) {
-        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-        if (wLen > 0) {
+            if (isReadOnly) {
+                if (const wchar_t* redirected = tryResolveReadOnlyW(wideIn, normBuf)) {
+                    ScopedBypass bypass;
+                    return CreateFileW(redirected, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+                                       dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+                }
+            }
             if (const wchar_t* redirected = tryResolveDevPathW(wideIn, normBuf)) {
                 ScopedBypass bypass;
                 return CreateFileW(redirected, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
@@ -225,12 +261,12 @@ HANDLE WINAPI detourCreateFile2(LPCWSTR                           lpFileName,
                                 DWORD                             dwCreationDisposition,
                                 LPCREATEFILE2_EXTENDED_PARAMETERS pCreateExParams)
 {
-    const bool isReadOnly = ((dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) == 0) &&
-                            (dwCreationDisposition == OPEN_EXISTING);
+    const bool isWriteOpen = (dwDesiredAccess & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
+    const bool isReadOnly  = !isWriteOpen && (dwCreationDisposition == OPEN_EXISTING);
     wchar_t normBuf[kNormBufCap];
     wchar_t cfgBuf[kNormBufCap];
     bool redirected = false;
-    if (const wchar_t* cr = tryResolveConfigW(lpFileName, cfgBuf, !isReadOnly)) {
+    if (const wchar_t* cr = tryResolveConfigW(lpFileName, cfgBuf, isWriteOpen)) {
         lpFileName = cr;
         redirected = true;
     }
@@ -261,15 +297,15 @@ DWORD WINAPI detourGetFileAttributesW(LPCWSTR lpFileName)
 
 DWORD WINAPI detourGetFileAttributesA(LPCSTR lpFileName)
 {
-    wchar_t wideIn[kNormBufCap];
-    wchar_t normBuf[kNormBufCap];
-    if (const wchar_t* r = tryResolveA(lpFileName, wideIn, normBuf)) {
-        ScopedBypass bypass;
-        return GetFileAttributesW(r);
-    }
-    if (g_devActive.load(std::memory_order_relaxed) && lpFileName) {
+    if (g_bypassDepth == 0 && mayNeedVfsOrConfigA(lpFileName, false)) {
+        wchar_t wideIn[kNormBufCap];
+        wchar_t normBuf[kNormBufCap];
         const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
         if (wLen > 0) {
+            if (const wchar_t* r = tryResolveReadOnlyW(wideIn, normBuf)) {
+                ScopedBypass bypass;
+                return GetFileAttributesW(r);
+            }
             if (const wchar_t* d = tryResolveDevPathW(wideIn, normBuf)) {
                 ScopedBypass bypass;
                 return GetFileAttributesW(d);
@@ -296,20 +332,15 @@ BOOL WINAPI detourGetFileAttributesExA(LPCSTR                 lpFileName,
                                        GET_FILEEX_INFO_LEVELS fInfoLevelId,
                                        LPVOID                 lpFileInformation)
 {
-    wchar_t wideIn[kNormBufCap];
-    wchar_t normBuf[kNormBufCap];
-    if (lpFileName) {
-        const int wLen0 = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-        if (wLen0 > 0) {
+    if (g_bypassDepth == 0 && mayNeedVfsOrConfigA(lpFileName, false)) {
+        wchar_t wideIn[kNormBufCap];
+        wchar_t normBuf[kNormBufCap];
+        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+        if (wLen > 0) {
             if (const wchar_t* r = tryResolveReadOnlyW(wideIn, normBuf)) {
                 ScopedBypass bypass;
                 return GetFileAttributesExW(r, fInfoLevelId, lpFileInformation);
             }
-        }
-    }
-    if (g_devActive.load(std::memory_order_relaxed) && lpFileName) {
-        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-        if (wLen > 0) {
             if (const wchar_t* d = tryResolveDevPathW(wideIn, normBuf)) {
                 ScopedBypass bypass;
                 return GetFileAttributesExW(d, fInfoLevelId, lpFileInformation);
@@ -440,15 +471,58 @@ const wchar_t* tryResolveReadOnlyW(const wchar_t* lpFileName,
     const wchar_t* seg = findMediaSovietSegment(lpFileName);
     if (!seg) return nullptr;
 
-    size_t len = 0;
+    // Normalize into stack buffer while computing FNV-1a 64-bit hash in one pass.
+    size_t   len = 0;
+    uint64_t h   = 14695981039346656037ull;
     for (const wchar_t* p = seg; *p != L'\0'; ++p) {
         wchar_t ch = (*p == L'/') ? L'\\' : toLowerAscii(*p);
         if (ch == L'\\' && len > 0 && normBuf[len - 1] == L'\\') continue;
         if (len + 1 >= kNormBufCap) return nullptr;
         normBuf[len++] = ch;
+        h ^= static_cast<uint64_t>(ch);
+        h *= 1099511628211ull;
     }
     if (len == 0) return nullptr;
     normBuf[len] = L'\0';
+
+    // Lock-free, zero-alloc per-thread direct-mapped cache (VfsIndex is immutable
+    // between builds/toggles, keyed by vfs.generation()).
+    constexpr size_t kTlsCacheSlots = 64;
+    constexpr size_t kTlsKeyCap     = 260;
+    struct VfsTlsSlot {
+        uint64_t       hash{0};
+        uint32_t       gen{0};
+        uint16_t       len{0};
+        const wchar_t* target{nullptr};
+        wchar_t        key[kTlsKeyCap]{};
+    };
+    static thread_local VfsTlsSlot t_cache[kTlsCacheSlots];
+
+    const uint32_t gen = vfs.generation();
+    if (len < kTlsKeyCap) {
+        VfsTlsSlot& slot = t_cache[h & (kTlsCacheSlots - 1)];
+        if (slot.gen == gen && slot.hash == h && slot.len == len &&
+            std::wmemcmp(slot.key, normBuf, len) == 0) {
+            if (slot.target) {
+                g_redirectHits.fetch_add(1, std::memory_order_relaxed);
+            }
+            return slot.target;
+        }
+
+        const auto it = vfsMap.find(std::wstring_view(normBuf, len));
+        const wchar_t* resolved = (it != vfsMap.end()) ? it->second.c_str() : nullptr;
+
+        slot.gen    = gen;
+        slot.hash   = h;
+        slot.len    = static_cast<uint16_t>(len);
+        slot.target = resolved;
+        std::wmemcpy(slot.key, normBuf, len);
+
+        if (resolved) {
+            g_redirectHits.fetch_add(1, std::memory_order_relaxed);
+        }
+        return resolved;
+    }
 
     const auto it = vfsMap.find(std::wstring_view(normBuf, len));
     if (it == vfsMap.end()) return nullptr;
@@ -505,6 +579,9 @@ const wchar_t* tryResolveConfigW(const wchar_t* lpFileName,
 {
     if (g_bypassDepth > 0 || !lpFileName || !*lpFileName) return nullptr;
 
+    const auto& reg = grml::ConfigRegistry::get();
+    if (reg.empty()) return nullptr;
+
     // Cheap gate: only .ini files are ever eligible.
     const size_t len0 = std::wcslen(lpFileName);
     if (len0 < 4) return nullptr;
@@ -513,39 +590,40 @@ const wchar_t* tryResolveConfigW(const wchar_t* lpFileName,
     const wchar_t c1 = toLowerAscii(lpFileName[len0 - 1]);
     if (lpFileName[len0 - 4] != L'.' || c3 != L'i' || c2 != L'n' || c1 != L'i') return nullptr;
 
-    // Normalize (absolute) for the registry key.
+    // Normalize (absolute) on the stack for the registry key (zero heap alloc).
     wchar_t absBuf[kNormBufCap]{};
     const DWORD n = GetFullPathNameW(lpFileName, kNormBufCap, absBuf, nullptr);
     if (n == 0 || n >= kNormBufCap) return nullptr;
-    const std::wstring key = grml::normalizeConfigKey(absBuf);
+    wchar_t keyBuf[kNormBufCap]{};
+    const size_t keyLen = grml::normalizeConfigKeyInto(std::wstring_view(absBuf, n), keyBuf, kNormBufCap);
+    if (keyLen == 0) return nullptr;
+    const std::wstring_view keyView(keyBuf, keyLen);
 
     // Never touch game config / save paths.
-    if (grml::isGameOrSavePath(key)) return nullptr;
+    if (grml::isGameOrSavePath(keyView)) return nullptr;
 
-    const auto& reg = grml::ConfigRegistry::get();
-    const grml::ConfigRedirectEntry* e = reg.lookup(key);
+    const grml::ConfigRedirectEntry* e = reg.lookup(keyView);
     if (!e) return nullptr;
 
     // Already the canonical file -> pass through.
-    const std::wstring canonKey = grml::normalizeConfigKey(e->canonicalPath.wstring());
-    if (key == canonKey) return nullptr;
+    if (keyView == e->canonicalKey) return nullptr;
 
-    std::error_code ec;
     if (isWriteOpen) {
         // First write creates the canonical (seeded from the mod default).
-        if (!e->seeded) {
+        if (!e->seeded.exchange(true, std::memory_order_acq_rel)) {
             grml::ensurePluginConfigSeeded(e->canonicalPath, e->defaultPath);
-            const_cast<grml::ConfigRedirectEntry*>(e)->seeded = true;
         }
+        e->canonicalExists.store(true, std::memory_order_release);
     } else {
-        // Read: only redirect once a user config exists.
-        if (!std::filesystem::exists(e->canonicalPath, ec)) return nullptr;
+        // Read: only redirect once a user config exists (updated atomically on
+        // writes / F9 saves; zero disk stat on the hot path).
+        if (!e->canonicalExists.load(std::memory_order_acquire)) return nullptr;
     }
 
     const std::wstring& w = e->canonicalPath.wstring();
     if (w.size() + 1 > kNormBufCap) return nullptr;
     std::wmemcpy(outBuf, w.c_str(), w.size() + 1);
-    traceConfig(key.c_str(), outBuf, isWriteOpen);
+    traceConfig(keyBuf, outBuf, isWriteOpen);
     return outBuf;
 }
 
@@ -559,15 +637,8 @@ struct MergedFind {
     bool ansi{false};
 };
 
-std::mutex                          g_mergedMutex;
+std::mutex                              g_mergedMutex;
 std::unordered_map<HANDLE, MergedFind*> g_merged;
-
-MergedFind* lookupMerged(HANDLE h) noexcept
-{
-    std::lock_guard lock(g_mergedMutex);
-    const auto it = g_merged.find(h);
-    return (it != g_merged.end()) ? it->second : nullptr;
-}
 
 MergedFind* takeMerged(HANDLE h) noexcept
 {
@@ -588,15 +659,15 @@ bool ieqW(const wchar_t* a, const wchar_t* b) noexcept
     return *a == *b;
 }
 
-bool wildMatchW(const std::wstring& name, const std::wstring& pat) noexcept
+bool wildMatchW(std::wstring_view name, std::wstring_view pat) noexcept
 {
-    size_t ni = 0, pi = 0, star = std::wstring::npos, mark = 0;
+    size_t ni = 0, pi = 0, star = std::wstring_view::npos, mark = 0;
     while (ni < name.size()) {
         if (pi < pat.size() && (pat[pi] == L'?' || toLowerAscii(pat[pi]) == toLowerAscii(name[ni]))) {
             ++ni; ++pi;
         } else if (pi < pat.size() && pat[pi] == L'*') {
             star = pi++; mark = ni;
-        } else if (star != std::wstring::npos) {
+        } else if (star != std::wstring_view::npos) {
             pi = star + 1; ni = ++mark;
         } else {
             return false;
@@ -606,68 +677,53 @@ bool wildMatchW(const std::wstring& name, const std::wstring& pat) noexcept
     return pi == pat.size();
 }
 
-std::wstring normFindPathW(const wchar_t* path) noexcept
-{
-    std::wstring out;
-    for (const wchar_t* p = path; *p; ++p) {
-        const wchar_t c = (*p == L'/') ? L'\\' : toLowerAscii(*p);
-        if (c == L'\\' && !out.empty() && out.back() == L'\\') continue;
-        out.push_back(c);
-    }
-    return out;
-}
-
 // Splits a search path into the override dirKey (media_soviet\...) and the
-// trailing wildcard pattern. Returns false when the path is not under media_soviet.
-bool splitFindPathW(const wchar_t* path, std::wstring& dirKey, std::wstring& pattern) noexcept
+// trailing wildcard pattern without heap allocations. Returns false when the
+// path is not under media_soviet.
+bool splitFindPathW(const wchar_t* path,
+                    wchar_t (&normBuf)[kNormBufCap],
+                    std::wstring_view& dirKey,
+                    std::wstring_view& pattern) noexcept
 {
     wchar_t abs[kNormBufCap]{};
     const DWORD n = GetFullPathNameW(path, kNormBufCap, abs, nullptr);
     if (n == 0 || n >= kNormBufCap) return false;
-    const std::wstring norm = normFindPathW(abs);
-    const wchar_t* seg = findMediaSovietSegment(norm.c_str());
+    const wchar_t* seg = findMediaSovietSegment(abs);
     if (!seg) return false;
-    const std::wstring rest = seg;
-    const size_t last = rest.find_last_of(L'\\');
-    if (last == std::wstring::npos) { dirKey = L"media_soviet"; pattern = rest; }
-    else { dirKey = rest.substr(0, last); pattern = rest.substr(last + 1); }
+
+    size_t len = 0;
+    size_t lastSep = std::wstring_view::npos;
+    for (const wchar_t* p = seg; *p != L'\0'; ++p) {
+        const wchar_t c = (*p == L'/') ? L'\\' : toLowerAscii(*p);
+        if (c == L'\\' && len > 0 && normBuf[len - 1] == L'\\') continue;
+        if (len + 1 >= kNormBufCap) return false;
+        if (c == L'\\') lastSep = len;
+        normBuf[len++] = c;
+    }
+    normBuf[len] = L'\0';
+    if (lastSep == std::wstring_view::npos) {
+        dirKey  = L"media_soviet";
+        pattern = std::wstring_view(normBuf, len);
+    } else {
+        dirKey  = std::wstring_view(normBuf, lastSep);
+        pattern = std::wstring_view(normBuf + lastSep + 1, len - lastSep - 1);
+    }
     return true;
 }
 
-void collectOverrideChildren(const std::wstring& dirKey, const std::wstring& pattern,
-                             std::vector<std::wstring>& out) noexcept
+void fillOverrideEntry(const vfs::DirChild& child, WIN32_FIND_DATAW& d) noexcept
 {
-    const auto& di = vfs::VfsIndex::get().dirIndex();
-    const auto it = di.find(dirKey);
-    if (it == di.end()) return;
-    for (const auto& name : it->second) {
-        if (wildMatchW(name, pattern)) out.push_back(name);
-    }
-}
-
-void fillOverrideEntry(const std::wstring& dirKey, const std::wstring& name,
-                       WIN32_FIND_DATAW& d) noexcept
-{
-    const auto& m = vfs::VfsIndex::get().map();
-    std::wstring full;
-    const auto it = m.find(dirKey + L"\\" + name);
-    if (it != m.end()) full = it->second;
-    else full = dirKey + L"\\" + name;
-
     d = WIN32_FIND_DATAW{};
-    ScopedBypass bypass;
-    WIN32_FILE_ATTRIBUTE_DATA fad{};
-    if (GetFileAttributesExW(full.c_str(), GetFileExInfoStandard, &fad)) {
-        d.dwFileAttributes  = fad.dwFileAttributes;
-        d.ftCreationTime    = fad.ftCreationTime;
-        d.ftLastAccessTime  = fad.ftLastAccessTime;
-        d.ftLastWriteTime   = fad.ftLastWriteTime;
-        d.nFileSizeHigh     = fad.nFileSizeHigh;
-        d.nFileSizeLow      = fad.nFileSizeLow;
-    } else {
-        d.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
-    }
-    wcsncpy_s(d.cFileName, name.c_str(), _TRUNCATE);
+    d.dwFileAttributes              = child.fileAttributes;
+    d.nFileSizeHigh                 = child.fileSizeHigh;
+    d.nFileSizeLow                  = child.fileSizeLow;
+    d.ftCreationTime.dwLowDateTime    = child.creationTimeLow;
+    d.ftCreationTime.dwHighDateTime   = child.creationTimeHigh;
+    d.ftLastAccessTime.dwLowDateTime  = child.lastAccessTimeLow;
+    d.ftLastAccessTime.dwHighDateTime = child.lastAccessTimeHigh;
+    d.ftLastWriteTime.dwLowDateTime   = child.lastWriteTimeLow;
+    d.ftLastWriteTime.dwHighDateTime  = child.lastWriteTimeHigh;
+    wcsncpy_s(d.cFileName, child.name.c_str(), _TRUNCATE);
 }
 
 void toFindDataA(const WIN32_FIND_DATAW& w, LPWIN32_FIND_DATAA a) noexcept
@@ -684,51 +740,71 @@ void toFindDataA(const WIN32_FIND_DATAW& w, LPWIN32_FIND_DATAA a) noexcept
                         static_cast<int>(sizeof(a->cFileName)), nullptr, nullptr);
 }
 
-HANDLE makeMerged(std::vector<WIN32_FIND_DATAW>&& entries, bool ansi,
-                  LPWIN32_FIND_DATAW firstOut) noexcept
-{
-    MergedFind* m = new MergedFind{std::move(entries), 1, ansi};
-    std::sort(m->entries.begin(), m->entries.end(), [](const WIN32_FIND_DATAW& a, const WIN32_FIND_DATAW& b) {
-        return _wcsicmp(a.cFileName, b.cFileName) < 0;
-    });
-    if (firstOut && !m->entries.empty()) *firstOut = m->entries[0];
-    const HANDLE h = reinterpret_cast<HANDLE>(m);
-    std::lock_guard lock(g_mergedMutex);
-    g_merged[h] = m;
-    return h;
-}
-
 // Enumerates the base directory fully (via original APIs) and appends override-only
-// children. Returns true when a merged handle was produced.
-bool buildMergedW(const wchar_t* searchPath, LPWIN32_FIND_DATAW firstOut, HANDLE& outHandle) noexcept
+// children. Returns true when a merged handle was produced (shared by W, A, and ExW).
+bool buildMerged(const wchar_t* searchPath,
+                 bool limitToDirs,
+                 bool ansi,
+                 LPWIN32_FIND_DATAW firstOutW,
+                 LPWIN32_FIND_DATAA firstOutA,
+                 HANDLE& outHandle) noexcept
 {
-    std::wstring dirKey, pattern;
-    if (!splitFindPathW(searchPath, dirKey, pattern)) return false;
-    std::vector<std::wstring> ov;
-    collectOverrideChildren(dirKey, pattern, ov);
-    if (ov.empty()) return false;
+    wchar_t normBuf[kNormBufCap];
+    std::wstring_view dirKey, pattern;
+    if (!splitFindPathW(searchPath, normBuf, dirKey, pattern)) return false;
+
+    const auto& di = vfs::VfsIndex::get().dirIndex();
+    const auto it = di.find(dirKey);
+    if (it == di.end()) return false;
+
+    bool anyMatch = false;
+    for (const auto& child : it->second) {
+        if (limitToDirs && !child.isDirectory) continue;
+        if (wildMatchW(child.name, pattern)) {
+            anyMatch = true;
+            break;
+        }
+    }
+    if (!anyMatch) return false;
 
     std::vector<WIN32_FIND_DATAW> entries;
     WIN32_FIND_DATAW first{};
     const HANDLE base = g_origFindFirstFileW(searchPath, &first);
     if (base != INVALID_HANDLE_VALUE) {
-        entries.push_back(first);
+        if (!limitToDirs || (first.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            entries.push_back(first);
+        }
         WIN32_FIND_DATAW d{};
-        while (g_origFindNextFileW(base, &d)) entries.push_back(d);
+        while (g_origFindNextFileW(base, &d)) {
+            if (!limitToDirs || (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                entries.push_back(d);
+            }
+        }
         g_origFindClose(base);
     }
-    for (const auto& name : ov) {
+    for (const auto& child : it->second) {
+        if (limitToDirs && !child.isDirectory) continue;
+        if (!wildMatchW(child.name, pattern)) continue;
         bool exists = false;
         for (const auto& e : entries) {
-            if (ieqW(e.cFileName, name.c_str())) { exists = true; break; }
+            if (ieqW(e.cFileName, child.name.c_str())) { exists = true; break; }
         }
         if (exists) continue;
         WIN32_FIND_DATAW d{};
-        fillOverrideEntry(dirKey, name, d);
+        fillOverrideEntry(child, d);
         entries.push_back(d);
     }
     if (entries.empty()) return false;
-    outHandle = makeMerged(std::move(entries), false, firstOut);
+
+    MergedFind* m = new MergedFind{std::move(entries), 1, ansi};
+    std::sort(m->entries.begin(), m->entries.end(), [](const WIN32_FIND_DATAW& a, const WIN32_FIND_DATAW& b) {
+        return _wcsicmp(a.cFileName, b.cFileName) < 0;
+    });
+    if (firstOutW) *firstOutW = m->entries[0];
+    if (firstOutA) toFindDataA(m->entries[0], firstOutA);
+    outHandle = reinterpret_cast<HANDLE>(m);
+    std::lock_guard lock(g_mergedMutex);
+    g_merged[outHandle] = m;
     return true;
 }
 
@@ -737,9 +813,9 @@ HANDLE WINAPI detourFindFirstFileW(LPCWSTR lpFileName, LPWIN32_FIND_DATAW lpFind
     wchar_t normBuf[kNormBufCap];
     if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) lpFileName = d;
 
-    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
+    if (g_bypassDepth == 0 && g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
         HANDLE merged = nullptr;
-        if (buildMergedW(lpFileName, lpFindFileData, merged)) return merged;
+        if (buildMerged(lpFileName, false, false, lpFindFileData, nullptr, merged)) return merged;
     }
     return g_origFindFirstFileW(lpFileName, lpFindFileData);
 }
@@ -749,46 +825,20 @@ HANDLE WINAPI detourFindFirstFileA(LPCSTR lpFileName, LPWIN32_FIND_DATAA lpFindF
     wchar_t wideIn[kNormBufCap];
     wchar_t normBuf[kNormBufCap];
     char    outA[kNormBufCap];
-    if (tryResolveDevA(lpFileName, wideIn, normBuf, outA)) lpFileName = outA;
+    bool    hasWide = false;
+    if (tryResolveDevA(lpFileName, wideIn, normBuf, outA, &hasWide)) {
+        lpFileName = outA;
+        hasWide    = false; // re-convert resolved outA if g_active needs wideIn
+    }
 
-    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
-        const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
-        if (wLen > 0) {
-            std::wstring dirKey, pattern;
-            if (splitFindPathW(wideIn, dirKey, pattern)) {
-                std::vector<std::wstring> ov;
-                collectOverrideChildren(dirKey, pattern, ov);
-                if (!ov.empty()) {
-                    std::vector<WIN32_FIND_DATAW> entries;
-                    WIN32_FIND_DATAW first{};
-                    const HANDLE base = g_origFindFirstFileW(wideIn, &first);
-                    if (base != INVALID_HANDLE_VALUE) {
-                        entries.push_back(first);
-                        WIN32_FIND_DATAW d{};
-                        while (g_origFindNextFileW(base, &d)) entries.push_back(d);
-                        g_origFindClose(base);
-                    }
-                    for (const auto& name : ov) {
-                        bool exists = false;
-                        for (const auto& e : entries) if (ieqW(e.cFileName, name.c_str())) { exists = true; break; }
-                        if (exists) continue;
-                        WIN32_FIND_DATAW d{};
-                        fillOverrideEntry(dirKey, name, d);
-                        entries.push_back(d);
-                    }
-                    if (!entries.empty()) {
-                        MergedFind* m = new MergedFind{std::move(entries), 1, true};
-                        std::sort(m->entries.begin(), m->entries.end(), [](const WIN32_FIND_DATAW& a, const WIN32_FIND_DATAW& b) {
-                            return _wcsicmp(a.cFileName, b.cFileName) < 0;
-                        });
-                        toFindDataA(m->entries[0], lpFindFileData);
-                        const HANDLE h = reinterpret_cast<HANDLE>(m);
-                        std::lock_guard lock(g_mergedMutex);
-                        g_merged[h] = m;
-                        return h;
-                    }
-                }
-            }
+    if (g_bypassDepth == 0 && g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData) {
+        if (!hasWide) {
+            const int wLen = MultiByteToWideChar(CP_ACP, 0, lpFileName, -1, wideIn, static_cast<int>(kNormBufCap));
+            hasWide = (wLen > 0);
+        }
+        if (hasWide) {
+            HANDLE merged = nullptr;
+            if (buildMerged(wideIn, false, true, nullptr, lpFindFileData, merged)) return merged;
         }
     }
     return g_origFindFirstFileA(lpFileName, lpFindFileData);
@@ -804,10 +854,13 @@ HANDLE WINAPI detourFindFirstFileExW(LPCWSTR            lpFileName,
     wchar_t normBuf[kNormBufCap];
     if (const wchar_t* d = tryResolveDevPathW(lpFileName, normBuf)) lpFileName = d;
 
-    if (g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData &&
+    if (g_bypassDepth == 0 && g_active.load(std::memory_order_relaxed) && lpFileName && lpFindFileData &&
         fInfoLevelId != FindExInfoMaxInfoLevel) {
         HANDLE merged = nullptr;
-        if (buildMergedW(lpFileName, static_cast<LPWIN32_FIND_DATAW>(lpFindFileData), merged)) return merged;
+        const bool limitToDirs = (fSearchOp == FindExSearchLimitToDirectories);
+        if (buildMerged(lpFileName, limitToDirs, false, static_cast<LPWIN32_FIND_DATAW>(lpFindFileData), nullptr, merged)) {
+            return merged;
+        }
     }
     return g_origFindFirstFileExW(lpFileName, fInfoLevelId, lpFindFileData,
                                   fSearchOp, lpSearchFilter, dwAdditionalFlags);
@@ -815,20 +868,36 @@ HANDLE WINAPI detourFindFirstFileExW(LPCWSTR            lpFileName,
 
 BOOL WINAPI detourFindNextFileW(HANDLE hFindFile, LPWIN32_FIND_DATAW lpFindFileData)
 {
-    if (MergedFind* m = lookupMerged(hFindFile)) {
-        if (m->index >= m->entries.size()) return FALSE;
-        *lpFindFileData = m->entries[m->index++];
-        return TRUE;
+    {
+        std::lock_guard lock(g_mergedMutex);
+        const auto it = g_merged.find(hFindFile);
+        if (it != g_merged.end()) {
+            MergedFind* m = it->second;
+            if (m->index >= m->entries.size()) {
+                SetLastError(ERROR_NO_MORE_FILES);
+                return FALSE;
+            }
+            *lpFindFileData = m->entries[m->index++];
+            return TRUE;
+        }
     }
     return g_origFindNextFileW(hFindFile, lpFindFileData);
 }
 
 BOOL WINAPI detourFindNextFileA(HANDLE hFindFile, LPWIN32_FIND_DATAA lpFindFileData)
 {
-    if (MergedFind* m = lookupMerged(hFindFile)) {
-        if (m->index >= m->entries.size()) return FALSE;
-        toFindDataA(m->entries[m->index++], lpFindFileData);
-        return TRUE;
+    {
+        std::lock_guard lock(g_mergedMutex);
+        const auto it = g_merged.find(hFindFile);
+        if (it != g_merged.end()) {
+            MergedFind* m = it->second;
+            if (m->index >= m->entries.size()) {
+                SetLastError(ERROR_NO_MORE_FILES);
+                return FALSE;
+            }
+            toFindDataA(m->entries[m->index++], lpFindFileData);
+            return TRUE;
+        }
     }
     return g_origFindNextFileA(hFindFile, lpFindFileData);
 }

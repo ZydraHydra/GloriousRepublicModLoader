@@ -1132,10 +1132,12 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     // Build the path-based config registry (mod settings INI -> configs/<id>.ini)
     // and register each plugin's DLL dir for Tesmio/RML config callbacks.
     {
-        std::vector<std::pair<std::string, std::filesystem::path>> regDlls;
-        regDlls.reserve(ordered.size());
-        for (const auto& p : ordered) regDlls.emplace_back(p.id, p.dllPath);
-        grml::ConfigRegistry::get().rebuild(regDlls, dataRoot);
+        std::vector<grml::ConfigPluginSource> regPlugins;
+        regPlugins.reserve(ordered.size());
+        for (const auto& p : ordered) {
+            regPlugins.push_back({p.id, p.dllPath, p.manifestPath});
+        }
+        grml::ConfigRegistry::get().rebuild(regPlugins, dataRoot);
         for (const auto& p : ordered) {
             compat::setPluginDllDir(p.id, p.dllPath.parent_path());
         }
@@ -1300,7 +1302,9 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                     else { valid = false; break; }
                     rva = (rva << 4) | d;
                 }
-                if (valid && rva != 0) compat::registerObservedSymbol(sym, base + rva);
+                if (valid && rva != 0 && (g_gamePe.imageSize == 0 || rva < g_gamePe.imageSize)) {
+                    compat::registerObservedSymbol(sym, base + rva);
+                }
             }
         }
 

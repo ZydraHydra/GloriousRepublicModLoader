@@ -125,6 +125,33 @@ test('runGuardedLaunch unlocks buttons when launch fails or throws', async () =>
 	assert.equal(statuses.at(-1), 'Launch failed');
 });
 
+test('runGuardedLaunch does not bind deps as `this` when calling fetchFn', async () => {
+	let launching = false;
+	const strictWindowFetch = function () {
+		if (this !== undefined && this !== globalThis) {
+			throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+		}
+		return Promise.resolve(new Response(JSON.stringify({ ok: true, message: 'Launched' }), { status: 200 }));
+	};
+
+	const ok = await runGuardedLaunch({
+		isLocked: () => isLaunchLocked(launching, false),
+		setLaunching: (v) => {
+			launching = v;
+		},
+		saveIni: async () => {},
+		setStatus: () => {},
+		fetchFn: strictWindowFetch,
+		gameExe: 'C:\\WRSR\\SOVIET64.exe',
+		launchingStatus: 'Launching...',
+		launchedStatus: 'Launched!',
+		launchFailedStatus: 'Launch failed',
+		onLaunchSuccess: async () => {}
+	});
+
+	assert.equal(ok, true);
+});
+
 test('all launch and load-save buttons in Svelte views bind disabled={app.launchLocked}', () => {
 	const root = process.cwd();
 	const files = [

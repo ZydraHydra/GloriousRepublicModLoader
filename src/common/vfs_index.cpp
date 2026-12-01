@@ -541,28 +541,60 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         }
     }
 
-    // Build the immediate-children directory index from the effective VFS map.
+    // Build the immediate-children directory index from the effective VFS map,
+    // pre-caching file attributes/sizes so FindFirstFile enumeration never hits
+    // disk per override child and distinguishes override-only subdirectories.
     m_dirIndex.clear();
     for (const auto& [key, full] : m_map) {
-        (void)full;
         size_t pos = 0;
         while (true) {
             const size_t sep = key.find(L'\\', pos);
             if (sep == std::wstring::npos) break;
             const std::wstring dir = key.substr(0, sep);
-            std::wstring rest = key.substr(sep + 1);
-            const size_t next = rest.find(L'\\');
-            const std::wstring name = (next == std::wstring::npos) ? rest : rest.substr(0, next);
-            if (!name.empty()) m_dirIndex[dir].push_back(name);
+            const size_t next = key.find(L'\\', sep + 1);
+            const bool isDir = (next != std::wstring::npos);
+            const std::wstring name = isDir ? key.substr(sep + 1, next - (sep + 1)) : key.substr(sep + 1);
+            if (!name.empty()) {
+                DirChild child;
+                child.name        = name;
+                child.isDirectory = isDir;
+                if (isDir) {
+                    child.fileAttributes = FILE_ATTRIBUTE_DIRECTORY;
+                } else {
+                    WIN32_FILE_ATTRIBUTE_DATA fad{};
+                    if (GetFileAttributesExW(full.c_str(), GetFileExInfoStandard, &fad)) {
+                        child.fileAttributes     = fad.dwFileAttributes & ~FILE_ATTRIBUTE_DIRECTORY;
+                        if (child.fileAttributes == 0) child.fileAttributes = FILE_ATTRIBUTE_NORMAL;
+                        child.fileSizeHigh       = fad.nFileSizeHigh;
+                        child.fileSizeLow        = fad.nFileSizeLow;
+                        child.creationTimeLow    = fad.ftCreationTime.dwLowDateTime;
+                        child.creationTimeHigh   = fad.ftCreationTime.dwHighDateTime;
+                        child.lastAccessTimeLow  = fad.ftLastAccessTime.dwLowDateTime;
+                        child.lastAccessTimeHigh = fad.ftLastAccessTime.dwHighDateTime;
+                        child.lastWriteTimeLow   = fad.ftLastWriteTime.dwLowDateTime;
+                        child.lastWriteTimeHigh  = fad.ftLastWriteTime.dwHighDateTime;
+                    } else {
+                        child.fileAttributes = FILE_ATTRIBUTE_NORMAL;
+                    }
+                }
+                m_dirIndex[dir].push_back(std::move(child));
+            }
             pos = sep + 1;
         }
     }
     for (auto& kv : m_dirIndex) {
-        std::sort(kv.second.begin(), kv.second.end());
-        kv.second.erase(std::unique(kv.second.begin(), kv.second.end()), kv.second.end());
+        auto& vec = kv.second;
+        std::sort(vec.begin(), vec.end(), [](const DirChild& a, const DirChild& b) {
+            if (a.name != b.name) return a.name < b.name;
+            return a.isDirectory > b.isDirectory; // prefer directory if both somehow appear
+        });
+        vec.erase(std::unique(vec.begin(), vec.end(),
+                              [](const DirChild& a, const DirChild& b) { return a.name == b.name; }),
+                  vec.end());
     }
 
     m_built = true;
+    m_generation.fetch_add(1, std::memory_order_release);
 }
 
 bool VfsIndex::saveConfig(const std::filesystem::path& loaderDir,

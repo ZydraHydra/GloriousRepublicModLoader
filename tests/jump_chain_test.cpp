@@ -345,6 +345,74 @@ TEST(RetargetUsesRelayWhenDetourOutOfRange)
     EXPECT(g_absCalls == 1);
 
     EXPECT(grml::jump::restorePatch(patch) == 1);
+    EXPECT(patch.ownedAlloc == nullptr);
+    g_absCalls = 0;
+    EXPECT(reinterpret_cast<Fn>(fn)() == 0x22222222);
+    EXPECT(g_absCalls == 1);
+}
+
+// ── 49 BB <imm64> 41 FF E3 (mov r11, imm64 ; jmp r11) ───────────────────────
+TEST(RetargetMovR11Jump)
+{
+    auto* fn = allocExec(64);
+    EXPECT(fn != nullptr);
+    if (!fn) return;
+
+    void* destA = reinterpret_cast<void*>(&detourAbsA);
+    fn[0] = 0x49; fn[1] = 0xBB;
+    std::memcpy(fn + 2, &destA, sizeof(void*));
+    fn[10] = 0x41; fn[11] = 0xFF; fn[12] = 0xE3;
+    fn[13] = 0xC3;
+    FlushInstructionCache(GetCurrentProcess(), fn, 16);
+
+    void* prev = nullptr;
+    EXPECT(grml::jump::decodeHookJump(fn, 13, &prev) == 1);
+    EXPECT(prev == destA);
+
+    g_absCalls = 0;
+    EXPECT(reinterpret_cast<Fn>(fn)() == 0x22222222);
+    EXPECT(g_absCalls == 1);
+
+    grml::jump::Patch patch;
+    EXPECT(grml::jump::retargetHookJump(fn, reinterpret_cast<void*>(&detourAbsB), &patch, 13) == 1);
+    EXPECT(fn[0] == 0x49 && fn[1] == 0xBB);
+    EXPECT(fn[10] == 0x41 && fn[11] == 0xFF && fn[12] == 0xE3);
+
+    g_absCalls = 0;
+    EXPECT(reinterpret_cast<Fn>(fn)() == 0x33333333);
+    EXPECT(g_absCalls == 1);
+
+    EXPECT(grml::jump::restorePatch(patch) == 1);
+    g_absCalls = 0;
+    EXPECT(reinterpret_cast<Fn>(fn)() == 0x22222222);
+    EXPECT(g_absCalls == 1);
+}
+
+// ── 48 B8 <imm64> 50 C3 (12 bytes: mov rax, imm64 ; push rax ; ret) ─────────
+TEST(RetargetMovRaxPushRet12Bytes)
+{
+    auto* fn = allocExec(64);
+    EXPECT(fn != nullptr);
+    if (!fn) return;
+
+    void* destA = reinterpret_cast<void*>(&detourAbsA);
+    fn[0] = 0x48; fn[1] = 0xB8;
+    std::memcpy(fn + 2, &destA, sizeof(void*));
+    fn[10] = 0x50; fn[11] = 0xC3;
+    FlushInstructionCache(GetCurrentProcess(), fn, 16);
+
+    void* prev = nullptr;
+    EXPECT(grml::jump::decodeHookJump(fn, 12, &prev) == 1);
+    EXPECT(prev == destA);
+
+    grml::jump::Patch patch;
+    EXPECT(grml::jump::retargetHookJump(fn, reinterpret_cast<void*>(&detourAbsB), &patch, 12) == 1);
+
+    g_absCalls = 0;
+    EXPECT(reinterpret_cast<Fn>(fn)() == 0x33333333);
+    EXPECT(g_absCalls == 1);
+
+    EXPECT(grml::jump::restorePatch(patch) == 1);
     g_absCalls = 0;
     EXPECT(reinterpret_cast<Fn>(fn)() == 0x22222222);
     EXPECT(g_absCalls == 1);

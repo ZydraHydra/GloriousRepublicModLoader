@@ -59,7 +59,22 @@ struct TransparentWStringHash {
     }
 };
 
-using VfsMap = std::unordered_map<std::wstring, std::wstring, TransparentWStringHash, std::equal_to<>>;
+struct DirChild {
+    std::wstring name;
+    bool         isDirectory{false};
+    uint32_t     fileAttributes{0};
+    uint32_t     fileSizeHigh{0};
+    uint32_t     fileSizeLow{0};
+    uint32_t     creationTimeLow{0};
+    uint32_t     creationTimeHigh{0};
+    uint32_t     lastAccessTimeLow{0};
+    uint32_t     lastAccessTimeHigh{0};
+    uint32_t     lastWriteTimeLow{0};
+    uint32_t     lastWriteTimeHigh{0};
+};
+
+using VfsMap      = std::unordered_map<std::wstring, std::wstring, TransparentWStringHash, std::equal_to<>>;
+using DirIndexMap = std::unordered_map<std::wstring, std::vector<DirChild>, TransparentWStringHash, std::equal_to<>>;
 
 class VfsIndex {
 public:
@@ -82,7 +97,12 @@ public:
                            const std::unordered_set<std::string>& enabledFiles = {});
 
     [[nodiscard]] bool isEnabled() const noexcept { return m_enabled.load(std::memory_order_relaxed); }
-    void setEnabled(bool on) noexcept { m_enabled.store(on, std::memory_order_relaxed); }
+    void setEnabled(bool on) noexcept
+    {
+        m_enabled.store(on, std::memory_order_relaxed);
+        m_generation.fetch_add(1, std::memory_order_release);
+    }
+    [[nodiscard]] uint32_t generation() const noexcept { return m_generation.load(std::memory_order_acquire); }
 
     [[nodiscard]] const VfsMap& map() const noexcept { return m_map; }
     [[nodiscard]] const std::vector<PackInfo>& packs() const noexcept { return m_packs; }
@@ -92,9 +112,9 @@ public:
     [[nodiscard]] bool isBuilt() const noexcept { return m_built; }
 
     // Immediate-children index derived from the VFS map: dirKey (lowercase, '\\',
-    // no trailing separator) -> immediate child names (files and subdirs).
+    // no trailing separator) -> immediate child entries with pre-cached metadata.
     // Used to merge override-only entries into FindFirstFile directory enumeration.
-    [[nodiscard]] const std::unordered_map<std::wstring, std::vector<std::wstring>>& dirIndex() const noexcept
+    [[nodiscard]] const DirIndexMap& dirIndex() const noexcept
     {
         return m_dirIndex;
     }
@@ -105,12 +125,13 @@ private:
     VfsIndex() = default;
 
     std::atomic<bool>          m_enabled{true};
+    std::atomic<uint32_t>      m_generation{1};
     bool                       m_scanWorkshop{true};
     VfsMap                     m_map;
     std::vector<PackInfo>      m_packs;
     std::vector<ConflictEntry> m_conflicts;
     bool                       m_built{false};
-    std::unordered_map<std::wstring, std::vector<std::wstring>> m_dirIndex;
+    DirIndexMap                m_dirIndex;
 };
 
 } // namespace grml::vfs

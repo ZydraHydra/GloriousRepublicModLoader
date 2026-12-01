@@ -5,7 +5,7 @@
 **Shared code:** `src/common/jump_decode.hpp` (`decodeHookJump`, `retargetHookJump`, `restorePatch`, `allocNear`)
 **Call sites:** `src/runtime/tesmio_bridge.cpp` (`tsmInstallInlineHook` → `installChainedInlineHook`),
 `src/runtime/hook_manager.cpp` (`GrmlHookApi::CreateHook` / `CreateApiHook` → `tryChainHook`)
-**Tests:** `tests/jump_chain_test.cpp` (`grml_jump_tests`, 7 tests)
+**Tests:** `tests/jump_chain_test.cpp` (`grml_jump_tests`, 9 tests)
 **Trigger:** Space Race [1.2.0.9] — `space-race.experts` / `space-race.resources` / `spacerace` / `tramdo`
 all hook the same engine choke points.
 

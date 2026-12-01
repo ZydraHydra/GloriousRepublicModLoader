@@ -2,7 +2,7 @@
   <img src="src/launcher/ui/static/logo.png" width="112" alt="GRML Logo" />
   <h1>Glorious Republic Mod Loader (GRML)</h1>
   <p>
-    <strong>Version 2.1.0 (Alpha)</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
+    <strong>Version 2.1.1</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
   </p>
   <p>
     <a href="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml"><img src="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml/badge.svg" alt="Build &amp; Release" /></a>
@@ -132,7 +132,7 @@ From PowerShell at the repository root:
 ```powershell
 .\build.ps1
 ```
-This builds the SvelteKit static UI (`src/launcher/ui/` -> `build/dist/`), compiles `GloriousRepublicModLoader.exe` (with embedded WebView2 + UI assets) and `grml_runtime.dll` in Release x64 (`/MT`), and outputs the clean 3-file distribution into `build\release\`. Use `.\test.ps1` to run a full rebuild and automatically launch `GloriousRepublicModLoader.exe` once finished.
+This builds the SvelteKit static UI (`src/launcher/ui/` -> `build/dist/`), compiles `GloriousRepublicModLoader.exe` (with embedded WebView2 + UI assets) and `grml_runtime.dll` in Release x64 (`/MT`), and outputs the clean 3-file distribution into `build\release\`. Use `.\run.ps1` to run a full rebuild and automatically launch `GloriousRepublicModLoader.exe` once finished (or `.\test.ps1` to launch an existing build).
 
 ### Repository Layout
 ```text

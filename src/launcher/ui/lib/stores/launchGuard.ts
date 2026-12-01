@@ -38,10 +38,11 @@ export function shouldPollProcess(
 export async function runGuardedLaunch(deps: LaunchDeps): Promise<boolean> {
 	if (deps.isLocked()) return false;
 	deps.setLaunching(true);
+	const { fetchFn } = deps;
 	try {
 		await deps.saveIni();
 		deps.setStatus(deps.launchingStatus);
-		const resp = await deps.fetchFn('/api/launch', {
+		const resp = await fetchFn('/api/launch', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
@@ -57,7 +58,8 @@ export async function runGuardedLaunch(deps: LaunchDeps): Promise<boolean> {
 			return true;
 		}
 		return false;
-	} catch {
+	} catch (err) {
+		console.error('Launch failed:', err);
 		deps.setStatus(deps.launchFailedStatus);
 		return false;
 	} finally {

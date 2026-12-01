@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## Glorious Republic Mod Loader (GRML) v2.1.1
+
+### Inline Hook Chaining
+- **Retarget chaining (`src/common/jump_decode.hpp`, `hook_manager.cpp`, `tesmio_bridge.cpp`):** Multiple plugins hooking the same engine function (`E9 rel32`, `FF 25 disp32`, `EB rel8` + `E9`, `mov rax/r11 + jmp/push+ret`) now chain cleanly by retargeting the existing jump destination without clobbering stolen prologues, with full rollback and relay/slot cleanup on disable or removal.
+
+### Runtime VFS, Config Registry & Launcher Fixes
+- **Zero-alloc VFS & config redirection:** Added lock-free/zero-allocation config key normalization (`normalizeConfigKeyInto`), transparent `ConfigRegistry::lookup`, manifest-aware INI path resolution, and VFS directory index tracking (`isDirectory`).
+- **Launch guard `fetch` binding fix:** Fixed `runGuardedLaunch` invoking `fetch` with `deps` as `this` (preventing `Illegal invocation` errors in WebView2) and added regression coverage in `tests/launch_lock.test.mjs`.
 
 ### Workshop Titles in the UI
 - **Steam Workshop item names as mod titles:** The launcher Mods list, Mod Inspector, load-order tooltips and playlist chips, plus the in-game F9 *Loaded Mods* table and auto-generated settings tab labels, now display the Workshop item title (`$ITEM_NAME` from the item's `workshopconfig.ini`) instead of the DLL filename. Multi-DLL Workshop items read `Title · mod name` (the mod's own manifest name, or the DLL stem for manifestless mods) so rows stay distinguishable, and non-Workshop plugins keep their current labels. Display-only: mod ids, DLL/INI paths, `grml.ini` keys, INI resolution and the legacy RML/Tesmio init arguments are unchanged.
