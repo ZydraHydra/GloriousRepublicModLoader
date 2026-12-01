@@ -614,6 +614,33 @@ class AppStore {
 		this.scheduleLoadOrderSave(false, false);
 	}
 
+	// Moves an enabled mod to an absolute 0-based index among enabled mods (others
+	// shift), then renumbers and persists. Used by the click-to-edit order number.
+	moveModTo(id: string, targetIdx: number) {
+		const mods = this.discovery?.mods;
+		if (!mods) return;
+		const enabled = mods.filter((m) => m.enabled && !m.blocked);
+		const from = enabled.findIndex((m) => m.id === id);
+		if (from < 0) return;
+		const to = Math.max(0, Math.min(enabled.length - 1, targetIdx));
+		if (to === from || enabled.length < 2) return;
+		// Slot indices in the full array that the enabled mods occupy, in order.
+		const slots: number[] = [];
+		mods.forEach((m, i) => {
+			if (m.enabled && !m.blocked) slots.push(i);
+		});
+		const [moved] = enabled.splice(from, 1);
+		enabled.splice(to, 0, moved);
+		slots.forEach((arrIdx, k) => {
+			mods[arrIdx] = enabled[k];
+		});
+		enabled.forEach((m, i) => {
+			m.userRank = i;
+			m.loadOrder = i + 1;
+		});
+		this.scheduleLoadOrderSave(false, false);
+	}
+
 	// Clears the user order (grml.ini [load_order]) and reverts to manifest
 	// defaultPriority ordering. Refetches so the default order is shown again.
 	resetLoadOrder() {

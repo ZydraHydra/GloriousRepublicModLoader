@@ -146,6 +146,30 @@
 		app.moveMod(id, delta);
 	}
 
+	// Click-to-edit the order number: click #n → text input → Enter/blur commits.
+	let editingId = $state<string | null>(null);
+	let editValue = $state('');
+
+	function startEdit(mod: ModItem) {
+		editingId = mod.id;
+		editValue = String(mod.loadOrder);
+	}
+
+	// Focus + select the order input as soon as it mounts.
+	function focusOrderInput(node: HTMLInputElement) {
+		node.focus();
+		node.select();
+	}
+
+	function commitOrder(id: string) {
+		if (editingId !== id) return; // already committed (e.g. blur after Enter)
+		const raw = editValue.trim();
+		editingId = null;
+		const n = Number.parseInt(raw, 10);
+		if (!Number.isFinite(n)) return;
+		app.moveModTo(id, n - 1); // 1-based entry → 0-based index
+	}
+
 	function toggleMod(mod: ModItem, checked: boolean) {
 		if (mod.blocked) return;
 		mod.enabled = checked;
@@ -270,13 +294,44 @@
 				{#if mod.enabled && !mod.blocked}
 					<div class="mod-order">
 						{#if mod.loadOrder > 0}
-							<span
-								class="mod-rank"
-								class:constrained={constrainedReasons.has(mod.id)}
-								title={orderTip(mod)}
-							>
-								#{mod.loadOrder}{#if constrainedReasons.has(mod.id)} ⚠{/if}
-							</span>
+							{#if editingId === mod.id}
+								<input
+									class="mod-rank-input"
+									type="number"
+									min={1}
+									max={enabledCount}
+									value={editValue}
+									use:focusOrderInput
+									onclick={(e) => e.stopPropagation()}
+									oninput={(e) => (editValue = (e.currentTarget as HTMLInputElement).value)}
+									onkeydown={(e) => {
+										if (e.key === 'Enter') {
+											e.preventDefault();
+											commitOrder(mod.id);
+										} else if (e.key === 'Escape') {
+											editingId = null;
+										}
+									}}
+									onblur={() => commitOrder(mod.id)}
+								/>
+							{:else}
+								<span
+									class="mod-rank"
+									class:constrained={constrainedReasons.has(mod.id)}
+									title={orderTip(mod)}
+									role="button"
+									tabindex={0}
+									onclick={(e) => { e.stopPropagation(); startEdit(mod); }}
+									onkeydown={(e) => {
+										if (e.key === 'Enter' || e.key === ' ') {
+											e.preventDefault();
+											startEdit(mod);
+										}
+									}}
+								>
+									#{mod.loadOrder}{#if constrainedReasons.has(mod.id)} ⚠{/if}
+								</span>
+							{/if}
 						{/if}
 						<div class="mod-order-btns">
 							<Button
