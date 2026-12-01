@@ -33,6 +33,16 @@ struct OwnedInlineHook {
     void*       target{nullptr};
 };
 
+// A manually-chained inline hook (target was already hooked). The original bytes
+// are saved so rollback can restore the previous link instead of the pristine
+// prologue. `original` holds up to 64 bytes (the largest stolen prologue in use).
+struct OwnedManualHook {
+    std::string   pluginId;
+    void*         target{nullptr};
+    size_t        length{0};
+    unsigned char original[64]{};
+};
+
 struct OwnedIatHook {
     std::string pluginId;
     void**      slot{nullptr};
@@ -55,6 +65,7 @@ uintptr_t                        g_resourceGetAddr{0};
 std::vector<ServiceKey>          g_serviceKeys;
 std::vector<ServiceEntry>        g_serviceVals;
 std::vector<OwnedInlineHook>     g_inlineHookTargets;
+std::vector<OwnedManualHook>     g_manualInlineHooks;
 std::vector<OwnedIatHook>        g_iatHooks;
 
 using RmlQueryFn   = int(__cdecl*)(uint32_t, RmlPluginDescriptor*);
@@ -235,10 +246,79 @@ int tsmPatchIat(void* module, const char* dll, const char* fn, void* detour, voi
     return 1;
 }
 
+// Builds a 14-byte absolute-jump hook by hand and chains onto an already-installed
+// hook. MinHook cannot relocate the `FF 25 00000000 <addr>` jump a previous hook
+// wrote, so a second MH_CreateHook on the same target fails; this extends the chain
+// instead. The trampoline copies the stolen prologue (whose first instruction is the
+// previous hook's absolute jump) and appends `jmp target+stolen`, so calling the
+// trampoline runs the previous detour, then the real function. Applies to every
+// plugin that shares a hook site, not just one mod.
+static bool installChainedInlineHook(void* target, void* detour, void** trampoline,
+                                     size_t stolen, const char* label)
+{
+    if (stolen > 64) return false; // saved-bytes bound; not reached in practice
+    if (!tsmReadablePtr(target, stolen)) return false;
+
+    auto* tramp = static_cast<unsigned char*>(
+        VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!tramp) return false;
+
+    std::memcpy(tramp, target, stolen);
+    unsigned char* back = tramp + stolen;
+    back[0] = 0xFF; back[1] = 0x25;                       // jmp qword ptr [rip+0]
+    *reinterpret_cast<DWORD*>(back + 2) = 0;
+    *reinterpret_cast<void**>(back + 6) = static_cast<unsigned char*>(target) + stolen;
+
+    DWORD prot = 0;
+    if (!VirtualProtect(target, stolen, PAGE_EXECUTE_READWRITE, &prot)) {
+        VirtualFree(tramp, 0, MEM_RELEASE);
+        return false;
+    }
+    auto* p = static_cast<unsigned char*>(target);
+    p[0] = 0xFF; p[1] = 0x25;
+    *reinterpret_cast<DWORD*>(p + 2) = 0;
+    *reinterpret_cast<void**>(p + 6) = detour;
+    for (size_t i = 14; i < stolen; ++i) p[i] = 0x90;     // pad, keeps disassembly sane
+    VirtualProtect(target, stolen, prot, &prot);
+    FlushInstructionCache(GetCurrentProcess(), target, stolen);
+
+    *trampoline = tramp;
+    logger::logMessage(GRML_LOG_INFO, "TesmioCompat",
+                       "Inline hook '%s' chained onto an existing hook", label ? label : "unnamed");
+    return true;
+}
+
 int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
                          const unsigned char* expect, size_t stolen, const char* label)
 {
     if (!target || !detour || !trampoline || stolen < 14) return 0;
+
+    // Chaining: if the target already begins with a 14-byte absolute jump
+    // (FF 25 00000000 <addr>) a previous inline hook installed, extend the chain
+    // by hand. Done before the expect check so it works whether the caller passed
+    // pristine bytes (e.g. resources) or the live jump bytes (e.g. spacerace).
+    if (tsmReadablePtr(target, 14)) {
+        auto* t = static_cast<unsigned char*>(target);
+        DWORD disp = 0;
+        std::memcpy(&disp, t + 2, sizeof disp);
+        if (t[0] == 0xFF && t[1] == 0x25 && disp == 0) {
+            if (stolen > 64) return 0;
+            unsigned char original[64];
+            std::memcpy(original, target, stolen);
+            void* tramp = nullptr;
+            if (!installChainedInlineHook(target, detour, &tramp, stolen, label))
+                return 0;
+            std::lock_guard lock(g_compatMutex);
+            OwnedManualHook h;
+            h.pluginId = g_activePluginId;
+            h.target   = target;
+            h.length   = stolen;
+            std::memcpy(h.original, original, stolen);
+            g_manualInlineHooks.push_back(std::move(h));
+            return 1;
+        }
+    }
+
     if (expect && !tsmReadablePtr(target, stolen)) return 0;
     if (expect && std::memcmp(target, expect, stolen) != 0) {
         logger::logMessage(GRML_LOG_ERROR, "TesmioCompat",
@@ -535,6 +615,24 @@ void rollbackPluginHooks(const std::string& pluginId)
     if (pluginId.empty()) return;
     std::lock_guard lock(g_compatMutex);
 
+    // Manually-chained hooks first (they are the outer layers): restore the bytes
+    // the previous hook wrote, so the chain stays intact for the plugins below.
+    size_t rolledManual = 0;
+    for (auto it = g_manualInlineHooks.begin(); it != g_manualInlineHooks.end();) {
+        if (it->pluginId == pluginId) {
+            DWORD oldProt = 0;
+            if (VirtualProtect(it->target, it->length, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                std::memcpy(it->target, it->original, it->length);
+                VirtualProtect(it->target, it->length, oldProt, &oldProt);
+                FlushInstructionCache(GetCurrentProcess(), it->target, it->length);
+            }
+            it = g_manualInlineHooks.erase(it);
+            ++rolledManual;
+        } else {
+            ++it;
+        }
+    }
+
     size_t rolledInline = 0;
     for (auto it = g_inlineHookTargets.begin(); it != g_inlineHookTargets.end();) {
         if (it->pluginId == pluginId) {
@@ -564,16 +662,27 @@ void rollbackPluginHooks(const std::string& pluginId)
         }
     }
 
-    if (rolledInline > 0 || rolledIat > 0) {
+    if (rolledManual > 0 || rolledInline > 0 || rolledIat > 0) {
         logger::logMessage(GRML_LOG_WARN, "TesmioCompat",
-                           "Rolled back %zu inline + %zu IAT hook(s) for failed plugin '%s'",
-                           rolledInline, rolledIat, pluginId.c_str());
+                           "Rolled back %zu chained + %zu inline + %zu IAT hook(s) for failed plugin '%s'",
+                           rolledManual, rolledInline, rolledIat, pluginId.c_str());
     }
 }
 
 void shutdown()
 {
     std::lock_guard lock(g_compatMutex);
+    // Manually-chained hooks are the outer layers: restore them before the MinHook
+    // hooks they wrap.
+    for (auto it = g_manualInlineHooks.rbegin(); it != g_manualInlineHooks.rend(); ++it) {
+        DWORD oldProt = 0;
+        if (VirtualProtect(it->target, it->length, PAGE_EXECUTE_READWRITE, &oldProt)) {
+            std::memcpy(it->target, it->original, it->length);
+            VirtualProtect(it->target, it->length, oldProt, &oldProt);
+            FlushInstructionCache(GetCurrentProcess(), it->target, it->length);
+        }
+    }
+    g_manualInlineHooks.clear();
     for (auto it = g_inlineHookTargets.rbegin(); it != g_inlineHookTargets.rend(); ++it) {
         MH_DisableHook(it->target);
         MH_RemoveHook(it->target);
