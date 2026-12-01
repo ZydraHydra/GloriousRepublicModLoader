@@ -3,7 +3,8 @@
 ## Unreleased
 
 ### Workshop Titles in the UI
-- **Steam Workshop item names as mod titles:** The launcher Mods list, Mod Inspector, load-order tooltips and playlist chips, plus the in-game F9 *Loaded Mods* table and auto-generated settings tab labels, now display the Workshop item title (`$ITEM_NAME` from the item's `workshopconfig.ini`) instead of the DLL filename. Multi-DLL Workshop items read `Title · dll_stem` so rows stay distinguishable, and non-Workshop plugins keep their current labels. Display-only: mod ids, DLL/INI paths, `grml.ini` keys, INI resolution and the legacy RML/Tesmio init arguments are unchanged.
+- **Steam Workshop item names as mod titles:** The launcher Mods list, Mod Inspector, load-order tooltips and playlist chips, plus the in-game F9 *Loaded Mods* table and auto-generated settings tab labels, now display the Workshop item title (`$ITEM_NAME` from the item's `workshopconfig.ini`) instead of the DLL filename. Multi-DLL Workshop items read `Title · mod name` (the mod's own manifest name, or the DLL stem for manifestless mods) so rows stay distinguishable, and non-Workshop plugins keep their current labels. Display-only: mod ids, DLL/INI paths, `grml.ini` keys, INI resolution and the legacy RML/Tesmio init arguments are unchanged.
+- **Long mod titles scroll on hover:** In the launcher Mods list, a title that does not fit now slides at a constant speed while its row is hovered or selected, then returns to the plain ellipsis. Labels that fit never move, and `prefers-reduced-motion: reduce` turns the animation off (the full text stays available via the tooltip).
 
 ## Glorious Republic Mod Loader (GRML) v2.1.0
 

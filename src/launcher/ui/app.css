@@ -225,9 +225,36 @@ html, body {
 .mod-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mod-name {
   font-weight: 700; color: var(--text); font-size: 14px; line-height: 1.25;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; overflow: hidden;
+}
+/* The span carries the ellipsis: an overflowing inline-block child would
+   otherwise be clipped with no "...". */
+.mod-name > span {
+  display: inline-block; max-width: 100%; vertical-align: top;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .mod-row.disabled .mod-name { color: #cfd3dc; }
+
+/* Long titles scroll at a constant speed while the row is hovered or selected.
+   --marquee-x / --marquee-dur are set by the marquee action in lib/marquee.ts;
+   labels that fit never get .is-overflowing and keep the ellipsis. */
+@keyframes mod-name-marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(var(--marquee-x, 0px)); }
+}
+.mod-row:hover .mod-name.is-overflowing > span,
+.mod-row.selected .mod-name.is-overflowing > span {
+  max-width: none; text-overflow: clip;
+  animation: mod-name-marquee var(--marquee-dur, 6s) linear 0.25s infinite alternate;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mod-row:hover .mod-name > span,
+  .mod-row.selected .mod-name > span {
+    max-width: 100%; text-overflow: ellipsis;
+    animation: none; will-change: auto;
+  }
+}
 .mod-thumb {
   width: 34px; height: 34px; border-radius: 5px; object-fit: cover;
   border: 1px solid var(--border-strong); background: #101215; flex-shrink: 0;

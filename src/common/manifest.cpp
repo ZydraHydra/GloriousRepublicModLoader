@@ -464,9 +464,9 @@ DiscoveryResult discoverAllPlugins(const std::filesystem::path& loaderBaseDir,
             if (it->second.empty()) continue;
             if (pluginsPerItem[p.workshopId] > 1) {
                 // Multi-DLL packs share one Workshop item, so keep the rows
-                // distinct by appending the DLL stem ("WR ViAs · wr_vias").
-                const std::string stem = wideToUtf8(p.dllPath.stem().wstring());
-                p.displayName          = it->second + " \xC2\xB7 " + stem;
+                // distinct: `name` is already the mod's own manifest name when
+                // it has one, and the DLL stem when it does not.
+                p.displayName = it->second + " \xC2\xB7 " + p.name;
             } else {
                 p.displayName = it->second;
             }

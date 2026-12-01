@@ -2,6 +2,7 @@
 	import { app, type ModItem } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { compareVersionsDesc } from '$lib/utils';
+	import { marquee } from '$lib/marquee';
 	import { Badge, Button, Select, SplitLayout, TextInput, ToggleSwitch } from '$lib/components/ui';
 	import ModInspector from './ModInspector.svelte';
 
@@ -257,7 +258,9 @@
 				{/if}
 
 				<div class="mod-main">
-					<div class="mod-name" title={displayName}>{displayName}</div>
+					<div class="mod-name" title={displayName} use:marquee={displayName}>
+						<span>{displayName}</span>
+					</div>
 					<div class="mod-sub">{subParts.join(' · ')}</div>
 				</div>
 
