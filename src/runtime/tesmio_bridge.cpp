@@ -150,10 +150,24 @@ void* __cdecl rmlHostConsumeService(void*, const char* name, uint32_t version, R
 void tsmLog(const char* fmt, ...)
 {
     if (!fmt) return;
+
+    char msg[2048]{};
     va_list args;
     va_start(args, fmt);
-    logger::logMessageV(GRML_LOG_INFO, "TesmioCompat", fmt, args);
+    std::vsnprintf(msg, sizeof(msg), fmt, args);
     va_end(args);
+
+    std::string activeId;
+    {
+        std::lock_guard lock(g_compatMutex);
+        activeId = g_activePluginId;
+    }
+
+    if (!activeId.empty()) {
+        logger::logMessage(GRML_LOG_INFO, "TesmioCompat", "[%s] %s", activeId.c_str(), msg);
+    } else {
+        logger::logMessage(GRML_LOG_INFO, "TesmioCompat", "%s", msg);
+    }
 }
 
 int tsmReadablePtr(const void* p, size_t n)

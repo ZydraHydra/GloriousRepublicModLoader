@@ -1121,10 +1121,10 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     // and register each plugin's DLL dir for Tesmio/RML config callbacks.
     {
         std::vector<std::pair<std::string, std::filesystem::path>> regDlls;
-        regDlls.reserve(disc.plugins.size());
-        for (const auto& p : disc.plugins) regDlls.emplace_back(p.id, p.dllPath);
+        regDlls.reserve(ordered.size());
+        for (const auto& p : ordered) regDlls.emplace_back(p.id, p.dllPath);
         grml::ConfigRegistry::get().rebuild(regDlls, dataRoot);
-        for (const auto& p : disc.plugins) {
+        for (const auto& p : ordered) {
             compat::setPluginDllDir(p.id, p.dllPath.parent_path());
         }
         logger::logMessage(GRML_LOG_INFO, "Config",
