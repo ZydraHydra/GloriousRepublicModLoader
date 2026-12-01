@@ -193,18 +193,64 @@ int32_t GRML_CALL apiCreateApiHook(
 int32_t GRML_CALL apiEnableHook(void* target)
 {
     if (!target) return 0;
+
+    // Chained hook: re-apply the retarget that DisableHook undid.
+    {
+        std::lock_guard lock(g_hookMutex);
+        for (auto& h : g_managedHooks) {
+            if (!h.manual || h.target != target || !h.disabled) continue;
+            grml::jump::Patch patch;
+            if (!grml::jump::retargetHookJump(target, h.detour, &patch, 16)) return 0;
+            h.chainPatch = patch;
+            h.disabled   = false;
+            logger::logMessage(GRML_LOG_INFO, "HookMgr",
+                               "[%s] Re-enabled chained hook '%s' @ 0x%p",
+                               h.pluginId.c_str(), h.hookName.c_str(), target);
+            return 1;
+        }
+    }
     return (MH_EnableHook(target) == MH_OK) ? 1 : 0;
 }
 
 int32_t GRML_CALL apiDisableHook(void* target)
 {
     if (!target) return 0;
+
+    // Chained hook: put the previous link back so our detour is bypassed.
+    {
+        std::lock_guard lock(g_hookMutex);
+        for (auto& h : g_managedHooks) {
+            if (!h.manual || h.target != target || h.disabled) continue;
+            grml::jump::restorePatch(h.chainPatch);
+            h.disabled = true;
+            logger::logMessage(GRML_LOG_INFO, "HookMgr",
+                               "[%s] Disabled chained hook '%s' @ 0x%p",
+                               h.pluginId.c_str(), h.hookName.c_str(), target);
+            return 1;
+        }
+    }
     return (MH_DisableHook(target) == MH_OK) ? 1 : 0;
 }
 
 int32_t GRML_CALL apiRemoveHook(void* target)
 {
     if (!target) return 0;
+
+    // Chained hook: undo the retarget, otherwise the entry jump would keep
+    // pointing at a detour the plugin is about to tear down.
+    {
+        std::lock_guard lock(g_hookMutex);
+        for (auto it = g_managedHooks.begin(); it != g_managedHooks.end(); ++it) {
+            if (!it->manual || it->target != target) continue;
+            if (!it->disabled) grml::jump::restorePatch(it->chainPatch);
+            logger::logMessage(GRML_LOG_WARN, "HookMgr",
+                               "[%s] Removed chained hook '%s' @ 0x%p",
+                               it->pluginId.c_str(), it->hookName.c_str(), target);
+            g_managedHooks.erase(it);
+            return 1;
+        }
+    }
+
     MH_DisableHook(target);
     const MH_STATUS st = MH_RemoveHook(target);
     {
@@ -255,7 +301,7 @@ void rollbackPluginHooks(const std::string& pluginId)
     }
     for (auto it = mine.rbegin(); it != mine.rend(); ++it) {
         if (it->manual) {
-            grml::jump::restorePatch(it->chainPatch);
+            if (!it->disabled) grml::jump::restorePatch(it->chainPatch);
         } else {
             MH_DisableHook(it->target);
             MH_RemoveHook(it->target);
@@ -276,7 +322,7 @@ void shutdown()
     }
     for (auto it = all.rbegin(); it != all.rend(); ++it) {
         if (it->manual) {
-            grml::jump::restorePatch(it->chainPatch);
+            if (!it->disabled) grml::jump::restorePatch(it->chainPatch);
         } else {
             MH_DisableHook(it->target);
             MH_RemoveHook(it->target);
