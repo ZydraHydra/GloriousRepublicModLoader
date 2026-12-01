@@ -735,6 +735,16 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     overlay::setPluginsDirectory(pluginsDir);
     overlay::setDataRoot(g_dataRoot);
 
+    // Writable per-user plugins dir (mirrors configs\ under %LOCALAPPDATA%\GRML).
+    // Tesmio plugins that extract bundled DLLs (e.g. UltimatePack) write to
+    // <pluginDir>\_ultimate_pack\... and need an existing, writable target;
+    // the loader-relative plugins dir may not exist or be read-only.
+    const std::filesystem::path appDataPluginsDir = dataRoot / L"plugins";
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(appDataPluginsDir, ec);
+    }
+
     {
         const bool devOptions = grmlIni.getBool("general", "show_dev_settings", true) ||
                                 grmlIni.getBool("general", "dev_mode", false);
@@ -816,7 +826,9 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     // Resolve wrsr.resource_get & prepare Tesmio/RML compatibility host
     const uintptr_t resGetAddr = resolveResourceGet(offsetsIni.getString("signatures", "resource_get_anchor", ""));
     g_resourceGetAddr = reinterpret_cast<void*>(resGetAddr);
-    compat::initialize(g_gameExePath.parent_path(), pluginsDir, g_gameVersion, g_gameSha256, resGetAddr, dataRoot);
+    compat::initialize(g_gameExePath.parent_path(), appDataPluginsDir, g_gameVersion, g_gameSha256, resGetAddr, dataRoot);
+    logger::logMessage(GRML_LOG_INFO, "Supervisor", "Tesmio pluginDir = '%s'",
+                       wideToUtf8(appDataPluginsDir.wstring()).c_str());
 
     // Resolve [profile.<ver>] WRSR struct offsets from grml_offsets.ini (with recursive base= inheritance)
     offsets::resolveWrsrProfileOffsets(offsetsIni, g_gamePe, g_wrsrOffsets);
