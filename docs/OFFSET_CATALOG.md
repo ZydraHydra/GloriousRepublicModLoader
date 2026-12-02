@@ -48,6 +48,11 @@ This catalog documents every declarative offset section in [config/grml_offsets.
 | `road_vehicle_parking_tick` | `function_start` | `0x7025B0` | `RoadVehicleParkingTick(Vehicle*, ...)` | Customs/parking bays |
 | `apron_entry_gate` | `function_start` | `0x6CD7B8` | Apron entry gate check inside `RoadVehicleTick` | `bld_active_mover_off` |
 | `apron_exit_gate` | `function_start` | `0x6CF1B9` | Apron exit gate check inside `RoadVehicleTick` | `bld_active_mover_off` |
+| `cityhall_update` | `function_start` | `0x10DAA0` | CityHall building update prologue | `WRSRE: CityHall update` |
+| `citizen_update` | `function_start` | `0x80D480` | Citizen update prologue | `WRSRE: Citizen update` |
+| `citizen_labor_mobility` | `function_start` | `0x1EE0C7` | Citizen labor mobility threshold check | `WRSRE: citizen_labor` |
+| `citizen_retail_checkout` | `function_start` | `0x18B0EE` | Citizen retail checkout hook point | `WRSRE: citizen_retail` |
+| `vehicle_add_to_slot` | `function_start` | `0x003430` | `AddToSlot(void* list, void* item)` | `RepublicMP: AddToSlotFn` |
 
 ### `Templates`
 | Section | Resolve Mode | Verified `1.2.0.9` RVA / Target | Expected C Type / Meaning | Anchor XREF |
@@ -69,6 +74,7 @@ This catalog documents every declarative offset section in [config/grml_offsets.
 | Section | Resolve Mode | Verified `1.2.0.9` RVA / Target | Expected C Type / Signature | Anchor XREF |
 | :--- | :--- | :--- | :--- | :--- |
 | `TransportLineManager` | `rip_rel32` | `0x457C19` → `0xA317D8` | `void*` (`TransportLineManager*` — line/schedule registry loaded from `%s/lines.bin`) | `"%s/lines.bin"` |
+| `vehicle_push_vec3` | `function_start` | `0x0320D0` | `PushVec3(std::vector<Vec3>* vec, const Vec3* pos)` | `RepublicMP: PushVec3Fn` |
 
 **Deferred / Runtime Tracing Candidates (`LogisticsAndRouting`):**
 - `AssignRefuelWaypoint` — Event-driven fuel detour assignment (`bool __fastcall AssignRefuelWaypoint(Vehicle* rcx, Building* rdx, void* r8)`). Requires live breakpoint tracing on fuel-level threshold inside `road_vehicle_tick` (`0x6CCDC0`).
@@ -81,6 +87,7 @@ This catalog documents every declarative offset section in [config/grml_offsets.
 | :--- | :--- | :--- | :--- | :--- |
 | `RailBlockManager` | `rip_rel32` | `0x45746D` → `0xA2F238` | `RailBlock**` (`std::vector<RailBlock*>` begin; `end` at `0xA2F240`) | `"%s/semaphores.bin"` |
 | `TerrainHeightGrid` | `rip_rel32` | `0x012067` → `0x8B1060` | `float (__fastcall**)(C3D_TERRAIN* rcx, C3DVECTOR3 pos)` (IAT slot for `C3D_TERRAIN::CollisionTerrainHeightOverPoint`; `C3D_TERRAIN*` at `[g_GameWorld + 0xF78]`) | `C3D_TERRAIN::CollisionTerrainHeightOverPoint` |
+| `terrain_bilinear_sample` | `function_start` | `0x008880` | `C3DFCOLOR (__fastcall*)(...)` (bilinear terrain texture sample) | `TesmioLoader deposits` |
 
 **Deferred / Runtime Tracing Candidates (`RailAndTerrain`):**
 - `TrainReservationUpdate` — Event-driven block reservation transition (`void __fastcall TrainReservationUpdate(RailBlock* rcx, Train* rdx, uint8_t r8b)`). Closest verified anchors: `RailBlockManager` (`0xA2F238`, 25 `.text` XREFs including `0x118E1B`, `0x278F25`, `0x454580`) and `"rail_semaphore"` (`0x439020`).
