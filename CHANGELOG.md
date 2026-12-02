@@ -1,5 +1,12 @@
 # Changelog
 
+## Glorious Republic Mod Loader (GRML) v2.1.1.1
+
+### Offsets & Workshop Metadata
+- **Tourism USD ledger offset (`config/grml_offsets.ini`):** Added an optional `1.2.0.9` Economy signature for the spending-by-western-tourists USD ledger, resolved via RIP-relative addressing.
+- **GitHub offset harvesting tooling (`scripts/harvest_github_offsets.py`, `config/grml_offsets.ini`, `docs/OFFSET_CATALOG.md`):** Added tooling to discover and scan public WRSR mod repositories for offset/AOB candidates, verify findings against local game binaries, and catalog newly discovered offsets.
+- **Workshop category (`steamcmd/workshop_item.vdf`):** Added the `Script` tag to the Steam Workshop item metadata.
+
 ## Glorious Republic Mod Loader (GRML) v2.1.1
 
 ### Inline Hook Chaining
