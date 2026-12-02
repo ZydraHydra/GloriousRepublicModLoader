@@ -63,6 +63,7 @@ jobs:
             FID="$INPUT_FID"
             NEW_STATUS="$INPUT_STATUS"
             IN_COLLECTION="$INPUT_IN_COLLECTION"
+            SUPPORT_TIER="${INPUT_SUPPORT_TIER:-}"
           else
             FID=$(printf '%s' "$ISSUE_TITLE" | sed -nE 's/.*\(([0-9]+)\)[[:space:]]*$/\1/p')
             if [[ -z "$FID" ]]; then
@@ -75,18 +76,28 @@ jobs:
               exit 0
             fi
 
-            if [[ "${STATE_REASON:-completed}" == "not_planned" ]]; then
+            if [[ "${STATE_REASON:-completed}" == "not_planned" ]] || printf '%s' "$ISSUE_BODY" | grep -qiE '^\s*-\s*\[x\]\s*\*\*Ignore\*\*'; then
               NEW_STATUS="ignored"
               IN_COLLECTION="false"
+              SUPPORT_TIER=""
             else
               NEW_STATUS="verified"
-              IN_COLLECTION="true"
+              if printf '%s' "$ISSUE_BODY" | grep -qiE '^\s*-\s*\[x\]\s*\*\*In Steam Workshop Collection\*\*'; then
+                IN_COLLECTION="true"
+              else
+                IN_COLLECTION="false"
+              fi
+              if printf '%s' "$ISSUE_BODY" | grep -qiE '^\s*-\s*\[x\]\s*\*\*GRML Native\*\*'; then
+                SUPPORT_TIER="native"
+              else
+                SUPPORT_TIER="compatible"
+              fi
             fi
           fi
 
           TIER_ARGS=()
-          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "${INPUT_SUPPORT_TIER:-}" ]]; then
-            TIER_ARGS=(--support-tier "$INPUT_SUPPORT_TIER")
+          if [[ -n "${SUPPORT_TIER:-}" ]]; then
+            TIER_ARGS=(--support-tier "$SUPPORT_TIER")
           fi
 
           python3 scripts/scan_grml_mods.py --set-status "$FID" "$NEW_STATUS" --in-collection "$IN_COLLECTION" "${TIER_ARGS[@]}"
@@ -107,6 +118,7 @@ jobs:
           echo "fid=$FID" >> "$GITHUB_OUTPUT"
           echo "status=$NEW_STATUS" >> "$GITHUB_OUTPUT"
           echo "in_collection=$IN_COLLECTION" >> "$GITHUB_OUTPUT"
+          echo "support_tier=${SUPPORT_TIER:-unchanged}" >> "$GITHUB_OUTPUT"
 
       - name: Comment Confirmation on Issue
         if: github.event_name == 'issues' && steps.update.outputs.updated == 'true'
@@ -115,4 +127,4 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         shell: bash
         run: |
-          gh issue comment "$ISSUE_NUMBER" --body "Updated \`config/grml_mods.json\` and \`COMPATIBLE_MODS.md\` for Workshop ID \`${{ steps.update.outputs.fid }}\`: \`status=${{ steps.update.outputs.status }}\`, \`in_collection=${{ steps.update.outputs.in_collection }}\`."
+          gh issue comment "$ISSUE_NUMBER" --body "Updated \`config/grml_mods.json\` and \`COMPATIBLE_MODS.md\` for Workshop ID \`${{ steps.update.outputs.fid }}\`: \`status=${{ steps.update.outputs.status }}\`, \`support_tier=${{ steps.update.outputs.support_tier }}\`, \`in_collection=${{ steps.update.outputs.in_collection }}\`."

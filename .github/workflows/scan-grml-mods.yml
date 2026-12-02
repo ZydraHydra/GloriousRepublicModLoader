@@ -103,10 +103,12 @@ jobs:
 
           > $DESC
 
-          ### Review Checklist
-          - [ ] Verify the mod genuinely supports GRML (not a false-positive keyword match).
-          - [ ] Add **$TITLE** (\`$FID\`) to the official **GRML Steam Workshop Collection**.
-          - [ ] **Close as completed** to automatically mark it \`verified\` & \`in_collection: true\` in \`config/grml_mods.json\` and update \`COMPATIBLE_MODS.md\` (or **Close as not planned** to \`ignore\` it).
+          ### Review Options (check before closing)
+          - [ ] **GRML Native** *(leave unchecked for **Compatible** / legacy ABI)*
+          - [ ] **In Steam Workshop Collection**
+          - [ ] **Ignore** *(false positive — or close as **not planned**)*
+
+          *Closing as **completed** applies the checked options above to \`config/grml_mods.json\` and \`COMPATIBLE_MODS.md\` automatically.*
           EOF
           )
 
