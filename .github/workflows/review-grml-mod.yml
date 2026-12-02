@@ -1,0 +1,74 @@
+name: Review GRML Workshop Mod on Issue Close
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  update-mod-status:
+    name: Update GRML Mod Status from Closed Issue
+    if: contains(github.event.issue.labels.*.name, 'workshop-mod')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Update config/grml_mods.json & COMPATIBLE_MODS.md
+        id: update
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          STATE_REASON: ${{ github.event.issue.state_reason }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FID=$(printf '%s' "$ISSUE_TITLE" | sed -nE 's/.*\(([0-9]+)\)[[:space:]]*$/\1/p')
+          if [[ -z "$FID" ]]; then
+            FID=$(printf '%s' "$ISSUE_BODY" | sed -nE 's/.*\*\*Workshop ID\*\*[[:space:]]*\|[[:space:]]*`([0-9]+)`.*/\1/p' | head -n1)
+          fi
+
+          if [[ -z "$FID" ]]; then
+            echo "Could not extract Workshop ID from issue; skipping."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${STATE_REASON:-completed}" == "not_planned" ]]; then
+            NEW_STATUS="ignored"
+            IN_COLLECTION="false"
+          else
+            NEW_STATUS="verified"
+            IN_COLLECTION="true"
+          fi
+
+          python3 scripts/scan_grml_mods.py --set-status "$FID" "$NEW_STATUS" --in-collection "$IN_COLLECTION"
+
+          if git diff --quiet -- config/grml_mods.json COMPATIBLE_MODS.md; then
+            echo "No changes to commit."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/grml_mods.json COMPATIBLE_MODS.md
+          git commit -m "chore(workshop): mark $FID as $NEW_STATUS [skip ci]"
+          git push
+
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+          echo "fid=$FID" >> "$GITHUB_OUTPUT"
+          echo "status=$NEW_STATUS" >> "$GITHUB_OUTPUT"
+          echo "in_collection=$IN_COLLECTION" >> "$GITHUB_OUTPUT"
+
+      - name: Comment Confirmation on Issue
+        if: steps.update.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "Updated \`config/grml_mods.json\` and \`COMPATIBLE_MODS.md\` for Workshop ID \`${{ steps.update.outputs.fid }}\`: \`status=${{ steps.update.outputs.status }}\`, \`in_collection=${{ steps.update.outputs.in_collection }}\`."

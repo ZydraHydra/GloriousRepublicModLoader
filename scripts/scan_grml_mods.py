@@ -343,11 +343,51 @@ def scan_and_update(
     return updated_registry, newly_discovered, changed
 
 
+def sort_mods(mods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sort mods by review status (verified, pending, ignored) then Workshop ID."""
+    return sorted(
+        mods,
+        key=lambda m: (
+            0 if m.get("status") == "verified" else (1 if m.get("status") == "pending" else 2),
+            int(m.get("publishedfileid", 0)),
+        ),
+    )
+
+
+def update_mod_status(
+    registry: dict[str, Any],
+    publishedfileid: str,
+    status: str,
+    in_collection: bool | None = None,
+) -> bool:
+    """Update status (and optionally in_collection) for a tracked mod. Returns True if found."""
+    for mod in registry.get("mods", []):
+        if str(mod.get("publishedfileid", "")) == publishedfileid:
+            mod["status"] = status
+            if in_collection is not None:
+                mod["in_collection"] = in_collection
+            registry["mods"] = sort_mods(registry["mods"])
+            return True
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Scan Steam Workshop for GRML-compatible mods.")
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY, help="Path to grml_mods.json")
     parser.add_argument("--markdown", type=Path, default=DEFAULT_MARKDOWN, help="Path to COMPATIBLE_MODS.md")
     parser.add_argument("--render-only", action="store_true", help="Only regenerate markdown from existing JSON")
+    parser.add_argument(
+        "--set-status",
+        nargs=2,
+        metavar=("WORKSHOP_ID", "STATUS"),
+        help="Update a tracked mod's status (verified|pending|ignored) and re-render markdown",
+    )
+    parser.add_argument(
+        "--in-collection",
+        choices=("true", "false"),
+        default=None,
+        help="Optional in_collection flag to set alongside --set-status",
+    )
     parser.add_argument("--output-new", type=Path, default=None, help="Write newly discovered mods to JSON file")
     parser.add_argument("--dry-run", action="store_true", help="Do not write registry or markdown files")
     args = parser.parse_args()
@@ -358,14 +398,27 @@ def main() -> int:
 
     registry = json.loads(args.registry.read_text(encoding="utf-8"))
     newly_discovered: list[dict[str, Any]] = []
+    write_registry = False
 
-    if not args.render_only:
+    if args.set_status:
+        fid, new_status = args.set_status
+        if new_status not in ("verified", "pending", "ignored"):
+            print(f"Error: Invalid status '{new_status}'. Must be verified, pending, or ignored.", file=sys.stderr)
+            return 1
+        in_coll = None if args.in_collection is None else (args.in_collection == "true")
+        if not update_mod_status(registry, fid, new_status, in_coll):
+            print(f"Error: Workshop ID {fid} not found in {args.registry}.", file=sys.stderr)
+            return 1
+        write_registry = True
+        print(f"Updated {fid}: status={new_status}" + (f", in_collection={in_coll}" if in_coll is not None else ""))
+    elif not args.render_only:
         api_key = os.environ.get("STEAM_WEB_API_KEY", "").strip()
         if not api_key:
             print("Error: STEAM_WEB_API_KEY environment variable is not set.", file=sys.stderr)
             return 1
 
         registry, newly_discovered, changed = scan_and_update(registry, api_key)
+        write_registry = True
         print(f"Scan complete: {len(registry['mods'])} tracked mod(s), {len(newly_discovered)} new, changed={changed}.")
 
     markdown_text = render_markdown(registry)
@@ -378,7 +431,7 @@ def main() -> int:
         print("Dry-run: skipping file writes.")
         return 0
 
-    if not args.render_only:
+    if write_registry:
         args.registry.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
 
     args.markdown.write_text(markdown_text, encoding="utf-8")

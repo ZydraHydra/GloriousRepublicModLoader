@@ -106,15 +106,13 @@ jobs:
           ### Review Checklist
           - [ ] Verify the mod genuinely supports GRML (not a false-positive keyword match).
           - [ ] Add **$TITLE** (\`$FID\`) to the official **GRML Steam Workshop Collection**.
-          - [ ] In \`config/grml_mods.json\`, set \`"status": "verified"\` (or \`"ignored"\` if false positive) and \`"in_collection": true\`, then run:
-            \`\`\`powershell
-            python scripts/scan_grml_mods.py --render-only
-            \`\`\`
+          - [ ] **Close as completed** to automatically mark it \`verified\` & \`in_collection: true\` in \`config/grml_mods.json\` and update \`COMPATIBLE_MODS.md\` (or **Close as not planned** to \`ignore\` it).
           EOF
           )
 
             gh issue create \
               --title "New GRML Workshop Mod: $TITLE ($FID)" \
               --label "workshop-mod" \
+              --assignee "${{ github.repository_owner }}" \
               --body "$BODY"
           done
