@@ -186,6 +186,9 @@ jobs:
       - name: Stage Dev Build & Docs for GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           $zip = Get-ChildItem "release\GRML_v*\GRML-v*-win64.zip" | Select-Object -First 1
           if (-not $zip) { throw "Packaged zip not found for GitHub Pages staging" }
@@ -202,6 +205,16 @@ jobs:
           if (Test-Path "build/steam_changelog.txt") {
             Copy-Item "build/steam_changelog.txt" "_pages/changelog.txt" -Force
           }
+
+          $meta = [ordered]@{
+            version  = $env:BUILD_VERSION
+            sha      = "${{ github.sha }}"
+            shortSha = "${{ github.sha }}".Substring(0, 7)
+            message  = ($env:COMMIT_MSG -split "`n")[0]
+            builtUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
+            sha256   = $hash
+          }
+          $meta | ConvertTo-Json | Out-File -FilePath "_pages/dev-build.json" -Encoding utf8 -NoNewline
 
       - name: Upload Pages Artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

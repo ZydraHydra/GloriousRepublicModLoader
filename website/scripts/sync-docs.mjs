@@ -154,7 +154,22 @@ GRML loads all existing WRSR native mod formats out of the box:
 
 writePage(
   'guide/downloads.md',
-  `# Downloads & Dev Builds
+  `<script setup>
+import { onMounted, ref } from 'vue'
+
+const meta = ref(null)
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/GloriousRepublicModLoader/dev-build.json', { cache: 'no-store' })
+    if (res.ok) meta.value = await res.json()
+  } catch {
+    // Optional metadata file on GitHub Pages
+  }
+})
+</script>
+
+# Downloads & Dev Builds
 
 ## Stable Releases
 
@@ -164,9 +179,19 @@ Download tagged releases from [GitHub Releases](https://github.com/ZydraHydra/Gl
 
 Every push to \`main\` publishes the latest Windows x64 dev build directly to this GitHub Pages site:
 
-- **Download:** <a href="../GRML-dev-latest-win64.zip" download><code>GRML-dev-latest-win64.zip</code></a>
-- **Checksum:** <a href="../GRML-dev-latest-win64.zip.sha256" download><code>GRML-dev-latest-win64.zip.sha256</code></a>
-- **Changelog:** <a href="../changelog.txt" target="_blank"><code>changelog.txt</code></a>
+- **Download:** <a href="/GloriousRepublicModLoader/GRML-dev-latest-win64.zip" download><code>GRML-dev-latest-win64.zip</code></a>
+- **Checksum:** <a href="/GloriousRepublicModLoader/GRML-dev-latest-win64.zip.sha256" download><code>GRML-dev-latest-win64.zip.sha256</code></a>
+- **Changelog:** <a href="/GloriousRepublicModLoader/changelog.txt" target="_blank"><code>changelog.txt</code></a>
+
+<div v-if="meta" style="margin-top: 1rem; padding: 0.9rem 1.1rem; border: 1px solid var(--vp-c-divider); border-radius: 8px; background: var(--vp-c-bg-soft);">
+  <div style="font-weight: 600; margin-bottom: 0.4rem;">Latest Deployed Dev Build</div>
+  <ul style="margin: 0;">
+    <li><strong>Base Version:</strong> <code>{{ meta.version }}</code></li>
+    <li><strong>Commit:</strong> <code>{{ meta.shortSha }}</code> ({{ meta.message }})</li>
+    <li><strong>Built:</strong> {{ meta.builtUtc }}</li>
+    <li><strong>SHA-256:</strong> <code style="word-break: break-all;">{{ meta.sha256 }}</code></li>
+  </ul>
+</div>
 
 > [!WARNING]
 > Dev builds track \`main\` directly and may contain experimental changes. Back up your saves in \`media_soviet\\save\\\` before testing.
