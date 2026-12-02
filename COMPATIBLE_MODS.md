@@ -14,7 +14,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 | Mod | Author | Support | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | :---: | ---: |
-| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 12 |
+| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 12 |
 
 ## Newly Discovered / Pending Review (1)
 
