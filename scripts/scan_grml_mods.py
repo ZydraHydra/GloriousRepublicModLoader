@@ -79,7 +79,6 @@ def query_workshop_by_text(
             "cursor": cursor,
             "return_tags": 1,
             "return_children": 1,
-            "return_short_description": 1,
             "return_metadata": 1,
         }
         payload = http_get_json(QUERY_FILES_URL, params)
