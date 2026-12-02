@@ -132,8 +132,11 @@ than fixed RVAs, so a function that only *moves* between builds still resolves.
 | Resources, market prices, customs | `resource_vector`, `resource_stride`, `player_treasury`, `border_customs_tick` |
 | Finite deposits, mine tick | `mine_tick`, `mine_panel` |
 | Day/night cycle, weather, daily passes | `calendar_clock`, `game_speed_state`, `c3d_timer_paused`, `weather_tick`, `light_factor`, `snow_season`, `daily_pollution`, `daily_loans`, `daily_notices` |
-| Grid batteries, building dispatch | `ElectricGridManager`, `building_manager`, `building_dispatch`, `substation_share`, `electric_panel` |
+| Grid batteries, building dispatch | `ElectricGridManager`, `ElectricLowGridManager`, `building_manager`, `building_dispatch`, `substation_share`, `electric_panel` |
 | Walk/drive distance limits | `evaluate_dist_task`, `road_vehicle_*` |
+| Simulation sub-steps & world vectors | `sim_tick_ui`, `sim_tick_buildings`, `sim_tick_active_vehicles`, `update_vehicle_phase_a`, `update_bldg_doors`, `citizen_split`, `ped_render_prep`, `farm_field_sync`, `world_buildings_off`, `world_overlays_off`, `world_citizens_off`, `world_vehicles_off` |
+| Network & graph solvers | `update_graph`, `solve_graph_flow`, `RoadSecondaryNetwork`, `ConveyorNetwork`, `PedestrianNetwork`, `FactoryConnectionNetwork`, `RailNetwork`, `RailSecondaryNetwork`, `PipeNetwork`, `FenceNetwork`, `WaterPipesNetwork`, `native_save_net` |
+| Rendering, fonts & save state | `render_frame_counter`, `font_manager`, `hud_primary_font`, `ui_scale_1`, `world_auto_rep_mgr_off`, `world_compress_off` |
 
 These gameplay patterns are `required = false` and were verified `count == 1` against the
 real 1.2.0.8 binary (49/49 OK). On 1.2.0.9, most survive the reflow as bonus coverage

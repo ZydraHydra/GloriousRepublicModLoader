@@ -167,6 +167,7 @@ GRML stands on the shoulders of the *Workers & Resources: Soviet Republic* moddi
 - **iosifandreevich81** — author of [wait-time-plugin-wrsr](https://github.com/iosifandreevich81/wait-time-plugin-wrsr), for additional TesmioLoader plugin reference and real-world compatibility testing.
 - **burnshall-ui** — author of [SovietRepublic-MCP](https://github.com/burnshall-ui/SovietRepublic-MCP), for documenting `header.bin` / `stats.ini` structures and MCP server patterns for *Workers & Resources: Soviet Republic*.
 - **TheRealMeowMeow00** — author of [wrsr-agents](https://github.com/TheRealMeowMeow00/wrsr-agents), for curating WRSR modding knowledge, reverse-engineering notes, and community guidelines.
+- **Henning** — creator of [Performance Boost [BETA] [RML]](https://steamcommunity.com/sharedfiles/filedetails/?id=3847778253) (`WRSR-PerfBoost`), for sharing source, instruction-decoded AOB signatures, simulation sub-step hooks, and World/network struct offset mappings.
 
 GRML also relies on [Dear ImGui](https://github.com/ocornut/imgui) (`ocornut`) for the in-game `F9` overlay and [MinHook](https://github.com/TsudaKageyu/minhook) (`TsudaKageyu`) for x64 API hooking.
 
