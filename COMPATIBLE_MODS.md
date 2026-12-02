@@ -4,7 +4,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 - **GRML on Steam Workshop:** https://steamcommunity.com/sharedfiles/filedetails/?id=3846999477
 - **Steam Workshop Collection:** *(Coming soon — set `collection_url` in `config/grml_mods.json`)*
-- **Last Registry Update:** `2026-12-02 17:14:38 UTC`
+- **Last Registry Update:** `2026-12-02 17:35:47 UTC`
 
 > This file is generated automatically from [`config/grml_mods.json`](config/grml_mods.json) by [`scripts/scan_grml_mods.py`](scripts/scan_grml_mods.py).
 
@@ -14,11 +14,13 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 | Mod | Author | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | ---: |
-| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Mentioned | 2026-12-02 | 12 |
+| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Yes | 2026-12-02 | 12 |
 
-## Newly Discovered / Pending Review (0)
+## Newly Discovered / Pending Review (1)
 
-*No mods pending review.*
+| Mod | Author | Detection | Updated |
+| :--- | :--- | :--- | :---: |
+| [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | `keyword:GRML, keyword:Glorious Republic Mod Loader` | 2026-12-02 |
 
 ---
 

@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-02 17:14:38 UTC",
+  "last_scanned_utc": "2026-12-02 17:35:47 UTC",
   "mods": [
     {
       "publishedfileid": "3849443768",
@@ -12,12 +12,13 @@
       "author_name": "ZydraHydra",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768",
       "preview_url": "https://images.steamusercontent.com/ugc/17499014279570849975/6B5A3889620DA1E87377A40186F4F35DA6ABF22C/",
-      "short_description": "Comrade, Western Family Parcels Are Crossing the Border!Westpaket (FamilyRemittances) models the Cold War GDR dynamic of Western family parcels and Intershop h\u2026",
+      "short_description": "[h1]Comrade, Western Family Parcels Are Crossing the Border![/h1][b]Westpaket[/b] ([i]FamilyRemittances[/i]) models the Cold War GDR dynamic of Western family\u2026",
       "match_reasons": [
         "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader"
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
       ],
-      "requires_grml": false,
+      "requires_grml": true,
       "status": "verified",
       "in_collection": false,
       "tags": [],
@@ -25,6 +26,29 @@
       "time_updated": 1796185653,
       "subscriptions": 12,
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
+    },
+    {
+      "publishedfileid": "3848369206",
+      "title": "Sun's Time Tweaks \u2014 Work, Wait & Ride (WRSR 1.2.0.9)",
+      "author_steamid": "76561199028988764",
+      "author_name": "Leesun",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206",
+      "preview_url": "https://images.steamusercontent.com/ugc/15365127558154940077/CA52953608625E46C5B4C44169CB4D7414D6B918/",
+      "short_description": "[h1]Sun's Time Tweaks \u2014 Work, Wait & Ride[/h1] Changes citizen work, free time, station wait, ride, and travel soft-cap timers to be integrated into the resear\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795999603,
+      "time_updated": 1796172799,
+      "subscriptions": 84,
+      "first_seen_utc": "2026-12-02 17:35:47 UTC"
     }
   ]
 }
