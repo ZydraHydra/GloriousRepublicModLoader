@@ -56,5 +56,9 @@ All your settings, playlists, mod configs, and save backups live safely in [code
 [*] [url=https://github.com/ZydraHydra/GloriousRepublicModLoader/blob/main/docs/ARCHITECTURE.md]Architecture Overview[/url] & [url=https://github.com/ZydraHydra/GloriousRepublicModLoader/blob/main/docs/HOOKING_AND_PERFORMANCE_RULES.md]Hooking & Performance Rules[/url]
 [/list]{CHANGELOG_SECTION}"
     "language"        "english"
+    "tags"
+    {
+        "0"               "Script"
+    }
     "changenote"      "{CHANGENOTE}"
 }
