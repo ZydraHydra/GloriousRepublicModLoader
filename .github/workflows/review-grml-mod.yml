@@ -23,6 +23,14 @@ on:
         required: true
         default: false
         type: boolean
+      support_tier:
+        description: 'GRML support tier'
+        required: true
+        default: 'compatible'
+        type: choice
+        options:
+          - compatible
+          - native
 
 permissions:
   contents: write
@@ -43,6 +51,7 @@ jobs:
           INPUT_FID: ${{ inputs.workshop_id }}
           INPUT_STATUS: ${{ inputs.status }}
           INPUT_IN_COLLECTION: ${{ inputs.in_collection }}
+          INPUT_SUPPORT_TIER: ${{ inputs.support_tier }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           STATE_REASON: ${{ github.event.issue.state_reason }}
@@ -75,7 +84,12 @@ jobs:
             fi
           fi
 
-          python3 scripts/scan_grml_mods.py --set-status "$FID" "$NEW_STATUS" --in-collection "$IN_COLLECTION"
+          TIER_ARGS=()
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "${INPUT_SUPPORT_TIER:-}" ]]; then
+            TIER_ARGS=(--support-tier "$INPUT_SUPPORT_TIER")
+          fi
+
+          python3 scripts/scan_grml_mods.py --set-status "$FID" "$NEW_STATUS" --in-collection "$IN_COLLECTION" "${TIER_ARGS[@]}"
 
           if git diff --quiet -- config/grml_mods.json COMPATIBLE_MODS.md; then
             echo "No changes to commit."

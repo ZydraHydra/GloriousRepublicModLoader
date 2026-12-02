@@ -205,17 +205,18 @@ def render_markdown(registry: dict[str, Any]) -> str:
 
     if verified:
         lines.extend([
-            "| Mod | Author | Requires GRML | Updated | Subscriptions |",
-            "| :--- | :--- | :---: | :---: | ---: |",
+            "| Mod | Author | Support | Requires GRML | Updated | Subscriptions |",
+            "| :--- | :--- | :---: | :---: | :---: | ---: |",
         ])
         for mod in verified:
             title = escape_md_cell(mod.get("title", "Untitled"))
             url = mod.get("workshop_url", "")
             author = escape_md_cell(mod.get("author_name") or mod.get("author_steamid") or "Unknown")
+            tier = "GRML Native" if mod.get("support_tier") == "native" else "Compatible"
             req = "Yes" if mod.get("requires_grml") else "Mentioned"
             updated = format_utc_date(int(mod.get("time_updated", 0)))
             subs = f"{int(mod.get('subscriptions', 0)):,}"
-            lines.append(f"| [{title}]({url}) | {author} | {req} | {updated} | {subs} |")
+            lines.append(f"| [{title}]({url}) | {author} | {tier} | {req} | {updated} | {subs} |")
     else:
         lines.append("*No verified mods listed yet.*")
 
@@ -308,6 +309,7 @@ def scan_and_update(
             ),
             "match_reasons": sorted(set(reasons)),
             "requires_grml": requires_grml,
+            "support_tier": prev.get("support_tier", "compatible"),
             "status": prev.get("status", "pending"),
             "in_collection": bool(prev.get("in_collection", False)),
             "tags": sorted(set(tags)),
@@ -358,13 +360,16 @@ def update_mod_status(
     publishedfileid: str,
     status: str,
     in_collection: bool | None = None,
+    support_tier: str | None = None,
 ) -> bool:
-    """Update status (and optionally in_collection) for a tracked mod. Returns True if found."""
+    """Update status (and optionally in_collection/support_tier) for a tracked mod. Returns True if found."""
     for mod in registry.get("mods", []):
         if str(mod.get("publishedfileid", "")) == publishedfileid:
             mod["status"] = status
             if in_collection is not None:
                 mod["in_collection"] = in_collection
+            if support_tier is not None:
+                mod["support_tier"] = support_tier
             registry["mods"] = sort_mods(registry["mods"])
             return True
     return False
@@ -387,6 +392,12 @@ def main() -> int:
         default=None,
         help="Optional in_collection flag to set alongside --set-status",
     )
+    parser.add_argument(
+        "--support-tier",
+        choices=("native", "compatible"),
+        default=None,
+        help="Optional support_tier flag (native|compatible) to set alongside --set-status",
+    )
     parser.add_argument("--output-new", type=Path, default=None, help="Write newly discovered mods to JSON file")
     parser.add_argument("--dry-run", action="store_true", help="Do not write registry or markdown files")
     args = parser.parse_args()
@@ -405,11 +416,15 @@ def main() -> int:
             print(f"Error: Invalid status '{new_status}'. Must be verified, pending, or ignored.", file=sys.stderr)
             return 1
         in_coll = None if args.in_collection is None else (args.in_collection == "true")
-        if not update_mod_status(registry, fid, new_status, in_coll):
+        if not update_mod_status(registry, fid, new_status, in_coll, args.support_tier):
             print(f"Error: Workshop ID {fid} not found in {args.registry}.", file=sys.stderr)
             return 1
         write_registry = True
-        print(f"Updated {fid}: status={new_status}" + (f", in_collection={in_coll}" if in_coll is not None else ""))
+        print(
+            f"Updated {fid}: status={new_status}"
+            + (f", in_collection={in_coll}" if in_coll is not None else "")
+            + (f", support_tier={args.support_tier}" if args.support_tier is not None else "")
+        )
     elif not args.render_only:
         api_key = os.environ.get("STEAM_WEB_API_KEY", "").strip()
         if not api_key:
