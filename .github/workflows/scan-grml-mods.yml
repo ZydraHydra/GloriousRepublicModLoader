@@ -1,0 +1,120 @@
+name: Scan Steam Workshop for GRML Mods
+
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  scan-workshop:
+    name: Scan Workshop (784150) for GRML Mods
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check STEAM_WEB_API_KEY Secret
+        id: check_key
+        env:
+          STEAM_WEB_API_KEY: ${{ secrets.STEAM_WEB_API_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "${STEAM_WEB_API_KEY:-}" ]]; then
+            echo "STEAM_WEB_API_KEY secret is not configured; skipping scan."
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Workshop Scanner
+        if: steps.check_key.outputs.has_key == 'true'
+        env:
+          STEAM_WEB_API_KEY: ${{ secrets.STEAM_WEB_API_KEY }}
+        shell: bash
+        run: |
+          python3 scripts/scan_grml_mods.py --output-new /tmp/new_mods.json
+
+      - name: Commit Updated Registry & COMPATIBLE_MODS.md
+        if: steps.check_key.outputs.has_key == 'true'
+        shell: bash
+        run: |
+          if git diff --quiet -- config/grml_mods.json COMPATIBLE_MODS.md; then
+            echo "No changes to config/grml_mods.json or COMPATIBLE_MODS.md."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/grml_mods.json COMPATIBLE_MODS.md
+          git commit -m "chore(workshop): update GRML compatible mods registry [skip ci]"
+          git push
+
+      - name: Open Review Issues for Newly Discovered Mods
+        if: steps.check_key.outputs.has_key == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f /tmp/new_mods.json ]]; then
+            exit 0
+          fi
+
+          COUNT=$(jq 'length' /tmp/new_mods.json)
+          if (( COUNT == 0 )); then
+            echo "No newly discovered mods."
+            exit 0
+          fi
+
+          gh label create "workshop-mod" \
+            --description "Newly discovered Steam Workshop mod proclaiming GRML support" \
+            --color "2EA043" \
+            --force || true
+
+          jq -c '.[]' /tmp/new_mods.json | while IFS= read -r mod; do
+            FID=$(echo "$mod" | jq -r '.publishedfileid')
+            TITLE=$(echo "$mod" | jq -r '.title')
+            AUTHOR=$(echo "$mod" | jq -r '.author_name // .author_steamid')
+            URL=$(echo "$mod" | jq -r '.workshop_url')
+            REASONS=$(echo "$mod" | jq -r '.match_reasons | join(", ")')
+            REQ=$(echo "$mod" | jq -r '.requires_grml')
+            DESC=$(echo "$mod" | jq -r '.short_description')
+
+            EXISTING=$(gh issue list --state all --search "$FID in:title,body" --json number --jq 'length')
+            if (( EXISTING > 0 )); then
+              echo "Issue already exists for Workshop ID $FID; skipping."
+              continue
+            fi
+
+            BODY=$(cat <<EOF
+          A Steam Workshop mod for **Workers & Resources: Soviet Republic** (\`784150\`) was detected as proclaiming **GRML** support.
+
+          | Field | Value |
+          | :--- | :--- |
+          | **Mod Title** | $TITLE |
+          | **Workshop ID** | \`$FID\` |
+          | **Workshop URL** | $URL |
+          | **Author** | $AUTHOR |
+          | **Requires GRML (Steam)** | \`$REQ\` |
+          | **Match Reasons** | \`$REASONS\` |
+
+          > $DESC
+
+          ### Review Checklist
+          - [ ] Verify the mod genuinely supports GRML (not a false-positive keyword match).
+          - [ ] Add **$TITLE** (\`$FID\`) to the official **GRML Steam Workshop Collection**.
+          - [ ] In \`config/grml_mods.json\`, set \`"status": "verified"\` (or \`"ignored"\` if false positive) and \`"in_collection": true\`, then run:
+            \`\`\`powershell
+            python scripts/scan_grml_mods.py --render-only
+            \`\`\`
+          EOF
+          )
+
+            gh issue create \
+              --title "New GRML Workshop Mod: $TITLE ($FID)" \
+              --label "workshop-mod" \
+              --body "$BODY"
+          done
