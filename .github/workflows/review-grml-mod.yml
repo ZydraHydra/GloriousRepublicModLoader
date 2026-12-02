@@ -3,6 +3,26 @@ name: Review GRML Workshop Mod on Issue Close
 on:
   issues:
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      workshop_id:
+        description: 'Steam Workshop ID'
+        required: true
+        type: string
+      status:
+        description: 'Target status'
+        required: true
+        default: 'verified'
+        type: choice
+        options:
+          - verified
+          - ignored
+          - pending
+      in_collection:
+        description: 'In Steam Collection'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -10,8 +30,8 @@ permissions:
 
 jobs:
   update-mod-status:
-    name: Update GRML Mod Status from Closed Issue
-    if: contains(github.event.issue.labels.*.name, 'workshop-mod')
+    name: Update GRML Mod Status
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'workshop-mod')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -19,6 +39,10 @@ jobs:
       - name: Update config/grml_mods.json & COMPATIBLE_MODS.md
         id: update
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_FID: ${{ inputs.workshop_id }}
+          INPUT_STATUS: ${{ inputs.status }}
+          INPUT_IN_COLLECTION: ${{ inputs.in_collection }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           STATE_REASON: ${{ github.event.issue.state_reason }}
@@ -26,23 +50,29 @@ jobs:
         run: |
           set -euo pipefail
 
-          FID=$(printf '%s' "$ISSUE_TITLE" | sed -nE 's/.*\(([0-9]+)\)[[:space:]]*$/\1/p')
-          if [[ -z "$FID" ]]; then
-            FID=$(printf '%s' "$ISSUE_BODY" | sed -nE 's/.*\*\*Workshop ID\*\*[[:space:]]*\|[[:space:]]*`([0-9]+)`.*/\1/p' | head -n1)
-          fi
-
-          if [[ -z "$FID" ]]; then
-            echo "Could not extract Workshop ID from issue; skipping."
-            echo "updated=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ "${STATE_REASON:-completed}" == "not_planned" ]]; then
-            NEW_STATUS="ignored"
-            IN_COLLECTION="false"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            FID="$INPUT_FID"
+            NEW_STATUS="$INPUT_STATUS"
+            IN_COLLECTION="$INPUT_IN_COLLECTION"
           else
-            NEW_STATUS="verified"
-            IN_COLLECTION="true"
+            FID=$(printf '%s' "$ISSUE_TITLE" | sed -nE 's/.*\(([0-9]+)\)[[:space:]]*$/\1/p')
+            if [[ -z "$FID" ]]; then
+              FID=$(printf '%s' "$ISSUE_BODY" | sed -nE 's/.*\*\*Workshop ID\*\*[[:space:]]*\|[[:space:]]*`([0-9]+)`.*/\1/p' | head -n1)
+            fi
+
+            if [[ -z "$FID" ]]; then
+              echo "Could not extract Workshop ID from issue; skipping."
+              echo "updated=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [[ "${STATE_REASON:-completed}" == "not_planned" ]]; then
+              NEW_STATUS="ignored"
+              IN_COLLECTION="false"
+            else
+              NEW_STATUS="verified"
+              IN_COLLECTION="true"
+            fi
           fi
 
           python3 scripts/scan_grml_mods.py --set-status "$FID" "$NEW_STATUS" --in-collection "$IN_COLLECTION"
@@ -65,7 +95,7 @@ jobs:
           echo "in_collection=$IN_COLLECTION" >> "$GITHUB_OUTPUT"
 
       - name: Comment Confirmation on Issue
-        if: steps.update.outputs.updated == 'true'
+        if: github.event_name == 'issues' && steps.update.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}

@@ -10,15 +10,15 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 ---
 
-## Verified Mods (0)
+## Verified Mods (1)
 
-*No verified mods listed yet.*
+| Mod | Author | Requires GRML | Updated | Subscriptions |
+| :--- | :--- | :---: | :---: | ---: |
+| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Mentioned | 2026-12-02 | 12 |
 
-## Newly Discovered / Pending Review (1)
+## Newly Discovered / Pending Review (0)
 
-| Mod | Author | Detection | Updated |
-| :--- | :--- | :--- | :---: |
-| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader` | 2026-12-02 |
+*No mods pending review.*
 
 ---
 
