@@ -6,6 +6,30 @@
   "last_scanned_utc": "2026-12-02 17:35:47 UTC",
   "mods": [
     {
+      "publishedfileid": "3848369206",
+      "title": "Sun's Time Tweaks \u2014 Work, Wait & Ride (WRSR 1.2.0.9)",
+      "author_steamid": "76561199028988764",
+      "author_name": "Leesun",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206",
+      "preview_url": "https://images.steamusercontent.com/ugc/15365127558154940077/CA52953608625E46C5B4C44169CB4D7414D6B918/",
+      "short_description": "[h1]Sun's Time Tweaks \u2014 Work, Wait & Ride[/h1] Changes citizen work, free time, station wait, ride, and travel soft-cap timers to be integrated into the resear\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "status": "verified",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795999603,
+      "time_updated": 1796172799,
+      "subscriptions": 84,
+      "first_seen_utc": "2026-12-02 17:35:47 UTC",
+      "support_tier": "compatible"
+    },
+    {
       "publishedfileid": "3849443768",
       "title": "WRSR Tweaks: Westpaket (Family Remittances & Intershop)",
       "author_steamid": "76561198076551181",
@@ -26,30 +50,6 @@
       "time_updated": 1796185653,
       "subscriptions": 12,
       "first_seen_utc": "2026-12-02 17:14:38 UTC",
-      "support_tier": "compatible"
-    },
-    {
-      "publishedfileid": "3848369206",
-      "title": "Sun's Time Tweaks \u2014 Work, Wait & Ride (WRSR 1.2.0.9)",
-      "author_steamid": "76561199028988764",
-      "author_name": "Leesun",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206",
-      "preview_url": "https://images.steamusercontent.com/ugc/15365127558154940077/CA52953608625E46C5B4C44169CB4D7414D6B918/",
-      "short_description": "[h1]Sun's Time Tweaks \u2014 Work, Wait & Ride[/h1] Changes citizen work, free time, station wait, ride, and travel soft-cap timers to be integrated into the resear\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader"
-      ],
-      "requires_grml": false,
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1795999603,
-      "time_updated": 1796172799,
-      "subscriptions": 84,
-      "first_seen_utc": "2026-12-02 17:35:47 UTC",
       "support_tier": "compatible"
     }
   ]

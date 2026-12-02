@@ -10,17 +10,16 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 ---
 
-## Verified Mods (1)
+## Verified Mods (2)
 
 | Mod | Author | Support | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | :---: | ---: |
+| [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | Compatible | Mentioned | 2026-12-02 | 84 |
 | [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 12 |
 
-## Newly Discovered / Pending Review (1)
+## Newly Discovered / Pending Review (0)
 
-| Mod | Author | Detection | Updated |
-| :--- | :--- | :--- | :---: |
-| [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | `keyword:GRML, keyword:Glorious Republic Mod Loader` | 2026-12-02 |
+*No mods pending review.*
 
 ---
 
