@@ -110,9 +110,15 @@ jobs:
           EOF
           )
 
+            ASSIGNEE=$(gh api "repos/${{ github.repository }}/assignees" --jq '.[0].login // empty' 2>/dev/null || true)
+            ASSIGNEE_ARGS=()
+            if [[ -n "$ASSIGNEE" ]]; then
+              ASSIGNEE_ARGS=(--assignee "$ASSIGNEE")
+            fi
+
             gh issue create \
               --title "New GRML Workshop Mod: $TITLE ($FID)" \
               --label "workshop-mod" \
-              --assignee "${{ github.repository_owner }}" \
+              "${ASSIGNEE_ARGS[@]}" \
               --body "$BODY"
           done
