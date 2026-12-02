@@ -168,6 +168,7 @@ GRML stands on the shoulders of the *Workers & Resources: Soviet Republic* moddi
 - **burnshall-ui** — author of [SovietRepublic-MCP](https://github.com/burnshall-ui/SovietRepublic-MCP), for documenting `header.bin` / `stats.ini` structures and MCP server patterns for *Workers & Resources: Soviet Republic*.
 - **TheRealMeowMeow00** — author of [wrsr-agents](https://github.com/TheRealMeowMeow00/wrsr-agents), for curating WRSR modding knowledge, reverse-engineering notes, and community guidelines.
 - **Henning** — creator of [Performance Boost [BETA] [RML]](https://steamcommunity.com/sharedfiles/filedetails/?id=3847778253) (`WRSR-PerfBoost`), for sharing source, instruction-decoded AOB signatures, simulation sub-step hooks, and World/network struct offset mappings.
+- **leesun** — creator of [Sun's Time Tweaks — Work, Wait & Ride](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206), for being the very first modder to jump in with native GRML support and prove it works in the wild!
 
 GRML also relies on [Dear ImGui](https://github.com/ocornut/imgui) (`ocornut`) for the in-game `F9` overlay and [MinHook](https://github.com/TsudaKageyu/minhook) (`TsudaKageyu`) for x64 API hooking.
 
