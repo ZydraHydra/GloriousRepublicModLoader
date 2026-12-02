@@ -3,6 +3,28 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "",
-  "mods": []
+  "last_scanned_utc": "2026-12-02 17:14:38 UTC",
+  "mods": [
+    {
+      "publishedfileid": "3849443768",
+      "title": "WRSR Tweaks: Westpaket (Family Remittances & Intershop)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768",
+      "preview_url": "https://images.steamusercontent.com/ugc/17499014279570849975/6B5A3889620DA1E87377A40186F4F35DA6ABF22C/",
+      "short_description": "Comrade, Western Family Parcels Are Crossing the Border!Westpaket (FamilyRemittances) models the Cold War GDR dynamic of Western family parcels and Intershop h\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "status": "pending",
+      "in_collection": false,
+      "tags": [],
+      "time_created": 1796185653,
+      "time_updated": 1796185653,
+      "subscriptions": 12,
+      "first_seen_utc": "2026-12-02 17:14:38 UTC"
+    }
+  ]
 }

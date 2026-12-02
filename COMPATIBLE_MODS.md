@@ -4,7 +4,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 - **GRML on Steam Workshop:** https://steamcommunity.com/sharedfiles/filedetails/?id=3846999477
 - **Steam Workshop Collection:** *(Coming soon — set `collection_url` in `config/grml_mods.json`)*
-- **Last Registry Update:** `Not scanned yet`
+- **Last Registry Update:** `2026-12-02 17:14:38 UTC`
 
 > This file is generated automatically from [`config/grml_mods.json`](config/grml_mods.json) by [`scripts/scan_grml_mods.py`](scripts/scan_grml_mods.py).
 
@@ -14,9 +14,11 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 *No verified mods listed yet.*
 
-## Newly Discovered / Pending Review (0)
+## Newly Discovered / Pending Review (1)
 
-*No mods pending review.*
+| Mod | Author | Detection | Updated |
+| :--- | :--- | :--- | :---: |
+| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader` | 2026-12-02 |
 
 ---
 
