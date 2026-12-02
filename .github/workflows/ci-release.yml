@@ -174,17 +174,25 @@ jobs:
             build/steam_changelog.txt
           retention-days: 14
 
-      - name: Stage Dev Build for GitHub Pages
+      - name: Build Documentation Website (VitePress)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
-        env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          Push-Location website
+          npm ci
+          npm run docs:build
+          Pop-Location
+
+      - name: Stage Dev Build & Docs for GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
         run: |
           $zip = Get-ChildItem "release\GRML_v*\GRML-v*-win64.zip" | Select-Object -First 1
           if (-not $zip) { throw "Packaged zip not found for GitHub Pages staging" }
 
           New-Item -ItemType Directory -Force -Path "_pages" | Out-Null
+          Copy-Item -Path "website\.vitepress\dist\*" -Destination "_pages" -Recurse -Force
+
           $destZip = "_pages/GRML-dev-latest-win64.zip"
           Copy-Item $zip.FullName $destZip -Force
 
@@ -194,45 +202,6 @@ jobs:
           if (Test-Path "build/steam_changelog.txt") {
             Copy-Item "build/steam_changelog.txt" "_pages/changelog.txt" -Force
           }
-
-          $safeMsg = [System.Net.WebUtility]::HtmlEncode(($env:COMMIT_MSG -split "`n")[0])
-          $safeVer = [System.Net.WebUtility]::HtmlEncode($env:BUILD_VERSION)
-          $shortSha = "${{ github.sha }}".Substring(0, 7)
-          $timestamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
-
-          $html = @"
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>GRML Dev Build (main)</title>
-            <style>
-              body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; color: #1f2328; }
-              .btn { display: inline-block; padding: 0.6rem 1.1rem; background: #0969da; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
-              .btn:hover { background: #0550ae; }
-              code { background: #f6f8fa; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.9em; word-break: break-all; }
-              ul { padding-left: 1.25rem; }
-            </style>
-          </head>
-          <body>
-            <h1>Glorious Republic Mod Loader — Dev Build</h1>
-            <p>Latest automated Windows x64 build from <code>main</code>.</p>
-            <p>
-              <a class="btn" href="./GRML-dev-latest-win64.zip">Download GRML-dev-latest-win64.zip</a>
-              &nbsp;(<a href="./GRML-dev-latest-win64.zip.sha256">SHA-256</a> | <a href="./changelog.txt">Changelog</a>)
-            </p>
-            <ul>
-              <li><strong>Base Version:</strong> <code>$safeVer</code></li>
-              <li><strong>Commit:</strong> <code>$shortSha</code> (${{ github.sha }})</li>
-              <li><strong>Message:</strong> $safeMsg</li>
-              <li><strong>Built:</strong> $timestamp</li>
-              <li><strong>SHA-256:</strong> <code>$hash</code></li>
-            </ul>
-          </body>
-          </html>
-          "@
-          [IO.File]::WriteAllText("$PWD/_pages/index.html", $html, [Text.Encoding]::UTF8)
 
       - name: Upload Pages Artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

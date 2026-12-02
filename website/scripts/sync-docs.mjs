@@ -1,0 +1,176 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const siteRoot = path.resolve(__dirname, '..')
+const repoRoot = path.resolve(siteRoot, '..')
+
+const GITHUB_BLOB_BASE = 'https://github.com/ZydraHydra/GloriousRepublicModLoader/blob/main'
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true })
+}
+
+function copyFile(src, dst) {
+  ensureDir(path.dirname(dst))
+  fs.copyFileSync(src, dst)
+}
+
+function copyDir(src, dst) {
+  if (!fs.existsSync(src)) return
+  ensureDir(dst)
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name)
+    const dstPath = path.join(dst, entry.name)
+    if (entry.isDirectory()) {
+      copyDir(srcPath, dstPath)
+    } else {
+      fs.copyFileSync(srcPath, dstPath)
+    }
+  }
+}
+
+function rewriteDocLinks(content) {
+  const docRouteMap = {
+    'PLUGIN_SDK.md': '/modders/plugin-sdk',
+    'DECLARATIVE_UI_SCHEMA.md': '/modders/declarative-ui',
+    'HOOKING_AND_PERFORMANCE_RULES.md': '/modders/hooking-rules',
+    'OFFSETS_AND_SIGNATURES.md': '/modders/offsets',
+    'OFFSET_CATALOG.md': '/reference/offset-catalog',
+    'ARCHITECTURE.md': '/reference/architecture',
+    'MCP_SERVER.md': '/reference/mcp-server',
+    'TRANSLATING.md': '/guide/translating',
+  }
+
+  let out = content
+  for (const [filename, route] of Object.entries(docRouteMap)) {
+    out = out.replaceAll(`(${filename})`, `(${route})`)
+    out = out.replaceAll(`(docs/${filename})`, `(${route})`)
+  }
+
+  out = out
+    .replaceAll('(HOOK_CHAIN_DESIGN.md)', `(${GITHUB_BLOB_BASE}/docs/HOOK_CHAIN_DESIGN.md)`)
+    .replaceAll('(config/grml_mods.json)', `(${GITHUB_BLOB_BASE}/config/grml_mods.json)`)
+    .replaceAll('(scripts/scan_grml_mods.py)', `(${GITHUB_BLOB_BASE}/scripts/scan_grml_mods.py)`)
+    .replaceAll('(include/grml_api.h)', `(${GITHUB_BLOB_BASE}/include/grml_api.h)`)
+    .replaceAll('(docs/screenshots/', '(/screenshots/')
+
+  return out
+}
+
+function syncMarkdown(srcRel, dstRel) {
+  const srcPath = path.join(repoRoot, srcRel)
+  const dstPath = path.join(siteRoot, dstRel)
+  if (!fs.existsSync(srcPath)) {
+    console.warn(`[sync-docs] Missing source file: ${srcRel}`)
+    return
+  }
+  ensureDir(path.dirname(dstPath))
+  const raw = fs.readFileSync(srcPath, 'utf8')
+  fs.writeFileSync(dstPath, rewriteDocLinks(raw), 'utf8')
+}
+
+function writePage(dstRel, content) {
+  const dstPath = path.join(siteRoot, dstRel)
+  ensureDir(path.dirname(dstPath))
+  fs.writeFileSync(dstPath, content, 'utf8')
+}
+
+// 1. Sync public assets
+copyFile(path.join(repoRoot, 'src/launcher/ui/static/logo.png'), path.join(siteRoot, 'public/logo.png'))
+if (fs.existsSync(path.join(repoRoot, 'docs/github-social-preview.png'))) {
+  copyFile(path.join(repoRoot, 'docs/github-social-preview.png'), path.join(siteRoot, 'public/social-preview.png'))
+}
+copyDir(path.join(repoRoot, 'docs/screenshots'), path.join(siteRoot, 'public/screenshots'))
+
+// 2. Sync existing documentation pages
+syncMarkdown('COMPATIBLE_MODS.md', 'guide/compatible-mods.md')
+syncMarkdown('docs/TRANSLATING.md', 'guide/translating.md')
+
+syncMarkdown('docs/PLUGIN_SDK.md', 'modders/plugin-sdk.md')
+syncMarkdown('docs/DECLARATIVE_UI_SCHEMA.md', 'modders/declarative-ui.md')
+syncMarkdown('docs/HOOKING_AND_PERFORMANCE_RULES.md', 'modders/hooking-rules.md')
+syncMarkdown('docs/OFFSETS_AND_SIGNATURES.md', 'modders/offsets.md')
+
+syncMarkdown('docs/ARCHITECTURE.md', 'reference/architecture.md')
+syncMarkdown('docs/OFFSET_CATALOG.md', 'reference/offset-catalog.md')
+syncMarkdown('docs/MCP_SERVER.md', 'reference/mcp-server.md')
+
+// 3. Generate curated Player Guide & Downloads pages
+writePage(
+  'guide/getting-started.md',
+  `# Getting Started
+
+**Glorious Republic Mod Loader (GRML)** is a native C++20 mod loader, launcher, and pure-C SDK for **Workers & Resources: Soviet Republic** (\`SOVIET64.exe\` \`1.2.0.9+\`).
+
+## Quick Start
+
+1. Download the latest release from [Downloads](/guide/downloads) (or subscribe on Steam Workshop).
+2. Extract \`GloriousRepublicModLoader.exe\`, \`grml_runtime.dll\`, and \`grml_offsets.ini\` to any folder.
+3. Run \`GloriousRepublicModLoader.exe\`.
+4. Enable the mods you want (from Steam Workshop \`784150\`, \`plugins/\`, or \`workshop_wip/\`) and click **Launch WRSR**.
+5. Press **\`F9\`** in-game to open the **GRML Mod Settings** overlay.
+
+## Backwards Compatibility
+
+GRML loads all existing WRSR native mod formats out of the box:
+
+- \`*.grml.json\` (GRML native ABI)
+- Legacy \`*.rml.json\` manifests & **RML API v1** (\`RmlPluginQuery\` / \`RmlPluginLoad\`)
+- **TesmioLoader API v3/v4** (\`TsmPluginApiVersion\` / \`TsmPluginInit\` / \`TsmPluginStart\`)
+- Manifestless native DLLs & \`Local\\WRSR_ModOverlay_<PID>\` docking
+
+## Launcher & In-Game UI
+
+<div class="grml-gallery">
+  <figure>
+    <img src="/screenshots/01_mods.png" alt="GRML Launcher Mods View" />
+    <figcaption>Mod Manager with search, ABI badges, and compatibility checks</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/02_playlists.png" alt="GRML Playlists" />
+    <figcaption>Reusable mod Playlists</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/03_overrides.png" alt="GRML Asset Overrides" />
+    <figcaption>Non-destructive Media VFS Asset Overrides</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/04_save_inspector.png" alt="GRML Save Inspector" />
+    <figcaption>Save Inspector for missing Workshop IDs</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/08_offsets.png" alt="GRML Offsets & Signatures" />
+    <figcaption>Multi-version AOB Offsets & OTA Updates</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/09_ingame_overlay.jpg" alt="GRML In-Game F9 Overlay" />
+    <figcaption>In-Game F9 Settings Hub with live hook telemetry</figcaption>
+  </figure>
+</div>
+`
+)
+
+writePage(
+  'guide/downloads.md',
+  `# Downloads & Dev Builds
+
+## Stable Releases
+
+Download tagged releases from [GitHub Releases](https://github.com/ZydraHydra/GloriousRepublicModLoader/releases) or subscribe on [Steam Workshop (ID 3846999477)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846999477).
+
+## Automated Dev Build (\`main\`)
+
+Every push to \`main\` publishes the latest Windows x64 dev build directly to this GitHub Pages site:
+
+- **Download:** <a href="../GRML-dev-latest-win64.zip" download><code>GRML-dev-latest-win64.zip</code></a>
+- **Checksum:** <a href="../GRML-dev-latest-win64.zip.sha256" download><code>GRML-dev-latest-win64.zip.sha256</code></a>
+- **Changelog:** <a href="../changelog.txt" target="_blank"><code>changelog.txt</code></a>
+
+> [!WARNING]
+> Dev builds track \`main\` directly and may contain experimental changes. Back up your saves in \`media_soviet\\save\\\` before testing.
+`
+)
+
+console.log('[sync-docs] Synced documentation and assets into website/.')
