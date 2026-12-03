@@ -2,7 +2,7 @@
   <img src="src/launcher/ui/static/logo.png" width="112" alt="GRML Logo" />
   <h1>Glorious Republic Mod Loader (GRML)</h1>
   <p>
-    <strong>Version 2.1.1.1</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
+    <strong>Version 2.1.2</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
   </p>
   <p>
     <a href="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml"><img src="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml/badge.svg" alt="Build &amp; Release" /></a>

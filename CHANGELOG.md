@@ -1,5 +1,15 @@
 # Changelog
 
+## Glorious Republic Mod Loader (GRML) v2.1.2
+
+### Plugin Hook API & Runtime Defaults
+- **Auto-enabling `CreateHook` / `CreateApiHook` (`src/runtime/hook_manager.cpp`, `include/grml_api.h`, `docs/PLUGIN_SDK.md`):** Both `GrmlHookApi::CreateHook` and `GrmlHookApi::CreateApiHook` now immediately enable hooks on the non-chained `MH_CreateHook` path (matching chained hooks via `tryChainHook`), with `EnableHook` remaining idempotent (`MH_ERROR_ENABLED` returns `1`).
+- **Pre-menu loading screen enabled by default (`src/runtime/plugin_supervisor.cpp`, `src/launcher/ui/lib/stores/app.svelte.ts`):** `loading_screen` now defaults to enabled (`1`) unless explicitly disabled in `grml.ini`.
+
+### Offsets, Docs & Workshop Automation
+- **Building & field offsets (`config/grml_offsets.ini`):** Added `bld_max_workers_off` and `field_building_type` offsets for `1.2.0.9`.
+- **VitePress documentation site & Workshop mod scanner (`website/`, `.github/workflows/`):** Added the VitePress docs site (with `dev-build.json` metadata on Pages) and Workshop GRML mod review/tiering automation.
+
 ## Glorious Republic Mod Loader (GRML) v2.1.1.1
 
 ### Offsets & Workshop Metadata
