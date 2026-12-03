@@ -8,6 +8,7 @@
 #include "runtime/vfs_redirect.hpp"
 #include "runtime/config_registry.hpp"
 #include "common/ini_util.hpp"
+#include "common/jump_decode.hpp"
 #include "common/manifest.hpp"
 #include "common/offset_resolver.hpp"
 #include "common/pe_scanner.hpp"
@@ -664,6 +665,109 @@ uint16_t parseHotkeyVk(const std::string& rawName)
     return VK_F9;
 }
 
+// Guards C3DDLL64.dll's CWaveFile::ReadMMIO against 16-byte non-PCM fmt chunks
+// (e.g. WAVE_FORMAT_IEEE_FLOAT / wFormatTag=3 with cksize=16). Without this,
+// ReadMMIO reads 2 bytes past the fmt chunk into the 'data' header ('da'=0x6164)
+// as cbSize, and xaudio2_9.dll -> msvcrt!memcpy later reads past the sound
+// table vector and faults with 0xC0000005.
+void installC3dReadMmioGuard(const IniFile& offsetsIni)
+{
+    const std::string pat = offsetsIni.getString("signatures", "c3d_read_mmio_aob", "");
+    if (pat.empty()) return;
+
+    HMODULE hC3d = GetModuleHandleW(L"C3DDLL64.dll");
+    PeModuleInfo c3dPe{};
+    if (!hC3d || !inspectLoadedPe(reinterpret_cast<uint8_t*>(hC3d), c3dPe) ||
+        !c3dPe.textBase || c3dPe.textSize == 0) {
+        return;
+    }
+
+    void* sitePtr = nullptr;
+    std::vector<AobPatternRequest> reqs = {{"c3d_read_mmio_aob", pat, &sitePtr, false}};
+    const AobScanSummary sum = runSinglePassAobScan(c3dPe.textBase, c3dPe.textSize, reqs);
+    if (sum.uniqueMatches != 1 || !sitePtr) {
+        logger::logMessage(GRML_LOG_WARN, "AudioGuard",
+                           "Optional pattern 'c3d_read_mmio_aob' matched %zu time(s) in C3DDLL64.dll (expected 1) — skipped",
+                           reqs[0].matchCount);
+        return;
+    }
+
+    auto* const site = static_cast<uint8_t*>(sitePtr);
+    if (site[0] != 0x83 || site[1] != 0x7C || site[2] != 0x24 || site[4] != 0x10 ||
+        site[39] != 0x66 || site[40] != 0x83 || site[41] != 0x7C || site[42] != 0x24 ||
+        site[44] != 0x01 || site[45] != 0x75) {
+        logger::logMessage(GRML_LOG_WARN, "AudioGuard",
+                           "Unexpected instruction bytes at c3d_read_mmio_aob @ 0x%p — skipped", site);
+        return;
+    }
+
+    const uint8_t ckOff   = site[3];
+    const uint8_t tagOff  = site[43];
+    const int8_t  jneDisp = static_cast<int8_t>(site[46]);
+    uint8_t* const patchAt     = site + 39;
+    uint8_t* const pcmTarget   = site + 47;
+    uint8_t* const extraTarget = site + 47 + jneDisp;
+
+    constexpr size_t kStubSize = 25;
+    uint8_t* stub = grml::jump::allocNear(patchAt, 64);
+    if (!stub) {
+        logger::logMessage(GRML_LOG_WARN, "AudioGuard",
+                           "Failed to allocate near-RIP stub for C3DDLL64 ReadMMIO guard");
+        return;
+    }
+
+    const int64_t toStub  = reinterpret_cast<intptr_t>(stub) - reinterpret_cast<intptr_t>(patchAt + 5);
+    const int64_t toPcm   = reinterpret_cast<intptr_t>(pcmTarget) - reinterpret_cast<intptr_t>(stub + 20);
+    const int64_t toExtra = reinterpret_cast<intptr_t>(extraTarget) - reinterpret_cast<intptr_t>(stub + 25);
+    auto inRel32 = [](int64_t d) { return d >= INT32_MIN && d <= INT32_MAX; };
+    if (!inRel32(toStub) || !inRel32(toPcm) || !inRel32(toExtra)) {
+        VirtualFree(stub, 0, MEM_RELEASE);
+        logger::logMessage(GRML_LOG_WARN, "AudioGuard",
+                           "Near-RIP stub out of rel32 range for C3DDLL64 ReadMMIO guard");
+        return;
+    }
+
+    // [0..4]   83 7C 24 ckOff 10     cmp dword ptr [rsp+ckOff], 10h
+    stub[0] = 0x83; stub[1] = 0x7C; stub[2] = 0x24; stub[3] = ckOff; stub[4] = 0x10;
+    // [5..6]   76 08                 jbe pcm_path (+8 -> offset 15)
+    stub[5] = 0x76; stub[6] = 0x08;
+    // [7..12]  66 83 7C 24 tagOff 01 cmp word ptr [rsp+tagOff], 1
+    stub[7] = 0x66; stub[8] = 0x83; stub[9] = 0x7C; stub[10] = 0x24; stub[11] = tagOff; stub[12] = 0x01;
+    // [13..14] 75 05                 jne extra_path (+5 -> offset 20)
+    stub[13] = 0x75; stub[14] = 0x05;
+    // [15..19] E9 <toPcm>            jmp pcmTarget
+    const int32_t dPcm = static_cast<int32_t>(toPcm);
+    stub[15] = 0xE9;
+    std::memcpy(stub + 16, &dPcm, sizeof(dPcm));
+    // [20..24] E9 <toExtra>          jmp extraTarget
+    const int32_t dExtra = static_cast<int32_t>(toExtra);
+    stub[20] = 0xE9;
+    std::memcpy(stub + 21, &dExtra, sizeof(dExtra));
+
+    DWORD oldStubProt = 0;
+    VirtualProtect(stub, 64, PAGE_EXECUTE_READ, &oldStubProt);
+    FlushInstructionCache(GetCurrentProcess(), stub, kStubSize);
+
+    DWORD oldProt = 0;
+    if (!VirtualProtect(patchAt, 8, PAGE_EXECUTE_READWRITE, &oldProt)) {
+        VirtualFree(stub, 0, MEM_RELEASE);
+        logger::logMessage(GRML_LOG_WARN, "AudioGuard",
+                           "VirtualProtect failed for C3DDLL64 ReadMMIO guard @ 0x%p", patchAt);
+        return;
+    }
+    const int32_t dStub = static_cast<int32_t>(toStub);
+    patchAt[0] = 0xE9;
+    std::memcpy(patchAt + 1, &dStub, sizeof(dStub));
+    patchAt[5] = 0x90;
+    patchAt[6] = 0x90;
+    patchAt[7] = 0x90;
+    VirtualProtect(patchAt, 8, oldProt, &oldProt);
+    FlushInstructionCache(GetCurrentProcess(), patchAt, 8);
+
+    logger::logMessage(GRML_LOG_INFO, "AudioGuard",
+                       "Installed C3DDLL64 ReadMMIO cbSize guard @ 0x%p (stub 0x%p)", patchAt, stub);
+}
+
 } // namespace
 
 bool bootstrap(const std::filesystem::path& loaderRootDir)
@@ -681,6 +785,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     logCfg.loadFromFile(dataRoot / L"grml.ini");
     const int maxBackups = std::max(1, logCfg.getInt("general", "max_save_backups", 3));
     logger::init(dataRoot / L"grml.log", static_cast<size_t>(maxBackups) * 10);
+    g_prevExceptionFilter = SetUnhandledExceptionFilter(&grmlUnhandledExceptionFilter);
     logger::logMessage(GRML_LOG_INFO, "Core", "Glorious Republic Mod Loader (GRML v%s) starting...",
                        GRML_BUILD_VERSION);
 
@@ -698,6 +803,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     uint64_t offsetsIniHash = 0;
     offsets::loadMergedOffsetsIni(g_loaderRoot, dataRoot, generated::kEmbeddedGrmlOffsetsIni,
                                   offsetsIni, offsetsIniHash);
+    installC3dReadMmioGuard(offsetsIni);
 
     if (!g_gameSha256.empty()) {
         g_gameVersion = offsetsIni.getString("builds", g_gameSha256, "unknown");
@@ -814,8 +920,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
                            wideToUtf8(devOverrides.overridesRoot.wstring()).c_str());
     }
 
-    // Install centralized hooks, CrashGuard, Media VFS & DX11 F9 hub
-    g_prevExceptionFilter = SetUnhandledExceptionFilter(&grmlUnhandledExceptionFilter);
+    // Install centralized hooks, Media VFS & DX11 F9 hub
     g_hostApi.ui    = overlay::uiApi();
     g_hostApi.hooks = hooks::hookApi();
     vfs_redirect::install(dataRoot, g_gameExePath.parent_path(), devOverrides);
