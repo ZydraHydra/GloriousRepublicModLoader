@@ -94,6 +94,78 @@ int32_t tryChainHook(const char* pluginId, const char* hookName,
     return 1;
 }
 
+int32_t createAndEnableHook(
+    const char* pluginId,
+    const char* hookName,
+    const char* procName,
+    void*       target,
+    void*       detour,
+    void**      outOriginal)
+{
+    const int32_t chained = tryChainHook(pluginId, hookName, target, detour, outOriginal);
+    if (chained != 0) return chained > 0 ? 1 : 0;
+
+    const char* const pId   = pluginId ? pluginId : "?";
+    const char* const hName = hookName ? hookName : "?";
+
+    {
+        std::lock_guard lock(g_hookMutex);
+        if (hasTargetLocked(target)) {
+            if (procName) {
+                logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                                   "[%s] API hook '%s' (%s) refused: target 0x%p already owned (unrecognized modification)",
+                                   pId, hName, procName, target);
+            } else {
+                logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                                   "[%s] Hook '%s' refused: target 0x%p already owned (unrecognized modification)",
+                                   pId, hName, target);
+            }
+            return 0;
+        }
+    }
+
+    const MH_STATUS createSt = MH_CreateHook(target, detour, outOriginal);
+    if (createSt != MH_OK) {
+        if (procName) {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] MH_CreateHook('%s', %s) failed (%d)",
+                               pId, hName, procName, static_cast<int>(createSt));
+        } else {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] MH_CreateHook('%s', 0x%p) failed (%d)",
+                               pId, hName, target, static_cast<int>(createSt));
+        }
+        return 0;
+    }
+
+    const MH_STATUS enableSt = MH_EnableHook(target);
+    if (enableSt != MH_OK) {
+        MH_RemoveHook(target);
+        if (procName) {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] MH_EnableHook('%s', %s) failed (%d)",
+                               pId, hName, procName, static_cast<int>(enableSt));
+        } else {
+            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
+                               "[%s] MH_EnableHook('%s', 0x%p) failed (%d)",
+                               pId, hName, target, static_cast<int>(enableSt));
+        }
+        return 0;
+    }
+
+    recordHook(pluginId, hookName, target);
+    if (procName) {
+        logger::logMessage(GRML_LOG_INFO, "HookMgr",
+                           "[%s] Created and enabled API hook '%s' (%s) @ 0x%p",
+                           pId, hName, procName, target);
+    } else {
+        logger::logMessage(GRML_LOG_INFO, "HookMgr",
+                           "[%s] Created and enabled hook '%s' @ 0x%p",
+                           pId, hName, target);
+    }
+    return 1;
+}
+
 int32_t GRML_CALL apiCreateHook(
     const char* pluginId,
     const char* hookName,
@@ -103,34 +175,7 @@ int32_t GRML_CALL apiCreateHook(
 {
     if (!target || !detour || !outOriginal) return 0;
     ensureMinHookInitialized();
-
-    const int32_t chained = tryChainHook(pluginId, hookName, target, detour, outOriginal);
-    if (chained != 0) return chained > 0 ? 1 : 0;
-
-    {
-        std::lock_guard lock(g_hookMutex);
-        if (hasTargetLocked(target)) {
-            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                               "[%s] Hook '%s' refused: target 0x%p already owned (unrecognized modification)",
-                               pluginId ? pluginId : "?", hookName ? hookName : "?", target);
-            return 0;
-        }
-    }
-
-    const MH_STATUS st = MH_CreateHook(target, detour, outOriginal);
-    if (st != MH_OK) {
-        logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                           "[%s] MH_CreateHook('%s', 0x%p) failed (%d)",
-                           pluginId ? pluginId : "?", hookName ? hookName : "?",
-                           target, static_cast<int>(st));
-        return 0;
-    }
-
-    recordHook(pluginId, hookName, target);
-    logger::logMessage(GRML_LOG_INFO, "HookMgr",
-                       "[%s] Created hook '%s' @ 0x%p",
-                       pluginId ? pluginId : "?", hookName ? hookName : "?", target);
-    return 1;
+    return createAndEnableHook(pluginId, hookName, nullptr, target, detour, outOriginal);
 }
 
 int32_t GRML_CALL apiCreateApiHook(
@@ -160,34 +205,7 @@ int32_t GRML_CALL apiCreateApiHook(
         return 0;
     }
 
-    const int32_t chained = tryChainHook(pluginId, hookName, target, detour, outOriginal);
-    if (chained != 0) return chained > 0 ? 1 : 0;
-
-    {
-        std::lock_guard lock(g_hookMutex);
-        if (hasTargetLocked(target)) {
-            logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                               "[%s] API hook '%s' (%s) refused: target 0x%p already owned (unrecognized modification)",
-                               pluginId ? pluginId : "?", hookName ? hookName : "?",
-                               procName, target);
-            return 0;
-        }
-    }
-
-    const MH_STATUS st = MH_CreateHook(target, detour, outOriginal);
-    if (st != MH_OK) {
-        logger::logMessage(GRML_LOG_ERROR, "HookMgr",
-                           "[%s] MH_CreateHook('%s', %s) failed (%d)",
-                           pluginId ? pluginId : "?", hookName ? hookName : "?",
-                           procName, static_cast<int>(st));
-        return 0;
-    }
-
-    recordHook(pluginId, hookName, target);
-    logger::logMessage(GRML_LOG_INFO, "HookMgr",
-                       "[%s] Created API hook '%s' (%s) @ 0x%p",
-                       pluginId ? pluginId : "?", hookName ? hookName : "?", procName, target);
-    return 1;
+    return createAndEnableHook(pluginId, hookName, procName, target, detour, outOriginal);
 }
 
 int32_t GRML_CALL apiEnableHook(void* target)
@@ -211,7 +229,8 @@ int32_t GRML_CALL apiEnableHook(void* target)
             return 1;
         }
     }
-    return (MH_EnableHook(target) == MH_OK) ? 1 : 0;
+    const MH_STATUS st = MH_EnableHook(target);
+    return (st == MH_OK || st == MH_ERROR_ENABLED) ? 1 : 0;
 }
 
 int32_t GRML_CALL apiDisableHook(void* target)

@@ -213,6 +213,8 @@ struct GrmlHookApi {
     uint32_t abi_version;
     uint32_t struct_size;
 
+    /* Create and immediately enable an inline hook (or chain onto an existing
+     * hook at target). Returns 1 on success, 0 on failure. */
     int32_t (GRML_CALL* CreateHook)(
         const char* plugin_id,
         const char* hook_name,
@@ -220,6 +222,8 @@ struct GrmlHookApi {
         void*       detour,
         void**      out_original);
 
+    /* Resolve module_name!proc_name, then create and immediately enable the hook
+     * (or chain onto an existing hook). Returns 1 on success, 0 on failure. */
     int32_t (GRML_CALL* CreateApiHook)(
         const char*    plugin_id,
         const char*    hook_name,
@@ -228,6 +232,8 @@ struct GrmlHookApi {
         void*          detour,
         void**         out_original);
 
+    /* Re-enable a hook previously disabled with DisableHook. Safe no-op (returns 1)
+     * if the hook is already enabled. */
     int32_t (GRML_CALL* EnableHook)(void* target);
     int32_t (GRML_CALL* DisableHook)(void* target);
     int32_t (GRML_CALL* RemoveHook)(void* target);

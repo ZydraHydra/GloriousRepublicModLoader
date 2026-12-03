@@ -263,7 +263,7 @@ class AppStore {
 	chkWip = $state(true);
 	chkMenuStatus = $state(true);
 	chkSkipIntro = $state(true);
-	chkLoadingScreen = $state(false);
+	chkLoadingScreen = $state(true);
 	chkVfsEnabled = $state(true);
 	chkAutoBackupSaves = $state(true);
 	maxSaveBackups = $state(3);
@@ -363,7 +363,7 @@ class AppStore {
 		await i18n.init(gen.language, data.discovery?.gameLanguage ?? '');
 		this.chkMenuStatus = gen.show_menu_status !== '0';
 		this.chkSkipIntro = gen.skip_intro_logos !== '0';
-		this.chkLoadingScreen = gen.loading_screen === '1';
+		this.chkLoadingScreen = gen.loading_screen !== '0';
 		this.chkWorkshop = gen.scan_workshop !== '0';
 		this.chkWip = gen.scan_workshop_wip !== '0';
 		this.chkVfsEnabled = this.vfs.enabled !== false;

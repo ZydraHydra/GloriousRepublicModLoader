@@ -749,7 +749,7 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         const bool devOptions = grmlIni.getBool("general", "show_dev_settings", true) ||
                                 grmlIni.getBool("general", "dev_mode", false);
         overlay::setLoadingScreenConfig(
-            grmlIni.getBool("general", "loading_screen", false),
+            grmlIni.getBool("general", "loading_screen", true),
             grmlIni.getInt("general", "loading_screen_min_ms", 1500),
             grmlIni.getBool("general", "loading_screen_show_details", true),
             devOptions && grmlIni.getBool("general", "loading_screen_hold_menu", false));
