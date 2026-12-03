@@ -112,6 +112,17 @@ writePage(
 4. Enable the mods you want (from Steam Workshop \`784150\`, \`plugins/\`, or \`workshop_wip/\`) and click **Launch WRSR**.
 5. Press **\`F9\`** in-game to open the **GRML Mod Settings** overlay.
 
+### Linux / Steam (Proton)
+
+1. Extract \`GloriousRepublicModLoader.exe\`, \`grml_runtime.dll\`, and \`grml_offsets.ini\` into your **Workers & Resources: Soviet Republic** game folder (next to \`SOVIET64.exe\`).
+2. In Steam, right-click **Workers & Resources: Soviet Republic** → **Properties** → **General** → **Launch Options** and paste:
+   \`\`\`bash
+   WINEDLLOVERRIDES="grml_runtime=n,b" gamemoderun bash -c 'c=("$@"); c[-1]="$PWD/GloriousRepublicModLoader.exe"; exec "\${c[@]}"' _ %command%
+   \`\`\`
+   *(Remove \`gamemoderun\` if GameMode is not installed. If you keep GRML in another folder such as the Workshop directory, replace \`$PWD/GloriousRepublicModLoader.exe\` with the full path to \`GloriousRepublicModLoader.exe\`.)*
+3. Click **Play** in Steam — GRML will launch inside the game's Proton prefix (using your default browser if WebView2 is unavailable).
+   *(Thanks to [Chimera](https://steamcommunity.com/profiles/76561198081622776) for figuring out the Proton launch command!)*
+
 ## Backwards Compatibility
 
 GRML loads all existing WRSR native mod formats out of the box:

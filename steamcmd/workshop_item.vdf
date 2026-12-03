@@ -24,6 +24,11 @@
 [*] Turn on the mods you want, adjust their settings if needed, and click [b]Launch WRSR[/b] (or [b]Continue <SaveName>[/b] to jump straight into your latest save).
 [*] Press [b]F9[/b] anytime in-game to open [b]GRML Mod Settings[/b]!
 [/list]
+[b]Linux / Steam (Proton):[/b]
+Copy [code]GloriousRepublicModLoader.exe[/code], [code]grml_runtime.dll[/code], and [code]grml_offsets.ini[/code] into your WRSR game folder (next to [code]SOVIET64.exe[/code]), then set Steam [b]Launch Options[/b] to:
+[code]WINEDLLOVERRIDES="grml_runtime=n,b" gamemoderun bash -c 'c=("$@"); c[-1]="$PWD/GloriousRepublicModLoader.exe"; exec "${c[@]}"' _ %command%[/code]
+[i](Remove [code]gamemoderun[/code] if you don't use GameMode, or replace [code]$PWD/GloriousRepublicModLoader.exe[/code] with the full path to the Workshop folder's [code]GloriousRepublicModLoader.exe[/code]. Thanks to [url=https://steamcommunity.com/profiles/76561198081622776]Chimera[/url] for figuring this out!)[/i]
+
 All your settings, playlists, mod configs, and save backups live safely in [code]%LOCALAPPDATA%\GRML[/code], so Workshop updates never wipe your setup.
 
 [h1]Fewer Broken Mods After Game Updates[/h1]Normally, when *Workers & Resources* receives a patch, native DLL mods can stop working until every individual mod author updates their mod.

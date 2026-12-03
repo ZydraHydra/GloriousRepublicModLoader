@@ -2,7 +2,7 @@
   <img src="src/launcher/ui/static/logo.png" width="112" alt="GRML Logo" />
   <h1>Glorious Republic Mod Loader (GRML)</h1>
   <p>
-    <strong>Version 2.1.2</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
+    <strong>Version 2.1.2.1</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
   </p>
   <p>
     <a href="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml"><img src="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml/badge.svg" alt="Build &amp; Release" /></a>
@@ -65,6 +65,16 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
 3. Check the detected WRSR version in the top bar (if your game is in a custom location, set `SOVIET64.exe` under **Settings**).
 4. Enable the mods you want in **Mods** (and configure any optional packs in **Asset Overrides**).
 5. Click **▶ Launch WRSR** (or **▶ Continue `<SaveName>`** to load your latest save directly). Press **`F9`** (or your custom hotkey) in-game to open **GRML Mod Settings**.
+
+### Linux / Steam (Proton)
+1. Extract `GloriousRepublicModLoader.exe`, `grml_runtime.dll`, and `grml_offsets.ini` into your **Workers & Resources: Soviet Republic** game folder (next to `SOVIET64.exe`).
+2. In Steam, right-click **Workers & Resources: Soviet Republic** → **Properties** → **General** → **Launch Options** and set:
+   ```bash
+   WINEDLLOVERRIDES="grml_runtime=n,b" gamemoderun bash -c 'c=("$@"); c[-1]="$PWD/GloriousRepublicModLoader.exe"; exec "${c[@]}"' _ %command%
+   ```
+   *(If you don't use GameMode, remove `gamemoderun`. If GRML is in a different folder, replace `$PWD/GloriousRepublicModLoader.exe` with the full path to `GloriousRepublicModLoader.exe`.)*
+3. Click **Play** in Steam — GRML will launch automatically (falling back to your default browser if WebView2 isn't installed in the Proton prefix).
+   *(Thanks to [Chimera](https://steamcommunity.com/profiles/76561198081622776) for figuring out the Proton launch command!)*
 
 ### Where Your Data Is Stored
 All user files live in `%LOCALAPPDATA%\GRML`:

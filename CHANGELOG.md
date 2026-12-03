@@ -1,5 +1,10 @@
 # Changelog
 
+## Glorious Republic Mod Loader (GRML) v2.1.2.1
+
+### Documentation & Steam Workshop
+- **Linux / Steam (Proton) launch instructions (`README.md`, `website/`, `steamcmd/workshop_item.vdf`):** Documented the Steam Launch Options command (`WINEDLLOVERRIDES="grml_runtime=n,b" ...`) for running GRML under Proton on Linux, with credit to [Chimera](https://steamcommunity.com/profiles/76561198081622776).
+
 ## Glorious Republic Mod Loader (GRML) v2.1.2
 
 ### Plugin Hook API & Runtime Defaults
