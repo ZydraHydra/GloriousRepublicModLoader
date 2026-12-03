@@ -177,6 +177,7 @@ export interface DiagnosticsData {
 	exitedUnexpectedly: boolean;
 	crashDetected?: boolean;
 	lastLoadedSave?: string;
+	sessionTimestamp?: string;
 	logTail: string[];
 	suspects: CrashSuspect[];
 	checkedAt: string;
@@ -304,8 +305,11 @@ class AppStore {
 	checkingUpdate = $state(false);
 	offsetsOtaResult = $state<OffsetsOtaResult | null>(null);
 	updatingOffsets = $state(false);
+	modConfigVersion = $state(0);
 
 	private diagPollInFlight = false;
+	private reloadInFlight = false;
+	private lastSessionTimestamp: string | null = null;
 	private diagTimer: ReturnType<typeof setInterval> | null = null;
 	private getDiagAutoRefresh: () => boolean = () => false;
 	private latestSavePollInFlight = false;
@@ -335,9 +339,9 @@ class AppStore {
 		}
 	}
 
-	async fetchState() {
+	async fetchState(silent = false) {
 		const reqGen = ++this.stateGen;
-		this.setStatus(t('status.discovering'));
+		if (!silent) this.setStatus(t('status.discovering'));
 		const qs = this.gameExeInput.trim()
 			? `?game=${encodeURIComponent(this.gameExeInput.trim())}`
 			: '';
@@ -346,7 +350,7 @@ class AppStore {
 		// A newer fetchState() was issued while this one was in flight — drop it.
 		if (reqGen !== this.stateGen) return;
 		if (data.error) {
-			this.setStatus(`Error: ${data.error}`);
+			if (!silent) this.setStatus(`Error: ${data.error}`);
 			return;
 		}
 		this.discovery = data.discovery;
@@ -388,7 +392,29 @@ class AppStore {
 		this.mcpPort = Number.isFinite(parsedMcpPort) && parsedMcpPort > 0 && parsedMcpPort <= 65535 ? parsedMcpPort : 38420;
 		await this.fetchMcpInfo();
 
-		this.setStatus(t('status.loadedMods', { count: data.discovery?.mods?.length ?? 0 }));
+		if (!silent) {
+			this.setStatus(t('status.loadedMods', { count: data.discovery?.mods?.length ?? 0 }));
+		}
+	}
+
+	async reloadOnGameStateChange() {
+		if (this.reloadInFlight) return;
+		this.reloadInFlight = true;
+		try {
+			await this.fetchState(true);
+			this.modConfigVersion++;
+			await this.fetchLogFiles();
+			if (this.selectedLogName !== 'grml.log') {
+				await this.selectLog(this.selectedLogName);
+			}
+			if (this.savesData !== null) {
+				await this.fetchSaves();
+			}
+		} catch {
+			// ignore transient reload errors
+		} finally {
+			this.reloadInFlight = false;
+		}
 	}
 
 	async fetchMcpInfo() {
@@ -729,7 +755,11 @@ class AppStore {
 			const resp = await fetch(`/api/diagnostics${qs}`);
 			if (!resp.ok) return;
 			const data = (await resp.json()) as DiagnosticsData;
+			const prevRunning = this.diagData?.running;
+			const prevSessionTs = this.lastSessionTimestamp;
+			const nextSessionTs = data.sessionTimestamp ?? '';
 			this.diagData = data;
+			this.lastSessionTimestamp = nextSessionTs;
 			if (data.exitedUnexpectedly) {
 				this.launchWatchUntil = 0;
 				const crashItem = (data.suspects || []).find((s) => s.severity === 'crash');
@@ -740,6 +770,11 @@ class AppStore {
 					this.lastCrashSaveName = data.lastLoadedSave;
 					this.crashBannerVisible = true;
 				}
+			}
+			const runningChanged = prevRunning !== undefined && prevRunning !== data.running;
+			const sessionChanged = prevSessionTs !== null && nextSessionTs !== '' && prevSessionTs !== nextSessionTs;
+			if (runningChanged || sessionChanged) {
+				void this.reloadOnGameStateChange();
 			}
 		} catch {
 			// ignore transient poll error
@@ -752,11 +787,10 @@ class AppStore {
 		if (getAutoRefresh) this.getDiagAutoRefresh = getAutoRefresh;
 		if (this.diagTimer) return;
 		this.diagTimer = setInterval(() => {
-			if (shouldPollProcess(this.launchWatchUntil, this.diagData?.running)) {
-				this.pollDiagnostics(false, true);
-			} else if (this.activeView === 'diagnostics' && this.getDiagAutoRefresh()) {
-				this.pollDiagnostics(false, false);
-			}
+			// Poll process/session state every 5s so launches, exits, crashes,
+			// and in-game session updates trigger automatic reloads.
+			void shouldPollProcess;
+			this.pollDiagnostics(false, true);
 		}, 5000);
 	}
 

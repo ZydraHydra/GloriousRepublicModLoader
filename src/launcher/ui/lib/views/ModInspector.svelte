@@ -120,17 +120,23 @@
 		return `${c.section || 'settings'}::${c.key || idx}`;
 	}
 
+	let lastModId = '';
+
 	$effect(() => {
 		const curMod = mod;
 		if (!curMod) {
 			lastLoadedKey = '';
+			lastModId = '';
 			return;
 		}
-		const key = `${curMod.id}|${curMod.iniPath}`;
+		const key = `${curMod.id}|${curMod.iniPath}|${app.modConfigVersion}`;
 		if (key === lastLoadedKey) return;
 		lastLoadedKey = key;
-		inspectorTab = curMod.uiSchema ? 'schema' : 'raw';
-		descExpanded = false;
+		if (curMod.id !== lastModId) {
+			lastModId = curMod.id;
+			inspectorTab = curMod.uiSchema ? 'schema' : 'raw';
+			descExpanded = false;
+		}
 
 		if (!curMod.iniPath) {
 			iniData = { exists: false, sections: [], rawText: '' };

@@ -219,6 +219,18 @@ std::string readSessionLastSave(const std::filesystem::path& dataDir)
     return {};
 }
 
+std::string readSessionTimestamp(const std::filesystem::path& dataDir)
+{
+    std::string raw;
+    if (!grml::readFileBytesW(dataDir / L"grml_session.json", raw)) return {};
+    const auto parsed = grml::parseJson(raw);
+    if (!parsed || !parsed->isObject()) return {};
+    if (const auto* s = parsed->get("timestamp_utc")) {
+        return s->asString();
+    }
+    return {};
+}
+
 std::string findMostRecentSaveFolderFromGameDir(const std::filesystem::path& gameDir,
                                                 const std::filesystem::path& dataDir)
 {
@@ -1190,6 +1202,7 @@ void handleClient(SOCKET client)
         }
         const bool crashDetected = hasCrashGuard || exitedAfterLaunch || (werJson.find("\"found\":true") != std::string::npos);
         const std::string lastSave = crashDetected ? readSessionLastSave(dataDir) : std::string{};
+        const std::string sessionTs = readSessionTimestamp(dataDir);
         const std::string suspects = buildSuspectsJson(logs, werJson, g_cachedMods);
 
         SYSTEMTIME st{};
@@ -1218,6 +1231,7 @@ void handleClient(SOCKET client)
         resp += "\"exitedUnexpectedly\":" + std::string(exitedAfterLaunch ? "true" : "false") + ",";
         resp += "\"crashDetected\":" + std::string(crashDetected ? "true" : "false") + ",";
         resp += "\"lastLoadedSave\":\"" + grml::launcher_api::jsonEscape(lastSave) + "\",";
+        resp += "\"sessionTimestamp\":\"" + grml::launcher_api::jsonEscape(sessionTs) + "\",";
         resp += "\"logTail\":" + logJson + ",";
         resp += "\"suspects\":" + suspects + ",";
         resp += "\"werCrash\":" + (werJson.find("\"found\":true") != std::string::npos ? werJson : "null") + ",";
