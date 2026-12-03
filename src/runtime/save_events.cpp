@@ -416,7 +416,6 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
     }
 
     if (!isWrite && isZipSave &&
-        !g_isInGame.load(std::memory_order_acquire) &&
         !g_saveLoadInProgress.load(std::memory_order_acquire) &&
         !overlay::isSaveLoadActive()) {
         return h;
@@ -452,7 +451,6 @@ HANDLE WINAPI detourCreateFileW(LPCWSTR               lpFileName,
         if (hadPrevDir) {
             invokeUnloadCallbacks();
         }
-        g_wasInGame.store(true, std::memory_order_relaxed);
         invokeLoadCallbacks(saveDir);
         logger::logMessage(GRML_LOG_INFO, "SaveEvents",
                            isZipSave ? "Loaded zipped save detected (.zip)"
