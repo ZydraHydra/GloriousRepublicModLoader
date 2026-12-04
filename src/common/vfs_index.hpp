@@ -31,7 +31,9 @@ struct PackInfo {
     std::string  displayName;
     PackSource   source{PackSource::Local};
     std::wstring rootDir;
-    std::wstring zipPath;
+    std::wstring zipPath;                   // primary zip (first found) — display / back-compat
+    std::vector<std::wstring> zipPaths;     // every media .zip discovered (any depth)
+    std::vector<std::wstring> contentDirs;  // every media_soviet/ or override/ dir (any depth)
     bool         enabled{false};
     size_t       indexedFiles{0};
     size_t       totalFiles{0};

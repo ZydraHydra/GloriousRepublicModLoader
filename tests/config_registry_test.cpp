@@ -449,6 +449,53 @@ TEST(VfsIndex_DirIndexMarksSubdirAsDirectory)
     fs::remove_all(root);
 }
 
+TEST(VfsIndex_DiscoversNestedLayouts)
+{
+    auto root = fs::temp_directory_path() / "grml_test_vfs_nested";
+    fs::remove_all(root);
+    const fs::path loaderDir    = root / "loader";
+    const fs::path gameDir      = root / "game";
+    const fs::path overridesDir = loaderDir / "media_overrides";
+    fs::create_directories(gameDir);
+
+    // Layout A nested one level deep: <root>/MyMod/media_soviet/...
+    writeFile(overridesDir / "packNested" / "MyMod" / "media_soviet" /
+                  "buildings_types" / "incinerator_big.ini",
+              "[b]\nx=1\n");
+    // Layout B: override/ at the pack root.
+    writeFile(overridesDir / "packOverride" / "override" / "shaders" / "default_hdr.inix",
+              "shader\n");
+    // One pack mixing a top-level media_soviet/ and a deeper override/ wrapper.
+    writeFile(overridesDir / "packBoth" / "media_soviet" / "a.ini", "a\n");
+    writeFile(overridesDir / "packBoth" / "sub" / "override" / "b.ini", "b\n");
+    // A decoy folder that must NOT be treated as an override wrapper.
+    writeFile(overridesDir / "packNested" / "MyMod" / "docs" / "readme.txt", "hi\n");
+
+    writeFile(loaderDir / "grml_vfs.ini",
+              "[settings]\nenabled = 1\n"
+              "[Priority]\n"
+              "0 = local:packNested\n"
+              "1 = local:packOverride\n"
+              "2 = local:packBoth\n"
+              "[Enabled]\n"
+              "local:packNested = 1\n"
+              "local:packOverride = 1\n"
+              "local:packBoth = 1\n");
+
+    auto& vfs = grml::vfs::VfsIndex::get();
+    vfs.build(loaderDir, gameDir, false, {}, overridesDir);
+
+    const auto& map = vfs.map();
+    EXPECT(map.find(std::wstring(L"media_soviet\\buildings_types\\incinerator_big.ini")) != map.end());
+    EXPECT(map.find(std::wstring(L"media_soviet\\shaders\\default_hdr.inix")) != map.end());
+    EXPECT(map.find(std::wstring(L"media_soviet\\a.ini")) != map.end());
+    EXPECT(map.find(std::wstring(L"media_soviet\\b.ini")) != map.end());
+    // The decoy docs/readme.txt lives outside any wrapper and must be ignored.
+    EXPECT(map.find(std::wstring(L"media_soviet\\docs\\readme.txt")) == map.end());
+
+    fs::remove_all(root);
+}
+
 int main()
 {
     std::printf("Running config registry tests...\n");

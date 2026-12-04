@@ -171,8 +171,10 @@ bool parseCentralDirectoryHandle(HANDLE hFile, uint64_t fileSize, std::vector<Zi
     return parseCentralDirectoryBuffer(cd.data(), cd.size(), outEntries);
 }
 
-// Extracts normalized "media_soviet\..." relative path if entry belongs to media_soviet/ or override/
-// (at archive root or nested inside a top-level folder like "ModPack/media_soviet/...").
+// Extracts normalized "media_soviet\..." relative path if the entry contains a
+// media_soviet/ or override/ wrapper segment at ANY depth (archive root, inside
+// one top-level folder, or nested deeper e.g. "MyMod/v1/media_soviet/...".
+// "media_soviet" is preferred over "override" when both appear.
 bool extractMediaRelPath(const std::string& entryName, std::wstring& outRelWide)
 {
     if (entryName.empty() || entryName.back() == '/' || entryName.back() == '\\') {
@@ -198,26 +200,35 @@ bool extractMediaRelPath(const std::string& entryName, std::wstring& outRelWide)
         return false;
     }
 
-    size_t tailStart = std::string::npos;
-    auto checkPrefix = [&](size_t offset) -> bool {
-        if (norm.compare(offset, 13, "media_soviet/") == 0) {
-            tailStart = offset + 13;
-            return true;
+    // Returns the index just past the first segment equal to `name`, or npos.
+    auto findWrapper = [&](std::string_view name) -> size_t {
+        size_t start = 0;
+        for (;;) {
+            const size_t slash = norm.find('/', start);
+            const size_t end   = (slash == std::string::npos) ? norm.size() : slash;
+            if (end > start && norm.compare(start, end - start, name) == 0) {
+                return end;
+            }
+            if (slash == std::string::npos) {
+                break;
+            }
+            start = slash + 1;
         }
-        if (norm.compare(offset, 9, "override/") == 0) {
-            tailStart = offset + 9;
-            return true;
-        }
-        return false;
+        return std::string::npos;
     };
 
-    if (!checkPrefix(0)) {
-        const size_t firstSlash = norm.find('/');
-        if (firstSlash == std::string::npos || !checkPrefix(firstSlash + 1)) {
-            return false;
-        }
+    size_t tailStart = findWrapper("media_soviet");
+    if (tailStart == std::string::npos) {
+        tailStart = findWrapper("override");
     }
-
+    if (tailStart == std::string::npos) {
+        return false;
+    }
+    // The wrapper must be followed by a separator and at least one path segment.
+    if (tailStart >= norm.size() || norm[tailStart] != '/') {
+        return false;
+    }
+    ++tailStart;
     if (tailStart >= norm.size()) {
         return false;
     }
