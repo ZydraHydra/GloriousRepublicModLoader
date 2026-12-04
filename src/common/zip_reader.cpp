@@ -39,96 +39,59 @@ struct ZipEntryMeta {
     uint32_t    localHeaderOffset{0};
 };
 
-// Reads the entire ZIP file into memory (override packs are small texture/shader/ini archives)
-bool readWholeFile(const std::wstring& path, std::vector<uint8_t>& out, uint64_t& outSize, uint64_t& outMtime)
+// Reads a byte range [offset, offset + len) from an open file handle into out.
+// Used to stream only the ZIP central directory / individual entry payloads so
+// multi-gigabyte workshop archives (e.g. a 691 MB media_soviet.zip) never have
+// to be loaded into memory in full.
+bool readRange(HANDLE hFile, uint64_t offset, size_t len, std::vector<uint8_t>& out)
 {
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE) {
+    out.resize(len);
+    if (len == 0) {
+        return true;
+    }
+    LARGE_INTEGER li{};
+    li.QuadPart = static_cast<LONGLONG>(offset);
+    if (!SetFilePointerEx(hFile, li, nullptr, FILE_BEGIN)) {
         return false;
     }
-
-    LARGE_INTEGER fileSize{};
-    FILETIME      writeTime{};
-    if (!GetFileSizeEx(hFile, &fileSize) || fileSize.QuadPart <= 0 ||
-        fileSize.QuadPart > 512LL * 1024LL * 1024LL ||
-        !GetFileTime(hFile, nullptr, nullptr, &writeTime)) {
-        CloseHandle(hFile);
-        return false;
-    }
-
-    outSize  = static_cast<uint64_t>(fileSize.QuadPart);
-    outMtime = (static_cast<uint64_t>(writeTime.dwHighDateTime) << 32) | writeTime.dwLowDateTime;
-
-    out.resize(static_cast<size_t>(outSize));
     size_t totalRead = 0;
-    while (totalRead < out.size()) {
-        const DWORD chunk = static_cast<DWORD>((std::min)(out.size() - totalRead, size_t{64 * 1024 * 1024}));
+    while (totalRead < len) {
+        const DWORD chunk = static_cast<DWORD>((std::min)(len - totalRead, size_t{64 * 1024 * 1024}));
         DWORD       got   = 0;
         if (!ReadFile(hFile, out.data() + totalRead, chunk, &got, nullptr) || got == 0) {
-            CloseHandle(hFile);
             return false;
         }
         totalRead += got;
     }
-
-    CloseHandle(hFile);
     return true;
 }
 
-bool parseCentralDirectory(const uint8_t* data, size_t size, std::vector<ZipEntryMeta>& outEntries)
+// Parses central-directory records from a buffer that begins exactly at the
+// first central-directory header (cdOffset) and spans cdSize bytes.
+bool parseCentralDirectoryBuffer(const uint8_t* cd, size_t cdSize, std::vector<ZipEntryMeta>& outEntries)
 {
-    if (size < 22) {
-        return false;
-    }
-
-    // Locate End of Central Directory (0x06054b50) scanning backwards
-    const size_t minOff = (size > 65557) ? (size - 65557) : 0;
-    size_t       eocd   = SIZE_MAX;
-    for (size_t i = size - 22;; --i) {
-        if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x05 && data[i + 3] == 0x06) {
-            const uint16_t commentLen = readU16(data + i + 20);
-            if (i + 22 + commentLen == size) {
-                eocd = i;
-                break;
-            }
-        }
-        if (i == minOff) {
-            break;
-        }
-    }
-    if (eocd == SIZE_MAX) {
-        return false;
-    }
-
-    const uint16_t totalEntries = readU16(data + eocd + 10);
-    const uint32_t cdSize       = readU32(data + eocd + 12);
-    const uint32_t cdOffset     = readU32(data + eocd + 16);
-    if (static_cast<uint64_t>(cdOffset) + cdSize > eocd) {
-        return false;
-    }
-
-    outEntries.reserve(totalEntries);
-    size_t pos = cdOffset;
-    const size_t cdEnd = static_cast<size_t>(cdOffset) + cdSize;
+    outEntries.clear();
+    outEntries.reserve(1024);
+    size_t pos = 0;
+    const size_t cdEnd = cdSize;
     while (pos + 46 <= cdEnd) {
-        if (readU32(data + pos) != 0x02014B50u) {
+        if (readU32(cd + pos) != 0x02014B50u) {
             break;
         }
-        const uint16_t method    = readU16(data + pos + 10);
-        const uint32_t compSize  = readU32(data + pos + 20);
-        const uint32_t uncompSz  = readU32(data + pos + 24);
-        const uint16_t nameLen   = readU16(data + pos + 28);
-        const uint16_t extraLen  = readU16(data + pos + 30);
-        const uint16_t commLen   = readU16(data + pos + 32);
-        const uint32_t localOff  = readU32(data + pos + 42);
+        const uint16_t method    = readU16(cd + pos + 10);
+        const uint32_t compSize  = readU32(cd + pos + 20);
+        const uint32_t uncompSz  = readU32(cd + pos + 24);
+        const uint16_t nameLen   = readU16(cd + pos + 28);
+        const uint16_t extraLen  = readU16(cd + pos + 30);
+        const uint16_t commLen   = readU16(cd + pos + 32);
+        const uint32_t localOff  = readU32(cd + pos + 42);
 
         if (pos + 46 + nameLen + extraLen + commLen > cdEnd) {
             break;
         }
 
         ZipEntryMeta meta;
-        meta.name.assign(reinterpret_cast<const char*>(data + pos + 46), nameLen);
+        meta.name.assign(reinterpret_cast<const char*>(cd + pos + 46), nameLen);
         meta.method            = method;
         meta.compSize          = compSize;
         meta.uncompSize        = uncompSz;
@@ -138,6 +101,74 @@ bool parseCentralDirectory(const uint8_t* data, size_t size, std::vector<ZipEntr
         pos += 46 + nameLen + extraLen + commLen;
     }
     return !outEntries.empty();
+}
+
+// Locates the End Of Central Directory record (0x06054b50) within a buffer that
+// ends at the end of the archive, returning its offset via outEocd.
+bool findEocd(const uint8_t* data, size_t size, size_t& outEocd)
+{
+    if (size < 22) {
+        return false;
+    }
+    const size_t minOff = (size > 65557) ? (size - 65557) : 0;
+    for (size_t i = size - 22;; --i) {
+        if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x05 && data[i + 3] == 0x06) {
+            const uint16_t commentLen = readU16(data + i + 20);
+            if (i + 22 + commentLen == size) {
+                outEocd = i;
+                return true;
+            }
+        }
+        if (i == minOff) {
+            break;
+        }
+    }
+    return false;
+}
+
+// Parses the central directory from a fully-mapped archive buffer.
+bool parseCentralDirectory(const uint8_t* data, size_t size, std::vector<ZipEntryMeta>& outEntries)
+{
+    size_t eocd = 0;
+    if (!findEocd(data, size, eocd)) {
+        return false;
+    }
+    const uint32_t cdSize   = readU32(data + eocd + 12);
+    const uint32_t cdOffset = readU32(data + eocd + 16);
+    if (static_cast<uint64_t>(cdOffset) + cdSize > eocd) {
+        return false;
+    }
+    return parseCentralDirectoryBuffer(data + cdOffset, cdSize, outEntries);
+}
+
+// Parses the central directory from an open handle by reading only the EOCD
+// tail and the central-directory bytes (never the whole archive). This lets the
+// scanner handle arbitrarily large media_soviet.zip packs (e.g. 691 MB) that
+// exceed the old whole-file read cap.
+bool parseCentralDirectoryHandle(HANDLE hFile, uint64_t fileSize, std::vector<ZipEntryMeta>& outEntries)
+{
+    if (fileSize < 22) {
+        return false;
+    }
+    const uint64_t tailLen = (std::min<uint64_t>)(fileSize, 65557);
+    std::vector<uint8_t> tail;
+    if (!readRange(hFile, fileSize - tailLen, static_cast<size_t>(tailLen), tail)) {
+        return false;
+    }
+    size_t eocd = 0;
+    if (!findEocd(tail.data(), tail.size(), eocd)) {
+        return false;
+    }
+    const uint32_t cdSize   = readU32(tail.data() + eocd + 12);
+    const uint32_t cdOffset = readU32(tail.data() + eocd + 16);
+    if (static_cast<uint64_t>(cdOffset) + cdSize > fileSize) {
+        return false;
+    }
+    std::vector<uint8_t> cd;
+    if (!readRange(hFile, cdOffset, cdSize, cd)) {
+        return false;
+    }
+    return parseCentralDirectoryBuffer(cd.data(), cd.size(), outEntries);
 }
 
 // Extracts normalized "media_soviet\..." relative path if entry belongs to media_soviet/ or override/
@@ -553,13 +584,21 @@ void collectCachedFiles(const std::wstring& baseDir,
 
 size_t countMediaEntries(const std::wstring& zipPath)
 {
-    std::vector<uint8_t> data;
-    uint64_t             sz = 0, mt = 0;
-    if (!readWholeFile(zipPath, data, sz, mt)) {
+    HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    LARGE_INTEGER fsz{};
+    if (!GetFileSizeEx(hFile, &fsz) || fsz.QuadPart <= 0) {
+        CloseHandle(hFile);
         return 0;
     }
     std::vector<ZipEntryMeta> entries;
-    if (!parseCentralDirectory(data.data(), data.size(), entries)) {
+    const bool ok = parseCentralDirectoryHandle(hFile, static_cast<uint64_t>(fsz.QuadPart), entries);
+    CloseHandle(hFile);
+    if (!ok) {
         return 0;
     }
     size_t count = 0;
@@ -576,19 +615,19 @@ bool extractMediaEntries(const std::wstring& zipPath,
                          const std::wstring& cacheDir,
                          std::vector<std::pair<std::wstring, std::wstring>>& outFiles)
 {
-    HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hFile == INVALID_HANDLE_VALUE) {
         return false;
     }
     LARGE_INTEGER fsz{};
     FILETIME      ft{};
-    const bool    statOk = GetFileSizeEx(hFile, &fsz) && GetFileTime(hFile, nullptr, nullptr, &ft);
-    CloseHandle(hFile);
-    if (!statOk) {
+    const bool statOk = GetFileSizeEx(hFile, &fsz) && GetFileTime(hFile, nullptr, nullptr, &ft);
+    if (!statOk || fsz.QuadPart <= 0) {
+        CloseHandle(hFile);
         return false;
     }
-
     const uint64_t curSize  = static_cast<uint64_t>(fsz.QuadPart);
     const uint64_t curMtime = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
 
@@ -608,21 +647,23 @@ bool extractMediaEntries(const std::wstring& zipPath,
             CloseHandle(hStamp);
             if (std::string_view(buf, got) == expectedStamp) {
                 collectCachedFiles(cacheDir + L"\\media_soviet", L"media_soviet", outFiles);
+                CloseHandle(hFile);
                 return !outFiles.empty();
             }
         }
     }
 
-    std::vector<uint8_t> data;
-    uint64_t             sz = 0, mt = 0;
-    if (!readWholeFile(zipPath, data, sz, mt)) {
-        return false;
-    }
     std::vector<ZipEntryMeta> entries;
-    if (!parseCentralDirectory(data.data(), data.size(), entries)) {
+    if (!parseCentralDirectoryHandle(hFile, curSize, entries)) {
+        CloseHandle(hFile);
         return false;
     }
 
+    // Stream one entry at a time: read its local header, then only its compressed
+    // payload, inflate, and write. This keeps peak memory proportional to the
+    // largest single entry instead of the whole (possibly multi-GB) archive.
+    std::vector<uint8_t> localHdr;
+    std::vector<uint8_t> payload;
     std::vector<uint8_t> decomp;
     size_t extractedCount = 0;
     for (const auto& e : entries) {
@@ -630,26 +671,25 @@ bool extractMediaEntries(const std::wstring& zipPath,
         if (!extractMediaRelPath(e.name, relKey)) {
             continue;
         }
-        if (static_cast<uint64_t>(e.localHeaderOffset) + 30 > data.size() ||
-            readU32(data.data() + e.localHeaderOffset) != 0x04034B50u) {
+        if (!readRange(hFile, e.localHeaderOffset, 30, localHdr) ||
+            readU32(localHdr.data()) != 0x04034B50u) {
             continue;
         }
-        const uint16_t lNameLen  = readU16(data.data() + e.localHeaderOffset + 26);
-        const uint16_t lExtraLen = readU16(data.data() + e.localHeaderOffset + 28);
-        const size_t   dataStart = static_cast<size_t>(e.localHeaderOffset) + 30 + lNameLen + lExtraLen;
-        if (dataStart + e.compSize > data.size()) {
+        const uint16_t lNameLen  = readU16(localHdr.data() + 26);
+        const uint16_t lExtraLen = readU16(localHdr.data() + 28);
+        const uint64_t dataStart = static_cast<uint64_t>(e.localHeaderOffset) + 30 + lNameLen + lExtraLen;
+        if (dataStart + e.compSize > curSize ||
+            !readRange(hFile, dataStart, e.compSize, payload)) {
             continue;
         }
 
-        const uint8_t* payload    = data.data() + dataStart;
-        const uint8_t* writePtr   = nullptr;
-        size_t         writeLen   = 0;
-
+        const uint8_t* writePtr = nullptr;
+        size_t         writeLen = 0;
         if (e.method == 0) {
-            writePtr = payload;
+            writePtr = payload.data();
             writeLen = e.compSize;
         } else if (e.method == 8) {
-            if (!inflateDeflate(payload, e.compSize, e.uncompSize, decomp)) {
+            if (!inflateDeflate(payload.data(), e.compSize, e.uncompSize, decomp)) {
                 // inflate failed for entry
                 continue;
             }
@@ -665,6 +705,7 @@ bool extractMediaEntries(const std::wstring& zipPath,
             ++extractedCount;
         }
     }
+    CloseHandle(hFile);
 
     if (extractedCount > 0) {
         writeWholeFile(stampPath, reinterpret_cast<const uint8_t*>(expectedStamp), std::strlen(expectedStamp));
