@@ -55,6 +55,30 @@
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
+      "publishedfileid": "3849854694",
+      "title": "WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694",
+      "preview_url": "https://images.steamusercontent.com/ugc/17604376250408578509/EBB408CAD7DBD3B664980F9269947DFC98556B7D/",
+      "short_description": "[h1]Comrade, Mechanize the LPG \u2014 No More Manual Field Labor![/h1]Tired of clicking every newly built vanilla or Workshop field just to set its worker slots to\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": true,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1796252527,
+      "time_updated": 1796255439,
+      "subscriptions": 37,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3849919149",
       "title": "VEB Klangwerk: Unlimited Music (GRML)",
       "author_steamid": "76561198076551181",
@@ -277,30 +301,6 @@
       "time_created": 1795734168,
       "time_updated": 1796242509,
       "subscriptions": 46,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3849854694",
-      "title": "WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694",
-      "preview_url": "https://images.steamusercontent.com/ugc/17604376250408578509/EBB408CAD7DBD3B664980F9269947DFC98556B7D/",
-      "short_description": "[h1]Comrade, Mechanize the LPG \u2014 No More Manual Field Labor![/h1]Tired of clicking every newly built vanilla or Workshop field just to set its worker slots to\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader"
-      ],
-      "requires_grml": false,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1796252527,
-      "time_updated": 1796255439,
-      "subscriptions": 37,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
