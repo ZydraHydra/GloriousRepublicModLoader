@@ -13,6 +13,7 @@
 #include "common/manifest.hpp"
 #include "common/offset_resolver.hpp"
 #include "common/pe_scanner.hpp"
+#include "common/thread_suspend.hpp"
 #include "common/ui_schema.hpp"
 #include "embedded_grml_offsets.hpp"
 #include "grml_api.h"
@@ -569,12 +570,21 @@ void installMenuStatusTag(const std::string& wideFmtUtf8, uint16_t overlayVk)
         return;
     }
 
-    DWORD codeProt = 0;
-    if (VirtualProtect(dispPtr, 4, PAGE_EXECUTE_READWRITE, &codeProt)) {
-        const int32_t d32 = static_cast<int32_t>(newDelta);
-        std::memcpy(dispPtr, &d32, 4);
-        FlushInstructionCache(GetCurrentProcess(), dispPtr, 4);
-        VirtualProtect(dispPtr, 4, codeProt, &codeProt);
+    bool patched = false;
+    {
+        // Freeze other threads so the main thread cannot execute the version-tag
+        // LEA while its 32-bit displacement is rewritten.
+        grml::SuspendOtherThreads frozen;
+        DWORD codeProt = 0;
+        if (VirtualProtect(dispPtr, 4, PAGE_EXECUTE_READWRITE, &codeProt)) {
+            const int32_t d32 = static_cast<int32_t>(newDelta);
+            std::memcpy(dispPtr, &d32, 4);
+            FlushInstructionCache(GetCurrentProcess(), dispPtr, 4);
+            VirtualProtect(dispPtr, 4, codeProt, &codeProt);
+            patched = true;
+        }
+    }
+    if (patched) {
         logger::logMessage(GRML_LOG_INFO, "MenuStatus", "Patched main-menu version tag safely (| GRML %s)",
                            GRML_BUILD_VERSION);
     }
@@ -750,20 +760,29 @@ void installC3dReadMmioGuard(const IniFile& offsetsIni)
     FlushInstructionCache(GetCurrentProcess(), stub, kStubSize);
 
     DWORD oldProt = 0;
-    if (!VirtualProtect(patchAt, 8, PAGE_EXECUTE_READWRITE, &oldProt)) {
+    const int32_t dStub = static_cast<int32_t>(toStub);
+    bool patched = false;
+    {
+        // Freeze the game's other threads so no audio thread can execute the
+        // ReadMMIO prologue while we overwrite it with the guard jump.
+        grml::SuspendOtherThreads frozen;
+        if (VirtualProtect(patchAt, 8, PAGE_EXECUTE_READWRITE, &oldProt)) {
+            patchAt[0] = 0xE9;
+            std::memcpy(patchAt + 1, &dStub, sizeof(dStub));
+            patchAt[5] = 0x90;
+            patchAt[6] = 0x90;
+            patchAt[7] = 0x90;
+            VirtualProtect(patchAt, 8, oldProt, &oldProt);
+            FlushInstructionCache(GetCurrentProcess(), patchAt, 8);
+            patched = true;
+        }
+    }
+    if (!patched) {
         VirtualFree(stub, 0, MEM_RELEASE);
         logger::logMessage(GRML_LOG_WARN, "AudioGuard",
                            "VirtualProtect failed for C3DDLL64 ReadMMIO guard @ 0x%p", patchAt);
         return;
     }
-    const int32_t dStub = static_cast<int32_t>(toStub);
-    patchAt[0] = 0xE9;
-    std::memcpy(patchAt + 1, &dStub, sizeof(dStub));
-    patchAt[5] = 0x90;
-    patchAt[6] = 0x90;
-    patchAt[7] = 0x90;
-    VirtualProtect(patchAt, 8, oldProt, &oldProt);
-    FlushInstructionCache(GetCurrentProcess(), patchAt, 8);
 
     logger::logMessage(GRML_LOG_INFO, "AudioGuard",
                        "Installed C3DDLL64 ReadMMIO cbSize guard @ 0x%p (stub 0x%p)", patchAt, stub);
@@ -1222,12 +1241,21 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         const uint32_t jeOff = static_cast<uint32_t>(offsetsIni.getInt("signatures", "intro_skip_je_off", 24));
         auto* patchAddr = static_cast<uint8_t*>(introSkipSite) + jeOff;
         if (patchAddr[0] == 0x74 && patchAddr[1] == 0x38) {
-            DWORD oldProt = 0;
-            if (VirtualProtect(patchAddr, 2, PAGE_EXECUTE_READWRITE, &oldProt)) {
-                patchAddr[0] = 0x90;
-                patchAddr[1] = 0x90;
-                VirtualProtect(patchAddr, 2, oldProt, &oldProt);
-                FlushInstructionCache(GetCurrentProcess(), patchAddr, 2);
+            bool patched = false;
+            {
+                // Freeze other threads so the main thread cannot execute the
+                // intro-gate branch while its first two bytes are rewritten.
+                grml::SuspendOtherThreads frozen;
+                DWORD oldProt = 0;
+                if (VirtualProtect(patchAddr, 2, PAGE_EXECUTE_READWRITE, &oldProt)) {
+                    patchAddr[0] = 0x90;
+                    patchAddr[1] = 0x90;
+                    VirtualProtect(patchAddr, 2, oldProt, &oldProt);
+                    FlushInstructionCache(GetCurrentProcess(), patchAddr, 2);
+                    patched = true;
+                }
+            }
+            if (patched) {
                 logger::logMessage(GRML_LOG_INFO, "IntroSkip",
                                    "Patched intro logo timer gate @ 0x%p (devlogo/publogo skipped)", patchAddr);
             }

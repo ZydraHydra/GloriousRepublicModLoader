@@ -8,6 +8,7 @@
 #include "runtime/ui_host.hpp"
 #include "runtime/vfs_redirect.hpp"
 #include "common/ini_util.hpp"
+#include "common/thread_suspend.hpp"
 #include "common/vfs_index.hpp"
 #include "common/zip_reader.hpp"
 
@@ -1259,10 +1260,15 @@ bool patchModuleIat(HMODULE hMod, const char* dllName, const char* funcName, voi
             const auto* byName = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + thunkOrig->u1.AddressOfData);
             if (std::strcmp(reinterpret_cast<const char*>(byName->Name), funcName) != 0) continue;
             DWORD oldProt = 0;
-            if (!VirtualProtect(&thunkIat->u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &oldProt)) return false;
-            if (outOrig) *outOrig = reinterpret_cast<void*>(thunkIat->u1.Function);
-            thunkIat->u1.Function = reinterpret_cast<ULONG_PTR>(detour);
-            VirtualProtect(&thunkIat->u1.Function, sizeof(ULONG_PTR), oldProt, &oldProt);
+            {
+                // Freeze other threads for the (atomic) IAT slot write so a
+                // concurrent caller cannot observe a half-updated pointer.
+                grml::SuspendOtherThreads frozen;
+                if (!VirtualProtect(&thunkIat->u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &oldProt)) return false;
+                if (outOrig) *outOrig = reinterpret_cast<void*>(thunkIat->u1.Function);
+                thunkIat->u1.Function = reinterpret_cast<ULONG_PTR>(detour);
+                VirtualProtect(&thunkIat->u1.Function, sizeof(ULONG_PTR), oldProt, &oldProt);
+            }
             return true;
         }
     }

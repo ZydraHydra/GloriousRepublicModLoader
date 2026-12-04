@@ -237,6 +237,39 @@ static void renderQuickLaunchOverlay()
     ui::submitFrame();
 }
 
+// Minimal fullscreen cover shown during a normal launch when the full loading
+// screen is disabled, so it is obvious GRML is still loading mods rather than
+// the game looking like a hang. The cover also keeps the menu input gated
+// (isLoadingScreenActive) until every plugin is ready.
+static void renderModsLoadingOverlay()
+{
+    g_loadingScreenActive.store(true, std::memory_order_relaxed);
+
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+    ImGui::GetIO().MouseDrawCursor = true;
+
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImDrawList* bg    = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilled(
+        vp->WorkPos,
+        ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y),
+        IM_COL32(6, 7, 10, 235));
+
+    const float cx = vp->WorkPos.x + vp->WorkSize.x * 0.5f;
+    const float cy = vp->WorkPos.y + vp->WorkSize.y * 0.5f;
+
+    const char* title = "LOADING MODS...";
+    if (ImFont* bold = ui::fontBold()) ImGui::PushFont(bold);
+    const ImVec2 ts = ImGui::CalcTextSize(title);
+    bg->AddText(ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f),
+                IM_COL32(232, 196, 118, 255), title);
+    if (ui::fontBold()) ImGui::PopFont();
+
+    ui::submitFrame();
+}
+
 void renderLoadingScreen()
 {
     const bool closed    = g_loadingScreenClosed.load(std::memory_order_relaxed);
@@ -251,6 +284,8 @@ void renderLoadingScreen()
     if (!g_loadingScreenEnabled.load(std::memory_order_relaxed)) {
         if (save_events::hasPendingAutoLoad()) {
             renderQuickLaunchOverlay();
+        } else if (!isPluginsReady()) {
+            renderModsLoadingOverlay();
         } else {
             g_loadingScreenActive.store(false, std::memory_order_relaxed);
         }
