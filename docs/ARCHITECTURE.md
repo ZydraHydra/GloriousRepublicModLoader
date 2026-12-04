@@ -33,7 +33,7 @@ grml_runtime.dll (src/runtime/, injected into SOVIET64.exe)
 | View file | Nav label | Purpose |
 |---|---|---|
 | `ModsView.svelte` | Mods | Enable/disable plugins, version badges, dependency & offset checks, user load-order reordering (↑/↓, persisted to `grml.ini [load_order]`) |
-| `PlaylistsView.svelte` | Playlists | Save/restore mod selection presets |
+| `PlaylistsView.svelte` | Playlists | Save/restore mod selection, load order, and priority presets |
 | `OverridesView.svelte` | Asset Overrides | Media VFS pack priority & conflict inspection |
 | `SaveInspectorView.svelte` | Save Inspector | Scan saves, spot missing Workshop IDs, direct-to-save launch |
 | `DiagnosticsView.svelte` | Diagnostics & Logs | Live grml.log, crash attribution, one-click mod disable |

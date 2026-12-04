@@ -2,6 +2,11 @@
 
 ## Glorious Republic Mod Loader (GRML) v2.1.2.1
 
+### Playlists & Load Order
+- **Per-playlist mod load order (`grml_playlists.json`, `PlaylistsView.svelte`, `http_server.cpp`, `mcp_server.cpp`):** Snapshotting or updating a playlist now captures the current enabled mod load order (`loadOrder`), displays `#1`, `#2`, ... order numbers in the expanded mod list, and restores `[load_order]` in `grml.ini` on **Solo** and MCP `apply_playlist`.
+- **Deterministic playlist priority & `Order Active` badge:** Playlists can be reordered with `▲` / `▼` controls (`action: "reorder"` in `POST /api/playlists`); toggling or bulk-applying playlists merges `loadOrder` top-to-bottom (`#1` wins on overlapping mods), with an **Order Active** badge indicating which playlist's order is currently in effect.
+- **Clean `[load_order]` replacement (`src/launcher/main.cpp`):** `saveConfigFromJson()` now clears `[load_order]` before writing a new `loadOrder` array so stale ranks from previous playlists or removed mods do not linger.
+
 ### Documentation & Steam Workshop
 - **Linux / Steam (Proton) launch instructions (`README.md`, `website/`, `steamcmd/workshop_item.vdf`):** Documented the Steam Launch Options command (`WINEDLLOVERRIDES="grml_runtime=n,b" ...`) for running GRML under Proton on Linux, with credit to [Chimera](https://steamcommunity.com/profiles/76561198081622776).
 
