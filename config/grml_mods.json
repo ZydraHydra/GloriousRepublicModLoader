@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-02 17:35:47 UTC",
+  "last_scanned_utc": "2026-12-04 06:44:27 UTC",
   "mods": [
     {
       "publishedfileid": "3848369206",
@@ -18,6 +18,7 @@
         "keyword:Glorious Republic Mod Loader"
       ],
       "requires_grml": false,
+      "support_tier": "compatible",
       "status": "verified",
       "in_collection": false,
       "tags": [
@@ -25,9 +26,8 @@
       ],
       "time_created": 1795999603,
       "time_updated": 1796172799,
-      "subscriptions": 84,
-      "first_seen_utc": "2026-12-02 17:35:47 UTC",
-      "support_tier": "compatible"
+      "subscriptions": 121,
+      "first_seen_utc": "2026-12-02 17:35:47 UTC"
     },
     {
       "publishedfileid": "3849443768",
@@ -35,7 +35,7 @@
       "author_steamid": "76561198076551181",
       "author_name": "ZydraHydra",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768",
-      "preview_url": "https://images.steamusercontent.com/ugc/17499014279570849975/6B5A3889620DA1E87377A40186F4F35DA6ABF22C/",
+      "preview_url": "https://images.steamusercontent.com/ugc/11673282466348786982/24D6846532C853D391C8BB8B3BFE94A3E28EC577/",
       "short_description": "[h1]Comrade, Western Family Parcels Are Crossing the Border![/h1][b]Westpaket[/b] ([i]FamilyRemittances[/i]) models the Cold War GDR dynamic of Western family\u2026",
       "match_reasons": [
         "keyword:GRML",
@@ -43,14 +43,265 @@
         "required_item"
       ],
       "requires_grml": true,
+      "support_tier": "compatible",
       "status": "verified",
       "in_collection": false,
-      "tags": [],
+      "tags": [
+        "Script"
+      ],
       "time_created": 1796185653,
-      "time_updated": 1796185653,
-      "subscriptions": 12,
-      "first_seen_utc": "2026-12-02 17:14:38 UTC",
-      "support_tier": "compatible"
+      "time_updated": 1796246871,
+      "subscriptions": 28,
+      "first_seen_utc": "2026-12-02 17:14:38 UTC"
+    },
+    {
+      "publishedfileid": "3845533384",
+      "title": "WRSR Tweaks: Customs Price Limits (Buy & Sell)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384",
+      "preview_url": "https://images.steamusercontent.com/ugc/11426996316109089395/818FCC19C3D13AC26F8A2F6A5BBFC519E5836125/",
+      "short_description": "[h1]Hello, Comrade![/h1]Are capitalist oil barons charging ruinous prices for fuel while your Distribution Offices happily swipe the Republic's treasury dry? A\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795570064,
+      "time_updated": 1796242522,
+      "subscriptions": 143,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3845944617",
+      "title": "WRSR Tweaks: Customs Loading Speed (0.25x\u2013100x)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617",
+      "preview_url": "https://images.steamusercontent.com/ugc/12867590662487880059/FA857BECEA362F78B852BD7B089B03238F380252/",
+      "short_description": "[h1]Hello, Comrade![/h1]Are loyal dumpers and tanker trucks backed up three kilometers down the highway waiting for sleepy border clerks to shovel gravel or pu\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795642353,
+      "time_updated": 1796242503,
+      "subscriptions": 174,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3845998630",
+      "title": "WRSR Tweaks: Distribution Office Fill Limits",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845998630",
+      "preview_url": "https://images.steamusercontent.com/ugc/10882973918357449236/EE16405D6850F83105B8723B32E91DEE53AC1858/",
+      "short_description": "[h1]Comrade, Stop Wasting Diesel![/h1]Do your glorious Distribution Offices keep dispatching trucks barely a quarter full, burning precious fuel to haul a whee\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795651759,
+      "time_updated": 1796242511,
+      "subscriptions": 163,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846041311",
+      "title": "WRSR Tweaks: Construction Office Vehicle Sizing",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311",
+      "preview_url": "https://images.steamusercontent.com/ugc/15070214541825418159/3CEE5BFADA5497DB1651B91AC202E2174B6D3EAB/",
+      "short_description": "[h1]Comrade, Stop Sending 12t Dumpers for Two Wheelbarrows of Gravel![/h1]Do your Construction Offices keep dispatching massive 12-tonne trucks for 1.8 tonnes\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795660420,
+      "time_updated": 1796242500,
+      "subscriptions": 180,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846052185",
+      "title": "WRSR Tweaks: Tech Services Dispatch Thresholds",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846052185",
+      "preview_url": "https://images.steamusercontent.com/ugc/18326175812412347967/BD94942BF2BFF634F48DF2A3391732BB7E8114B1/",
+      "short_description": "[h1]Comrade, Stop Sending Snowplows Out for a 1% Dusting of Snow![/h1]Do your Technical Services snowplows burn fuel clearing roads at 0.4% snow while your den\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795662819,
+      "time_updated": 1796242507,
+      "subscriptions": 143,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846054095",
+      "title": "WRSR Tweaks: Multi-Bay Station Entry (No Queues)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095",
+      "preview_url": "https://images.steamusercontent.com/ugc/9507475614704699418/447494DC808FCE8AEE9756990FDB56B922B55279/",
+      "short_description": "[h1]Comrade, Stop Queuing Trucks Single-File Outside Empty Multi-Bay Stations![/h1]In vanilla WRSR, multi-bay cargo stations, depots, bus platforms, and Custom\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795663216,
+      "time_updated": 1796242522,
+      "subscriptions": 535,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846322975",
+      "title": "WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975",
+      "preview_url": "https://images.steamusercontent.com/ugc/9550602168813493461/C2671CEB0F32733A4183C15DE1CEB7BAEF45137C/",
+      "short_description": "[h1]Comrade, Accelerate Your Five-Year Plan Without Tanking FPS![/h1]Tired of waiting 20 minutes in Fast Forward (>>) while your starter town builds\u2014or watchin\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795713650,
+      "time_updated": 1796266084,
+      "subscriptions": 238,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846470422",
+      "title": "WRSR Tweaks: Media Redirector (Non-Destructive VFS)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846470422",
+      "preview_url": "https://images.steamusercontent.com/ugc/12681243983547729714/49ED92C58C8A7636B93616F1C794EF3492575867/",
+      "short_description": "[h1]Comrade, Override media_soviet\\ Files Without Ever Touching Vanilla Data![/h1]Tired of backing up and overwriting core files inside [i]media_soviet\\[/i] ev\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795734168,
+      "time_updated": 1796242509,
+      "subscriptions": 46,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3849854694",
+      "title": "WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694",
+      "preview_url": "https://images.steamusercontent.com/ugc/17604376250408578509/EBB408CAD7DBD3B664980F9269947DFC98556B7D/",
+      "short_description": "[h1]Comrade, Mechanize the LPG \u2014 No More Manual Field Labor![/h1]Tired of clicking every newly built vanilla or Workshop field just to set its worker slots to\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1796252527,
+      "time_updated": 1796255439,
+      "subscriptions": 37,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3849919149",
+      "title": "VEB Klangwerk: Unlimited Music (GRML)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149",
+      "preview_url": "https://images.steamusercontent.com/ugc/16203114836011230454/C4FE2990AF48E03975F7D0D4396153B256BDAB76/",
+      "short_description": "[h1]Comrade, Break the 32-Track Limit Without Overwriting Your Music Mods![/h1]In vanilla WRSR, the engine hardcodes only 32 in-game tracks ([i]track2.xwma[/i]\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1796265340,
+      "time_updated": 1796313093,
+      "subscriptions": 15,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
 }
