@@ -6,6 +6,31 @@
   "last_scanned_utc": "2026-12-04 06:44:27 UTC",
   "mods": [
     {
+      "publishedfileid": "3845533384",
+      "title": "WRSR Tweaks: Customs Price Limits (Buy & Sell)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384",
+      "preview_url": "https://images.steamusercontent.com/ugc/11426996316109089395/818FCC19C3D13AC26F8A2F6A5BBFC519E5836125/",
+      "short_description": "[h1]Hello, Comrade![/h1]Are capitalist oil barons charging ruinous prices for fuel while your Distribution Offices happily swipe the Republic's treasury dry? A\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795570064,
+      "time_updated": 1796242522,
+      "subscriptions": 143,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3845944617",
       "title": "WRSR Tweaks: Customs Loading Speed (0.25x\u2013100x)",
       "author_steamid": "76561198076551181",
@@ -226,31 +251,6 @@
       "time_created": 1796265340,
       "time_updated": 1796313093,
       "subscriptions": 15,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3845533384",
-      "title": "WRSR Tweaks: Customs Price Limits (Buy & Sell)",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384",
-      "preview_url": "https://images.steamusercontent.com/ugc/11426996316109089395/818FCC19C3D13AC26F8A2F6A5BBFC519E5836125/",
-      "short_description": "[h1]Hello, Comrade![/h1]Are capitalist oil barons charging ruinous prices for fuel while your Distribution Offices happily swipe the Republic's treasury dry? A\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader",
-        "required_item"
-      ],
-      "requires_grml": true,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1795570064,
-      "time_updated": 1796242522,
-      "subscriptions": 143,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
