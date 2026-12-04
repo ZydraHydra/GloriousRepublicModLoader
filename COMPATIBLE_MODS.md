@@ -10,18 +10,18 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 ---
 
-## Verified Mods (2)
+## Verified Mods (3)
 
 | Mod | Author | Support | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | :---: | ---: |
 | [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | Compatible | Mentioned | 2026-12-02 | 121 |
 | [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 28 |
+| [VEB Klangwerk: Unlimited Music (GRML)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 15 |
 
-## Newly Discovered / Pending Review (10)
+## Newly Discovered / Pending Review (9)
 
 | Mod | Author | Detection | Updated |
 | :--- | :--- | :--- | :---: |
-| [VEB Klangwerk: Unlimited Music (GRML)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-03 |
 | [WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-03 |
 | [WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader` | 2026-12-02 |
 | [WRSR Tweaks: Customs Price Limits (Buy & Sell)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |

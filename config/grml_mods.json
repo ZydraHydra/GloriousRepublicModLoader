@@ -55,6 +55,31 @@
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
+      "publishedfileid": "3849919149",
+      "title": "VEB Klangwerk: Unlimited Music (GRML)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149",
+      "preview_url": "https://images.steamusercontent.com/ugc/16203114836011230454/C4FE2990AF48E03975F7D0D4396153B256BDAB76/",
+      "short_description": "[h1]Comrade, Break the 32-Track Limit Without Overwriting Your Music Mods![/h1]In vanilla WRSR, the engine hardcodes only 32 in-game tracks ([i]track2.xwma[/i]\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": true,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1796265340,
+      "time_updated": 1796313093,
+      "subscriptions": 15,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3845533384",
       "title": "WRSR Tweaks: Customs Price Limits (Buy & Sell)",
       "author_steamid": "76561198076551181",
@@ -276,31 +301,6 @@
       "time_created": 1796252527,
       "time_updated": 1796255439,
       "subscriptions": 37,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3849919149",
-      "title": "VEB Klangwerk: Unlimited Music (GRML)",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149",
-      "preview_url": "https://images.steamusercontent.com/ugc/16203114836011230454/C4FE2990AF48E03975F7D0D4396153B256BDAB76/",
-      "short_description": "[h1]Comrade, Break the 32-Track Limit Without Overwriting Your Music Mods![/h1]In vanilla WRSR, the engine hardcodes only 32 in-game tracks ([i]track2.xwma[/i]\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader",
-        "required_item"
-      ],
-      "requires_grml": true,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1796265340,
-      "time_updated": 1796313093,
-      "subscriptions": 15,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
