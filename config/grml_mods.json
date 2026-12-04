@@ -6,6 +6,31 @@
   "last_scanned_utc": "2026-12-04 06:44:27 UTC",
   "mods": [
     {
+      "publishedfileid": "3845944617",
+      "title": "WRSR Tweaks: Customs Loading Speed (0.25x\u2013100x)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617",
+      "preview_url": "https://images.steamusercontent.com/ugc/12867590662487880059/FA857BECEA362F78B852BD7B089B03238F380252/",
+      "short_description": "[h1]Hello, Comrade![/h1]Are loyal dumpers and tanker trucks backed up three kilometers down the highway waiting for sleepy border clerks to shovel gravel or pu\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795642353,
+      "time_updated": 1796242503,
+      "subscriptions": 174,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3846041311",
       "title": "WRSR Tweaks: Construction Office Vehicle Sizing",
       "author_steamid": "76561198076551181",
@@ -226,31 +251,6 @@
       "time_created": 1795570064,
       "time_updated": 1796242522,
       "subscriptions": 143,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3845944617",
-      "title": "WRSR Tweaks: Customs Loading Speed (0.25x\u2013100x)",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617",
-      "preview_url": "https://images.steamusercontent.com/ugc/12867590662487880059/FA857BECEA362F78B852BD7B089B03238F380252/",
-      "short_description": "[h1]Hello, Comrade![/h1]Are loyal dumpers and tanker trucks backed up three kilometers down the highway waiting for sleepy border clerks to shovel gravel or pu\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader",
-        "required_item"
-      ],
-      "requires_grml": true,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1795642353,
-      "time_updated": 1796242503,
-      "subscriptions": 174,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
