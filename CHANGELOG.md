@@ -4,7 +4,8 @@
 
 ### Playlists & Load Order
 - **Per-playlist mod load order (`grml_playlists.json`, `PlaylistsView.svelte`, `http_server.cpp`, `mcp_server.cpp`):** Snapshotting or updating a playlist now captures the current enabled mod load order (`loadOrder`), displays `#1`, `#2`, ... order numbers in the expanded mod list, and restores `[load_order]` in `grml.ini` on **Solo** and MCP `apply_playlist`.
-- **Deterministic playlist priority & `Order Active` badge:** Playlists can be reordered with `▲` / `▼` controls (`action: "reorder"` in `POST /api/playlists`); toggling or bulk-applying playlists merges `loadOrder` top-to-bottom (`#1` wins on overlapping mods), with an **Order Active** badge indicating which playlist's order is currently in effect.
+- **Deterministic playlist priority & `Order Active` badge:** Playlists can be reordered with `▲` / `▼` controls (`action: "reorder"` in `POST /api/playlists`); toggling, bulk-applying, reordering or deleting playlists recomputes `[load_order]` from the playlists that remain active, top-to-bottom (`#1` wins on overlapping mods). Mods not covered by an active playlist keep their manifest default order, and when no playlist is active the existing order is left untouched. An **Order Active** badge marks the playlists whose order is currently in effect.
+- **Playlist delete is metadata-only (`src/launcher/ui/lib/views/PlaylistsView.svelte`):** deleting a playlist only removes its record from `grml_playlists.json`. It never edits `[plugins]` or another playlist's `enabledIds` / `loadOrder`, so mods shared with lists you keep stay enabled; the load order is then recomputed from the surviving active playlists.
 - **Clean `[load_order]` replacement (`src/launcher/main.cpp`):** `saveConfigFromJson()` now clears `[load_order]` before writing a new `loadOrder` array so stale ranks from previous playlists or removed mods do not linger.
 
 ### Documentation & Steam Workshop

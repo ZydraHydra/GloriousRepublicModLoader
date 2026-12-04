@@ -289,8 +289,8 @@
 							</div>
 						</div>
 						<div class="ov-pack-actions">
-							<Button size="sm" disabled={idx === 0} onclick={(e) => { e.stopPropagation(); movePack(idx, -1); }}>↑</Button>
-							<Button size="sm" disabled={idx + 1 >= app.vfs.packs.length} onclick={(e) => { e.stopPropagation(); movePack(idx, 1); }}>↓</Button>
+							<Button size="sm" disabled={idx === 0} onclick={(e) => { e.stopPropagation(); movePack(idx, -1); }}>▲</Button>
+							<Button size="sm" disabled={idx + 1 >= app.vfs.packs.length} onclick={(e) => { e.stopPropagation(); movePack(idx, 1); }}>▼</Button>
 						</div>
 					</div>
 

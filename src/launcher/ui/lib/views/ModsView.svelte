@@ -345,13 +345,13 @@
 								disabled={hasActiveFilter || (enabledIndex.get(mod.id) ?? 0) === 0}
 								title={hasActiveFilter ? t('loadOrder.clearFiltersTip') : t('loadOrder.moveUp')}
 								onclick={(e) => { e.stopPropagation(); moveMod(mod.id, -1); }}
-							>↑</Button>
+							>▲</Button>
 							<Button
 								size="sm"
 								disabled={hasActiveFilter || (enabledIndex.get(mod.id) ?? 0) >= enabledCount - 1}
 								title={hasActiveFilter ? t('loadOrder.clearFiltersTip') : t('loadOrder.moveDown')}
 								onclick={(e) => { e.stopPropagation(); moveMod(mod.id, 1); }}
-							>↓</Button>
+							>▼</Button>
 						</div>
 					</div>
 				{/if}

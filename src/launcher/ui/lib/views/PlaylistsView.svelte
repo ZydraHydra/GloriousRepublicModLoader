@@ -272,21 +272,25 @@
 		return expected.length === actual.length && expected.every((id, i) => id === actual[i]);
 	}
 
-	// Deterministic priority merge: walks active playlists top-to-bottom so #1
-	// wins on any overlapping mod ID, then appends remaining enabled mods.
-	async function mergeLoadOrderFromActivePlaylists(): Promise<boolean> {
+	// Recomputes the effective [load_order] from the playlists that are still
+	// active (every one of their mods currently enabled). Playlist display order
+	// is the priority: #1 wins on overlapping mods. Mods that no active playlist
+	// covers are left unranked so they keep their manifest default order, and if
+	// no playlist is active at all nothing is written: the existing order (hand
+	// dragged or inherited) stays exactly as the user left it, and an empty
+	// [load_order] still means the normal automatic order.
+	async function recomputeActiveLoadOrder(): Promise<boolean> {
 		if (!app.discovery) return false;
-		const enabledSet = new Set(app.discovery.mods.filter((m) => m.enabled && !m.blocked).map((m) => m.id));
+		const enabledSet = new Set(
+			app.discovery.mods.filter((m) => m.enabled && !m.blocked).map((m) => m.id)
+		);
 		const merged: string[] = [];
 		const seen = new Set<string>();
-		let hasOrderedActive = false;
 
 		for (const pl of app.playlists) {
 			if (!pl.loadOrder || pl.loadOrder.length === 0) continue;
 			const matched = getPlaylistMods(pl);
-			const active = matched.length > 0 && matched.every((m) => m.enabled);
-			if (!active) continue;
-			hasOrderedActive = true;
+			if (matched.length === 0 || !matched.every((m) => m.enabled)) continue;
 			for (const id of pl.loadOrder) {
 				if (enabledSet.has(id) && !seen.has(id)) {
 					seen.add(id);
@@ -294,13 +298,7 @@
 				}
 			}
 		}
-		if (!hasOrderedActive) return false;
-		for (const id of getCurrentEnabledOrderedIds()) {
-			if (!seen.has(id)) {
-				seen.add(id);
-				merged.push(id);
-			}
-		}
+		if (merged.length === 0) return false;
 		return app.applyLoadOrder(merged);
 	}
 
@@ -316,7 +314,7 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ action: 'reorder', names: next.map((p) => p.name) })
 		});
-		await mergeLoadOrderFromActivePlaylists();
+		await recomputeActiveLoadOrder();
 		await app.fetchState();
 	}
 
@@ -332,7 +330,7 @@
 			}
 		}
 		await app.saveGrmlIni();
-		await mergeLoadOrderFromActivePlaylists();
+		await recomputeActiveLoadOrder();
 		await app.fetchState();
 		app.setStatus(
 			t(enable ? 'playlists.enabledStatus' : 'playlists.disabledStatus', {
@@ -350,8 +348,14 @@
 			m.enabled = targetSet.has(m.id) && !m.blocked;
 		}
 		await app.saveGrmlIni();
+		// Solo uses this playlist's own order only; with no saved order the
+		// existing order is left untouched (auto order when none was ever set).
 		if (pl.loadOrder && pl.loadOrder.length > 0) {
-			await app.applyLoadOrder(pl.loadOrder);
+			const enabledSet = new Set(
+				app.discovery.mods.filter((m) => m.enabled && !m.blocked).map((m) => m.id)
+			);
+			const soloOrder = pl.loadOrder.filter((id) => enabledSet.has(id));
+			if (soloOrder.length > 0) await app.applyLoadOrder(soloOrder);
 		}
 		await app.fetchState();
 		app.setStatus(t('playlists.soloStatus', { name: pl.name }));
@@ -375,7 +379,7 @@
 			}
 		}
 		await app.saveGrmlIni();
-		await mergeLoadOrderFromActivePlaylists();
+		await recomputeActiveLoadOrder();
 		await app.fetchState();
 		app.setStatus(
 			t(enable ? 'playlists.bulkEnabledStatus' : 'playlists.bulkDisabledStatus', {
@@ -394,7 +398,11 @@
 		const next = { ...selectedMap };
 		delete next[name];
 		selectedMap = next;
+		// Deleting only removes the record from grml_playlists.json. The order is
+		// then recomputed from the playlists that are still active; if none is,
+		// the current load order is left exactly as the user had it.
 		await app.fetchState();
+		if (await recomputeActiveLoadOrder()) await app.fetchState();
 	}
 
 	async function deleteSelected() {
@@ -407,6 +415,7 @@
 		});
 		selectedMap = {};
 		await app.fetchState();
+		if (await recomputeActiveLoadOrder()) await app.fetchState();
 		app.setStatus(t('playlists.deletedSelectedStatus', { count: names.length }));
 	}
 </script>
