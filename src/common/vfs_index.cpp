@@ -537,7 +537,7 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
             // normalized key (legacy) or the original source path (current).
             const bool inAllowlist =
                 enabledFiles.find(pf.key) != enabledFiles.end() ||
-                enabledFiles.find(pf.origin) != enabledFiles.end();
+                enabledFiles.find(wideToUtf8(toLowerWide(f.origin))) != enabledFiles.end();
             pf.enabled = pack.enabled && (!perFileAllowlist || inAllowlist);
             pack.files.push_back(std::move(pf));
         }
@@ -548,7 +548,7 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         for (auto& f : files) {
             if (perFileAllowlist &&
                 enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end() &&
-                enabledFiles.find(wideToUtf8(f.origin)) == enabledFiles.end()) {
+                enabledFiles.find(wideToUtf8(toLowerWide(f.origin))) == enabledFiles.end()) {
                 continue;  // not in allowlist (neither by key nor by origin)
             }
 

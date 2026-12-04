@@ -533,6 +533,38 @@ TEST(VfsIndex_DiscoversNestedLayouts)
     fs::remove_all(root);
 }
 
+TEST(VfsIndex_AllowlistMatchesOriginCaseInsensitively)
+{
+    auto root = fs::temp_directory_path() / "grml_test_vfs_case";
+    fs::remove_all(root);
+    const fs::path loaderDir    = root / "loader";
+    const fs::path gameDir      = root / "game";
+    const fs::path overridesDir = loaderDir / "media_overrides";
+    fs::create_directories(gameDir);
+
+    // Layout B (override/) with an uppercase file name. Its normalized VFS key
+    // is "media_soviet\mixedcase.ini", but its ORIGINAL path is
+    // "override\MixedCase.INI" — so only the origin (not the key) can match.
+    writeFile(overridesDir / "packCase" / "override" / "MixedCase.INI", "x\n");
+
+    // The allowlist is stored lowercased (as readBareSectionKeys does on a
+    // round-trip), so it holds "override\mixedcase.ini".
+    writeFile(loaderDir / "grml_vfs.ini",
+              "[settings]\nenabled = 1\n"
+              "[Priority]\n0 = local:packCase\n"
+              "[Enabled]\nlocal:packCase = 1\n"
+              "[EnabledFiles]\noverride\\mixedcase.ini\n");
+
+    auto& vfs = grml::vfs::VfsIndex::get();
+    vfs.build(loaderDir, gameDir, false, {}, overridesDir);
+
+    // The file must be indexed despite the case difference between the
+    // original-case origin and the lowercased allowlist entry.
+    EXPECT(vfs.map().find(std::wstring(L"media_soviet\\mixedcase.ini")) != vfs.map().end());
+
+    fs::remove_all(root);
+}
+
 int main()
 {
     std::printf("Running config registry tests...\n");
