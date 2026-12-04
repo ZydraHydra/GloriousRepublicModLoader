@@ -38,12 +38,18 @@
 	},
 	"nav": {
 		"playlists": "Playlists",
-		"mods": "Mods",
-		"overrides": "Asset Overrides",
+		"plugins": "Plugins",
+		"gameAssets": "Game Assets",
 		"saves": "Save Inspector",
 		"offsets": "Offsets & Signatures",
 		"diagnostics": "Diagnostics & Logs",
 		"schemaHelp": "External Mod UI Guide",
+		"playlistActiveTip": "{count} active playlist(s)",
+		"assetsActiveTip": "{count} enabled asset pack(s)",
+		"group": {
+			"library": "Library",
+			"system": "System"
+		},
 		"settings": "Settings"
 	},
 	"status": {
@@ -51,7 +57,7 @@
 		"errorPrefix": "Error: {error}",
 		"loadedMods": "Loaded {count} mod(s).",
 		"savedGrmlIni": "Saved grml.ini.",
-		"savedVfsIni": "Saved Asset Overrides (grml_vfs.ini).",
+		"savedVfsIni": "Saved Game Assets (grml_vfs.ini).",
 		"scanningSaves": "Scanning WRSR saves...",
 		"saveScanFailed": "Save scan failed: {error}",
 		"scannedSaves": "Scanned {count} save(s).",
@@ -201,13 +207,13 @@
 		"deletedSelectedStatus": "Deleted {count} playlist(s)."
 	},
 	"overrides": {
-		"title": "Asset Overrides (Media VFS)",
+		"title": "Game Assets (Media VFS)",
 		"summaryBadge": "{packs} pack(s) · {files} file(s) · {conflicts} conflict(s)",
 		"reloadPacks": "↻ Reload Packs",
-		"reloadedStatus": "Reloaded Asset Override packs.",
+		"reloadedStatus": "Reloaded Game Asset packs.",
 		"description": "Non-destructive virtual filesystem redirection for <code>media_soviet\\</code> and <code>override\\</code> folders or <code>.zip</code> packs. Higher packs (#1) win on file collisions.",
 		"packsSection": "Override Packs & Priority Order",
-		"noPacks": "No asset override packs found in <code>&lt;GameDir&gt;\\media_overrides\\</code> or Steam Workshop <code>media_soviet/override</code> folders.",
+		"noPacks": "No game asset packs found in <code>&lt;GameDir&gt;\\media_overrides\\</code> or Steam Workshop <code>media_soviet/override</code> folders.",
 		"packFiles": "{indexed}/{total} file(s)",
 		"packConflicts": "{count} conflict(s)",
 		"workshopLink": "Workshop ↗",
@@ -223,7 +229,7 @@
 		"noMatchingFiles": "No files match your filter.",
 		"fileConflict": "conflict",
 		"conflictsSection": "File Conflict Inspector",
-		"noConflicts": "No asset override conflicts detected across enabled packs.",
+		"noConflicts": "No game asset conflicts detected across enabled packs.",
 		"winner": "Winner:",
 		"overridden": "Overridden:"
 	},
@@ -361,8 +367,10 @@
 		"checkFailedBadge": "Check failed",
 		"checkUpdatesBtn": "Check for Updates",
 		"devModeLabel": "Developer Mode (Shared Path Overrides)",
-		"devModeActiveBadge": "Active",
 		"devModeTip": "Redirect savegames, Steam Workshop (<code>784150</code>), <code>workshop_wip</code>, and <code>media_overrides</code> to shared folders regardless of which <code>SOVIET64.exe</code> copy is launched (<code>dev_mode</code> in <code>grml.ini</code>).",
+		"devModeActiveBadge": "Active",
+		"devWarningTitle": "Developer options",
+		"devWarning": "These options bypass the normal launch path. Pointing the savegame, Workshop, or media folders at the wrong place can stop the game from starting or make existing saves appear to be gone, and hook profiling costs frame time in-game. Change them only if you know exactly what you are doing.",
 		"loadingScreenHoldMenuLabel": "Hold Loading Screen Open (Debug)",
 		"loadingScreenLabel": "Show Loading Screen on Startup",
 		"loadingScreenTip": "Shows the GRML pre-menu loading screen while mods load. It is purely visual — offset checks, discovery, and mod loading run either way. Disable to boot straight to the game (<code>loading_screen</code> in <code>grml.ini</code>).",

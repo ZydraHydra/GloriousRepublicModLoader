@@ -11,6 +11,23 @@ export type ViewId =
 	| 'schema-help'
 	| 'settings';
 
+export type NavGroupId = 'library' | 'system';
+
+const NAV_COLLAPSED_KEY = 'grml.nav.collapsed';
+
+// Sidebar grouping: content you manage vs. loader internals.
+export const NAV_GROUP_MEMBERS: Record<NavGroupId, ViewId[]> = {
+	library: ['mods', 'playlists', 'overrides', 'saves'],
+	system: ['offsets', 'diagnostics', 'schema-help']
+};
+
+export function navGroupOf(view: ViewId): NavGroupId | null {
+	for (const [id, views] of Object.entries(NAV_GROUP_MEMBERS) as [NavGroupId, ViewId[]][]) {
+		if (views.includes(view)) return id;
+	}
+	return null;
+}
+
 export interface UiControl {
 	type: 'header' | 'bool' | 'int' | 'float' | 'select' | 'string';
 	section?: string;
@@ -328,12 +345,69 @@ class AppStore {
 		return isLaunchLocked(this.launching, this.diagData?.running);
 	}
 
+	// Playlists whose every mod is currently enabled — the same rule as the
+	// "N/N active" badge in PlaylistsView, so the sidebar dot can never
+	// disagree with the row it points at.
+	get activePlaylists(): PlaylistEntry[] {
+		const mods = this.discovery?.mods ?? [];
+		if (mods.length === 0) return [];
+		return this.playlists.filter((pl) => {
+			const ids = new Set(pl.enabledIds ?? []);
+			const ws = new Set(pl.workshopIds ?? []);
+			if (ids.size === 0 && ws.size === 0) return false;
+			const matched = mods.filter(
+				(m) => ids.has(m.id) || (ws.size > 0 && Boolean(m.workshopId) && ws.has(m.workshopId))
+			);
+			return matched.length > 0 && matched.every((m) => m.enabled);
+		});
+	}
+
 	setStatus(msg: string) {
 		this.statusToast = msg;
 	}
 
+	// Which sidebar groups are collapsed. Persisted in localStorage so the
+	// launcher remembers the layout between sessions.
+	navCollapsed = $state<Record<string, boolean>>({});
+
+	toggleNavGroup(id: string) {
+		this.navCollapsed = { ...this.navCollapsed, [id]: !this.navCollapsed[id] };
+		this.persistNavCollapsed();
+	}
+
+	restoreNavCollapsed() {
+		try {
+			const raw = localStorage.getItem(NAV_COLLAPSED_KEY);
+			if (!raw) return;
+			const parsed = JSON.parse(raw) as unknown;
+			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+				const next: Record<string, boolean> = {};
+				for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+					if (typeof v === 'boolean') next[k] = v;
+				}
+				this.navCollapsed = next;
+			}
+		} catch {
+			// Ignore storage errors
+		}
+	}
+
+	private persistNavCollapsed() {
+		try {
+			localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(this.navCollapsed));
+		} catch {
+			// Ignore storage errors
+		}
+	}
+
 	switchView(view: ViewId) {
 		this.activeView = view;
+		// Never leave the active page hidden inside a collapsed group.
+		const group = navGroupOf(view);
+		if (group && this.navCollapsed[group]) {
+			this.navCollapsed = { ...this.navCollapsed, [group]: false };
+			this.persistNavCollapsed();
+		}
 		if (view === 'diagnostics') {
 			this.pollDiagnostics(false, true);
 		} else if (view === 'saves' && !this.savesData) {

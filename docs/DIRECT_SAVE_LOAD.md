@@ -111,12 +111,14 @@ loading_screen_min_ms = 1500
 loading_screen_show_details = 1
 ```
 
-Dev/debug option (only active when `show_dev_settings` or `dev_mode` is enabled):
+Developer option (the developer section is always visible now that `show_dev_settings` is gone):
 
 ```ini
 loading_screen_hold_menu = 0
 ```
 
 `loading_screen_hold_menu` keeps the screen open after the main menu is ready and adds a close button so it can be inspected during debugging. The panel uses 80% of the screen width and height.
+
+Shared-path overrides still require `dev_mode = 1` plus the matching `dev_*_enabled` switch. Pointing any of them at the wrong folder can prevent the game from starting or make existing saves appear to be missing.
 
 Direct-to-save auto-load waits for `pluginsReady` before consuming the one-shot `auto_load_save` request, so mods are initialized before save deserialization begins.

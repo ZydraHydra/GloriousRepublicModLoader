@@ -36,7 +36,7 @@ Ready-to-use announcements, release notes, and publishing checklists for **Glori
 ### Highlights
 - **Modern Self-Contained Launcher (WebView2 + Svelte 5):** Manage Steam Workshop (`784150`), `plugins/`, and `workshop_wip/` mods, save reusable **Playlists**, and search/filter by name, ID, ABI, or WRSR version—all stored safely in `%LOCALAPPDATA%\GRML`.
 - **In-Game `F9` Settings Hub:** Matching left-sidebar card UI inside WRSR for configuring mods live, inspecting hook telemetry (`Calls/Frame` + `ms/Frame`), and viewing logs—even for legacy `.ini`-only mods.
-- **Asset Overrides (Media VFS):** Non-destructively layer `media_soviet\` / `override\` folders and `.zip` packs with priority ordering and conflict inspection.
+- **Game Assets (Media VFS):** Non-destructively layer `media_soviet\` / `override\` folders and `.zip` packs with priority ordering and conflict inspection.
 - **Direct-to-Save Launch & Intro Skip:** Click **▶ Continue `<SaveName>`** to boot straight into your latest save (with anti-crash-loop protection) while skipping the 9.5s intro logo timer.
 - **Save Inspector & CrashGuard:** Spot missing Workshop IDs in any save with one-click copy & Steam links, plus post-crash attribution and live `grml.log` filtering.
 - **Offsets & Signatures Page:** Multi-version AOB pattern tracking (`1.1.1.7`, `1.2.0.8`, `1.2.0.9`), live `OK` / `CACHED` / `MISSING` status, pre-flight mod compatibility checks, and one-click OTA offset updates.

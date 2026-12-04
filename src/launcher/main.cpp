@@ -337,12 +337,10 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
     }
     out += "  ],\n";
     const grml::SteamDefaultPaths steamDefs = grml::discoverSteamDefaultPaths();
-    wchar_t devEnvBuf[16]{};
-    const DWORD devEnvLen = GetEnvironmentVariableW(L"GRML_DEV", devEnvBuf, _countof(devEnvBuf));
-    const bool showDevSettings =
-        (devEnvLen > 0 && (std::wcscmp(devEnvBuf, L"1") == 0 || _wcsicmp(devEnvBuf, L"true") == 0)) ||
-        cfg.getBool("general", "show_dev_settings", false);
-    out += std::string("  \"showDevSettings\": ") + (showDevSettings ? "true" : "false") + ",\n";
+    // The developer section is always shown: show_dev_settings was removed
+    // because too few users could find the options. GRML_DEV=1 is still
+    // honoured as a no-op compatibility hint for existing scripts.
+    out += "  \"showDevSettings\": true,\n";
     {
         std::vector<grml::SteamLibraryProbe> probes;
         grml::discoverSteamLibraries(&probes);

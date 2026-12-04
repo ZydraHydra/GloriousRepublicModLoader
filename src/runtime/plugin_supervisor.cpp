@@ -884,13 +884,14 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     }
 
     {
-        const bool devOptions = grmlIni.getBool("general", "show_dev_settings", true) ||
-                                grmlIni.getBool("general", "dev_mode", false);
+        // The developer section is always available: show_dev_settings was
+        // removed because too few users could find it. loading_screen_hold_menu
+        // is a developer aid, so it is no longer gated behind a config flag.
         overlay::setLoadingScreenConfig(
             grmlIni.getBool("general", "loading_screen", true),
             grmlIni.getInt("general", "loading_screen_min_ms", 1500),
             grmlIni.getBool("general", "loading_screen_show_details", true),
-            devOptions && grmlIni.getBool("general", "loading_screen_hold_menu", false));
+            grmlIni.getBool("general", "loading_screen_hold_menu", false));
     }
 
     // Resolve dev-mode / shared path overrides (saves, workshop, workshop_wip, media_overrides)

@@ -470,6 +470,10 @@
 		</PanelCard>
 
 		{#if app.discovery?.showDevSettings}
+		<div class="dev-warning">
+			<div class="dev-warning-title">{t('settings.devWarningTitle')}</div>
+			<div>{@html t('settings.devWarning')}</div>
+		</div>
 		<PanelCard>
 			<div class="control-top">
 				<div class="control-label">
@@ -484,75 +488,75 @@
 				{@html t('settings.devModeTip')}
 			</div>
 			{#if app.chkDevMode}
-				<div class="dev-paths-grid">
-					<div class="dev-path-field" class:dev-path-inactive={!app.chkDevSave}>
-						<div class="dev-path-header">
-							<div class="control-tip" style="margin:0;">{@html t('settings.devSavePathLabel')}</div>
-							<ToggleSwitch bind:checked={app.chkDevSave} onchange={onDevPathsChange} />
-						</div>
-						<div class="control-input-row">
-							<TextInput
-								bind:value={app.devSavePath}
-								mono={true}
-								disabled={!app.chkDevSave}
-								placeholder={app.discovery?.steamDefaults?.saveRoot || t('settings.devPathPlaceholder')}
-								onchange={onDevPathsChange}
-							/>
-							<Button size="sm" disabled={!app.chkDevSave} onclick={() => browseDevFolder('save')}>{t('settings.browseBtn')}</Button>
-						</div>
+			<div class="dev-paths-grid">
+				<div class="dev-path-field" class:dev-path-inactive={!app.chkDevSave}>
+					<div class="dev-path-header">
+						<div class="control-tip" style="margin:0;">{@html t('settings.devSavePathLabel')}</div>
+						<ToggleSwitch bind:checked={app.chkDevSave} onchange={onDevPathsChange} />
 					</div>
-					<div class="dev-path-field" class:dev-path-inactive={!app.chkDevWorkshop}>
-						<div class="dev-path-header">
-							<div class="control-tip" style="margin:0;">{@html t('settings.devWorkshopPathLabel')}</div>
-							<ToggleSwitch bind:checked={app.chkDevWorkshop} onchange={onDevPathsChange} />
-						</div>
-						<div class="control-input-row">
-							<TextInput
-								bind:value={app.devWorkshopPath}
-								mono={true}
-								disabled={!app.chkDevWorkshop}
-								placeholder={app.discovery?.steamDefaults?.workshopRoot || t('settings.devPathPlaceholder')}
-								onchange={onDevPathsChange}
-							/>
-							<Button size="sm" disabled={!app.chkDevWorkshop} onclick={() => browseDevFolder('workshop')}>{t('settings.browseBtn')}</Button>
-						</div>
-					</div>
-					<div class="dev-path-field" class:dev-path-inactive={!app.chkDevWip}>
-						<div class="dev-path-header">
-							<div class="control-tip" style="margin:0;">{@html t('settings.devWipPathLabel')}</div>
-							<ToggleSwitch bind:checked={app.chkDevWip} onchange={onDevPathsChange} />
-						</div>
-						<div class="control-input-row">
-							<TextInput
-								bind:value={app.devWorkshopWipPath}
-								mono={true}
-								disabled={!app.chkDevWip}
-								placeholder={app.discovery?.steamDefaults?.workshopWipRoot || t('settings.devPathPlaceholder')}
-								onchange={onDevPathsChange}
-							/>
-							<Button size="sm" disabled={!app.chkDevWip} onclick={() => browseDevFolder('wip')}>{t('settings.browseBtn')}</Button>
-						</div>
-					</div>
-					<div class="dev-path-field" class:dev-path-inactive={!app.chkDevOverrides}>
-						<div class="dev-path-header">
-							<div class="control-tip" style="margin:0;">{@html t('settings.devOverridesPathLabel')}</div>
-							<ToggleSwitch bind:checked={app.chkDevOverrides} onchange={onDevPathsChange} />
-						</div>
-						<div class="control-input-row">
-							<TextInput
-								bind:value={app.devOverridesPath}
-								mono={true}
-								disabled={!app.chkDevOverrides}
-								placeholder={app.discovery?.steamDefaults?.overridesRoot || t('settings.devPathPlaceholder')}
-								onchange={onDevPathsChange}
-							/>
-							<Button size="sm" disabled={!app.chkDevOverrides} onclick={() => browseDevFolder('overrides')}>{t('settings.browseBtn')}</Button>
-						</div>
-					</div>
-					<div style="display:flex;justify-content:flex-end;">
-						<Button size="sm" onclick={fillSteamDefaults}>{t('settings.fillSteamDefaultsBtn')}</Button>
+					<div class="control-input-row">
+						<TextInput
+							bind:value={app.devSavePath}
+							mono={true}
+							disabled={!app.chkDevSave}
+							placeholder={app.discovery?.steamDefaults?.saveRoot || t('settings.devPathPlaceholder')}
+							onchange={onDevPathsChange}
+						/>
+						<Button size="sm" disabled={!app.chkDevSave} onclick={() => browseDevFolder('save')}>{t('settings.browseBtn')}</Button>
 					</div>
 				</div>
+				<div class="dev-path-field" class:dev-path-inactive={!app.chkDevWorkshop}>
+					<div class="dev-path-header">
+						<div class="control-tip" style="margin:0;">{@html t('settings.devWorkshopPathLabel')}</div>
+						<ToggleSwitch bind:checked={app.chkDevWorkshop} onchange={onDevPathsChange} />
+					</div>
+					<div class="control-input-row">
+						<TextInput
+							bind:value={app.devWorkshopPath}
+							mono={true}
+							disabled={!app.chkDevWorkshop}
+							placeholder={app.discovery?.steamDefaults?.workshopRoot || t('settings.devPathPlaceholder')}
+							onchange={onDevPathsChange}
+						/>
+						<Button size="sm" disabled={!app.chkDevWorkshop} onclick={() => browseDevFolder('workshop')}>{t('settings.browseBtn')}</Button>
+					</div>
+				</div>
+				<div class="dev-path-field" class:dev-path-inactive={!app.chkDevWip}>
+					<div class="dev-path-header">
+						<div class="control-tip" style="margin:0;">{@html t('settings.devWipPathLabel')}</div>
+						<ToggleSwitch bind:checked={app.chkDevWip} onchange={onDevPathsChange} />
+					</div>
+					<div class="control-input-row">
+						<TextInput
+							bind:value={app.devWorkshopWipPath}
+							mono={true}
+							disabled={!app.chkDevWip}
+							placeholder={app.discovery?.steamDefaults?.workshopWipRoot || t('settings.devPathPlaceholder')}
+							onchange={onDevPathsChange}
+						/>
+						<Button size="sm" disabled={!app.chkDevWip} onclick={() => browseDevFolder('wip')}>{t('settings.browseBtn')}</Button>
+					</div>
+				</div>
+				<div class="dev-path-field" class:dev-path-inactive={!app.chkDevOverrides}>
+					<div class="dev-path-header">
+						<div class="control-tip" style="margin:0;">{@html t('settings.devOverridesPathLabel')}</div>
+						<ToggleSwitch bind:checked={app.chkDevOverrides} onchange={onDevPathsChange} />
+					</div>
+					<div class="control-input-row">
+						<TextInput
+							bind:value={app.devOverridesPath}
+							mono={true}
+							disabled={!app.chkDevOverrides}
+							placeholder={app.discovery?.steamDefaults?.overridesRoot || t('settings.devPathPlaceholder')}
+							onchange={onDevPathsChange}
+						/>
+						<Button size="sm" disabled={!app.chkDevOverrides} onclick={() => browseDevFolder('overrides')}>{t('settings.browseBtn')}</Button>
+					</div>
+				</div>
+				<div style="display:flex;justify-content:flex-end;">
+					<Button size="sm" onclick={fillSteamDefaults}>{t('settings.fillSteamDefaultsBtn')}</Button>
+				</div>
+			</div>
 			{/if}
 		</PanelCard>
 
@@ -580,6 +584,26 @@
 </div>
 
 <style>
+	.dev-warning {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 10px 12px;
+		border-radius: 4px;
+		border: 1px solid rgba(229, 169, 60, 0.4);
+		border-left: 3px solid var(--warn);
+		background: rgba(229, 169, 60, 0.07);
+		color: var(--muted);
+		font-size: 12px;
+		line-height: 1.5;
+	}
+	.dev-warning-title {
+		color: var(--warn);
+		font-weight: 700;
+		font-size: 11px;
+		letter-spacing: 0.7px;
+		text-transform: uppercase;
+	}
 	.dev-paths-grid {
 		display: flex;
 		flex-direction: column;

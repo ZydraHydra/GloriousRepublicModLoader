@@ -30,16 +30,18 @@ grml_runtime.dll (src/runtime/, injected into SOVIET64.exe)
 
 ## Launcher UI Pages (`src/launcher/ui/lib/views/`)
 
-| View file | Nav label | Purpose |
-|---|---|---|
-| `ModsView.svelte` | Mods | Enable/disable plugins, version badges, dependency & offset checks, user load-order reordering (↑/↓, persisted to `grml.ini [load_order]`) |
-| `PlaylistsView.svelte` | Playlists | Save/restore mod selection, load order, and priority presets |
-| `OverridesView.svelte` | Asset Overrides | Media VFS pack priority & conflict inspection |
-| `SaveInspectorView.svelte` | Save Inspector | Scan saves, spot missing Workshop IDs, direct-to-save launch |
-| `DiagnosticsView.svelte` | Diagnostics & Logs | Live grml.log, crash attribution, one-click mod disable |
-| `UIGuideView.svelte` | UI Guide | Declarative & auto-built UI schema reference |
-| `SettingsView.svelte` | Settings | Game path, hotkey, update check, discovery options |
-| `OffsetsView.svelte` | Offsets & Signatures | Per-category offset health, build verification, OTA update |
+The sidebar has two collapsible groups: **Library** (content you manage) and **System** (loader internals). Collapse state is persisted in `localStorage` (`grml.nav.collapsed`), and switching to a view always expands its group. Only **Plugins** shows a numeric badge (`8/28`); **Playlists** and **Game Assets** instead show a gold dot when something is in effect (a fully enabled playlist, enabled asset packs with VFS redirection on), with the count in the tooltip.
+
+| View file | Nav label | Group | Purpose |
+|---|---|---|---|
+| `ModsView.svelte` | Plugins | Library | Enable/disable plugins, version badges, dependency & offset checks, user load-order reordering (▲/▼, persisted to `grml.ini [load_order]`) |
+| `PlaylistsView.svelte` | Playlists | Library | Save/restore mod selection, load order, and priority presets |
+| `OverridesView.svelte` | Game Assets | Library | Media VFS pack priority & conflict inspection for `media_soviet\` assets |
+| `SaveInspectorView.svelte` | Save Inspector | Library | Scan saves, spot missing Workshop IDs, direct-to-save launch |
+| `OffsetsView.svelte` | Offsets & Signatures | System | Per-category offset health, build verification, OTA update |
+| `DiagnosticsView.svelte` | Diagnostics & Logs | System | Live grml.log, crash attribution, one-click mod disable |
+| `SchemaHelpView.svelte` | External Mod UI Guide | System | Declarative & auto-built UI schema reference |
+| `SettingsView.svelte` | Settings | footer | Game path, hotkey, update check, discovery options |
 
 ## Shared Library (`src/common/`)
 

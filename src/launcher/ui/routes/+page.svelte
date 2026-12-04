@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { app } from '$lib/stores/app.svelte';
+	import { app, type NavGroupId, type ViewId } from '$lib/stores/app.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { openExternalUrl } from '$lib/utils';
 	import { Button } from '$lib/components/ui';
@@ -17,15 +17,55 @@
 		(app.discovery?.mods || []).filter((m) => m.enabled && !m.blocked).length
 	);
 	const totalCount = $derived((app.discovery?.mods || []).length);
-	const totalOffsets = $derived((app.discovery?.offsets || []).length);
-	const okOffsets = $derived(
-		(app.discovery?.offsets || []).filter((o) => o.status === 'OK' || o.status === 'CACHED').length
-	);
 	const verLabel = $derived(
 		app.discovery && app.discovery.gameVersion !== 'unknown'
 			? t('header.wrsrVersion', { version: app.discovery.gameVersion })
 			: t('header.wrsrDetecting')
 	);
+	const gameDetected = $derived(Boolean(app.discovery && app.discovery.gameVersion !== 'unknown'));
+
+	type NavItem = { id: ViewId; label: string; count?: string; dot?: boolean; dotTitle?: string };
+	type NavGroup = { id: NavGroupId; label: string; items: NavItem[] };
+
+	// "Active" means the thing is actually in effect: a playlist whose mods are
+	// all enabled, and an asset pack that is enabled while VFS redirection is on.
+	const activePlaylistCount = $derived(app.activePlaylists.length);
+	const activeAssetPackCount = $derived(
+		app.chkVfsEnabled ? app.vfs.packs.filter((p) => p.enabled).length : 0
+	);
+
+	// Two sidebar groups: content you manage vs. loader internals.
+	const navGroups: NavGroup[] = $derived([
+		{
+			id: 'library',
+			label: t('nav.group.library'),
+			items: [
+				{ id: 'mods', label: t('nav.plugins'), count: `${enabledCount}/${totalCount}` },
+				{
+					id: 'playlists',
+					label: t('nav.playlists'),
+					dot: activePlaylistCount > 0,
+					dotTitle: t('nav.playlistActiveTip', { count: activePlaylistCount })
+				},
+				{
+					id: 'overrides',
+					label: t('nav.gameAssets'),
+					dot: activeAssetPackCount > 0,
+					dotTitle: t('nav.assetsActiveTip', { count: activeAssetPackCount })
+				},
+				{ id: 'saves', label: t('nav.saves') }
+			]
+		},
+		{
+			id: 'system',
+			label: t('nav.group.system'),
+			items: [
+				{ id: 'offsets', label: t('nav.offsets') },
+				{ id: 'diagnostics', label: t('nav.diagnostics') },
+				{ id: 'schema-help', label: t('nav.schemaHelp') }
+			]
+		}
+	]);
 	const incompatibleEnabledMods = $derived(
 		(app.discovery?.mods || []).filter(
 			(m) => m.enabled && !m.blocked && m.offsetCompatibility === 'needs_update'
@@ -68,6 +108,7 @@
 	}
 
 	onMount(() => {
+		app.restoreNavCollapsed();
 		i18n.init().then(() => {
 			if (!app.statusToast) app.setStatus(t('common.ready'));
 		});
@@ -143,6 +184,14 @@
 		</div>
 
 		<div class="game-bar">
+			<span
+				class="pill"
+				class:detecting={!gameDetected}
+				title={app.discovery?.gameExe || t('header.gameExeNotDetected')}
+			>
+				<span class="status-dot" aria-hidden="true"></span>
+				{verLabel}
+			</span>
 			{#if app.updateInfo?.updateAvailable && app.updateInfo.releaseUrl}
 				<Button
 					size="sm"
@@ -152,7 +201,6 @@
 					{t('header.updateAvailableBadge', { version: app.updateInfo.latestVersion ?? '' })}
 				</Button>
 			{/if}
-			<span class="pill" title={app.discovery?.gameExe || t('header.gameExeNotDetected')}>{verLabel}</span>
 			{#if app.latestSave}
 				<Button
 					disabled={app.launchLocked}
@@ -211,59 +259,43 @@
 
 	<div class="main-grid">
 		<aside class="sidebar">
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'mods'}
-				onclick={() => app.switchView('mods')}
-			>
-				<span>{t('nav.mods')}</span>
-				<span class="count-pill">{enabledCount}/{totalCount}</span>
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'playlists'}
-				onclick={() => app.switchView('playlists')}
-			>
-				{t('nav.playlists')}
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'overrides'}
-				onclick={() => app.switchView('overrides')}
-			>
-				{t('nav.overrides')}
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'saves'}
-				onclick={() => app.switchView('saves')}
-			>
-				{t('nav.saves')}
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'offsets'}
-				onclick={() => app.switchView('offsets')}
-			>
-				<span>{t('nav.offsets')}</span>
-				{#if totalOffsets > 0}
-					<span class="count-pill">{okOffsets}/{totalOffsets}</span>
-				{/if}
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'diagnostics'}
-				onclick={() => app.switchView('diagnostics')}
-			>
-				{t('nav.diagnostics')}
-			</button>
-			<button
-				class="nav-btn"
-				class:active={app.activeView === 'schema-help'}
-				onclick={() => app.switchView('schema-help')}
-			>
-				{t('nav.schemaHelp')}
-			</button>
+			{#each navGroups as group (group.id)}
+				{@const collapsed = Boolean(app.navCollapsed[group.id])}
+				<div class="nav-group" class:collapsed>
+					<button
+						type="button"
+						class="nav-group-head"
+						aria-expanded={!collapsed}
+						onclick={() => app.toggleNavGroup(group.id)}
+					>
+						<span class="nav-chevron" aria-hidden="true"></span>
+						<span>{group.label}</span>
+					</button>
+					{#if !collapsed}
+						{#each group.items as item (item.id)}
+							<button
+								type="button"
+								class="nav-btn"
+								class:active={app.activeView === item.id}
+								onclick={() => app.switchView(item.id)}
+							>
+								<span>{item.label}</span>
+								{#if item.dot}
+									<span
+										class="nav-dot"
+										role="img"
+										aria-label={item.dotTitle}
+										title={item.dotTitle}
+									></span>
+								{/if}
+								{#if item.count}
+									<span class="count-pill">{item.count}</span>
+								{/if}
+							</button>
+						{/each}
+					{/if}
+				</div>
+			{/each}
 
 			<div class="sidebar-footer">
 				<button

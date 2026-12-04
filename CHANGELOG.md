@@ -2,6 +2,16 @@
 
 ## Glorious Republic Mod Loader (GRML) v2.1.2.1
 
+### Developer Settings
+- **`show_dev_settings` removed (`grml.ini`, `main.cpp`, `plugin_supervisor.cpp`, `app.svelte.ts`, `SettingsView.svelte`):** the developer section in Settings is now always visible — too few users could find the options behind the flag. The `GRML_DEV=1` environment hint is still accepted but no longer needed. `dev_mode` and the per-path `dev_*_enabled` switches are unchanged.
+- **Developer-area disclaimer:** the Settings developer section now opens with an amber warning that these options bypass the normal launch path, can stop the game from starting, can make existing saves appear to be gone, and that hook profiling costs frame time.
+
+### Launcher Navigation
+- **Grouped, collapsible sidebar (`src/launcher/ui/routes/+page.svelte`, `app.css`, `app.svelte.ts`):** The flat nav is now two groups — **Library** (Plugins, Playlists, Game Assets, Save Inspector) and **System** (Offsets & Signatures, Diagnostics & Logs, External Mod UI Guide) — with persisted collapse state (`localStorage` `grml.nav.collapsed`). Switching to a view always expands its group; Settings stays pinned in the footer. Plugins is the only nav item that still carries a live counter (`8/28`); the offsets health pill was dropped because the Offsets page already reports per-category status.
+- **Naming pass for game assets:** "Mods" → **Plugins** and "Asset Overrides" → **Game Assets** across the launcher, docs and screenshot tooling, so DLL plugins and `media_soviet\` content no longer share the word "mods".
+- **Sidebar activity dots:** **Playlists** and **Game Assets** carry a small gold dot when something is actually in effect — a playlist whose mods are all enabled (same rule as the row's `N/N active` badge), and at least one enabled asset pack while VFS redirection is on. The dot's tooltip carries the count, so the sidebar keeps exactly one numeric badge (`8/28`).
+- **Topbar status pill:** the WRSR version pill now carries a status dot (green when the game is detected, pulsing amber while detecting) and the update badge sits next to it, ahead of Continue/Launch.
+
 ### Playlists & Load Order
 - **Per-playlist mod load order (`grml_playlists.json`, `PlaylistsView.svelte`, `http_server.cpp`, `mcp_server.cpp`):** Snapshotting or updating a playlist now captures the current enabled mod load order (`loadOrder`), displays `#1`, `#2`, ... order numbers in the expanded mod list, and restores `[load_order]` in `grml.ini` on **Solo** and MCP `apply_playlist`.
 - **Deterministic playlist priority & `Order Active` badge:** Playlists can be reordered with `▲` / `▼` controls (`action: "reorder"` in `POST /api/playlists`); toggling, bulk-applying, reordering or deleting playlists recomputes `[load_order]` from the playlists that remain active, top-to-bottom (`#1` wins on overlapping mods). Mods not covered by an active playlist keep their manifest default order, and when no playlist is active the existing order is left untouched. An **Order Active** badge marks the playlists whose order is currently in effect.

@@ -36,7 +36,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
   - Edit mod settings with sliders, toggles, dropdowns, and tooltips—no manual `.ini` editing required.
   - Even legacy mods that only ship an `.ini` file automatically get a structured settings UI.
   - Press **`F9`** in-game (or rebind any key in **Settings**) to open **GRML Mod Settings** right inside WRSR—featuring the same left-sidebar layout, card panels, and toggle switches as the launcher, plus a unified topbar with sidebar-only collapse (auto-expands on item click), maximize/restore, and close controls.
-- **Asset Overrides (Media VFS):**
+- **Game Assets (Media VFS):**
   - Layer `media_soviet\` / `override\` folders or `.zip` packs (`<GameDir>\media_overrides\` and compatible Workshop items) without modifying game files.
   - Reorder pack priority and inspect file conflicts before launching.
 - **Direct-to-Save Launching & Fast Boot:**
@@ -63,7 +63,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
 1. Download and extract the latest **GRML** release (`GloriousRepublicModLoader.exe`, `grml_runtime.dll`, `grml_offsets.ini`) to any folder.
 2. Run **`GloriousRepublicModLoader.exe`**.
 3. Check the detected WRSR version in the top bar (if your game is in a custom location, set `SOVIET64.exe` under **Settings**).
-4. Enable the mods you want in **Mods** (and configure any optional packs in **Asset Overrides**).
+4. Enable the plugins you want in **Plugins** (and configure any optional packs in **Game Assets**).
 5. Click **▶ Launch WRSR** (or **▶ Continue `<SaveName>`** to load your latest save directly). Press **`F9`** (or your custom hotkey) in-game to open **GRML Mod Settings**.
 
 ### Linux / Steam (Proton)
@@ -94,9 +94,9 @@ All user files live in `%LOCALAPPDATA%\GRML`:
 | :---: | :---: |
 | ![Save Inspector](docs/screenshots/04_save_inspector.png) | ![Diagnostics & Logs](docs/screenshots/05_diagnostics.png) |
 
-| Asset Overrides | Playlists |
+| Game Assets | Playlists |
 | :---: | :---: |
-| ![Asset Overrides](docs/screenshots/03_overrides.png) | ![Playlists](docs/screenshots/02_playlists.png) |
+| ![Game Assets](docs/screenshots/03_overrides.png) | ![Playlists](docs/screenshots/02_playlists.png) |
 
 | Loader Settings | External Mod UI Guide |
 | :---: | :---: |

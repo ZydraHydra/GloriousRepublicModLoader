@@ -191,6 +191,8 @@ try {
   const clickNav = async (label: string) => {
     await cdp!.eval(`
       (() => {
+        // Make sure collapsed sidebar groups are expanded before searching.
+        document.querySelectorAll('.nav-group.collapsed .nav-group-head').forEach(el => el.click());
         const btns = [...document.querySelectorAll('.nav-btn')];
         const b = btns.find(el => el.textContent && el.textContent.includes(${JSON.stringify(label)}));
         if (b) b.click();
@@ -199,7 +201,7 @@ try {
     await sleep(300);
   };
 
-  await clickNav("Mods");
+  await clickNav("Plugins");
   await cdp.eval(`document.querySelector('.mod-row')?.click()`);
   await sleep(400);
   await cdp.screenshot(join(outDir, "01_mods.png"));
@@ -207,7 +209,7 @@ try {
   await clickNav("Playlists");
   await cdp.screenshot(join(outDir, "02_playlists.png"));
 
-  await clickNav("Asset Overrides");
+  await clickNav("Game Assets");
   await cdp.screenshot(join(outDir, "03_overrides.png"));
 
   await clickNav("Save Inspector");
