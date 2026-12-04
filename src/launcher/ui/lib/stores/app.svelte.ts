@@ -273,6 +273,7 @@ class AppStore {
 	overlayHotkey = $state('F9');
 	chkDevMode = $state(false);
 	chkLoadingScreenHoldMenu = $state(false);
+	chkProfileHooks = $state(false);
 	chkDevSave = $state(false);
 	chkDevWorkshop = $state(false);
 	chkDevWip = $state(false);
@@ -379,6 +380,7 @@ class AppStore {
 		this.overlayHotkey = (gen.overlay_hotkey || 'F9').trim() || 'F9';
 		this.chkDevMode = gen.dev_mode === '1';
 		this.chkLoadingScreenHoldMenu = gen.loading_screen_hold_menu === '1';
+		this.chkProfileHooks = gen.profile_hooks === '1';
 		this.chkDevSave = gen.dev_save_enabled === '1';
 		this.chkDevWorkshop = gen.dev_workshop_enabled === '1';
 		this.chkDevWip = gen.dev_workshop_wip_enabled === '1';
@@ -513,6 +515,7 @@ class AppStore {
 			language: i18n.setting || 'auto',
 			dev_mode: this.chkDevMode ? '1' : '0',
 			loading_screen_hold_menu: this.chkLoadingScreenHoldMenu ? '1' : '0',
+			profile_hooks: this.chkProfileHooks ? '1' : '0',
 			dev_save_enabled: this.chkDevSave ? '1' : '0',
 			dev_save_path: this.devSavePath.trim(),
 			dev_workshop_enabled: this.chkDevWorkshop ? '1' : '0',

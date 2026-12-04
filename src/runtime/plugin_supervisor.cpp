@@ -1,5 +1,6 @@
 #include "runtime/plugin_supervisor.hpp"
 #include "runtime/hook_manager.hpp"
+#include "runtime/hook_telemetry.hpp"
 #include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
 #include "runtime/modal_guard.hpp"
@@ -789,6 +790,15 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
     logger::logMessage(GRML_LOG_INFO, "Core", "Glorious Republic Mod Loader (GRML v%s) starting...",
                        GRML_BUILD_VERSION);
 
+    if (grml::telemetry::TelemetryClock::Calibrate(50)) {
+        logger::logMessage(GRML_LOG_INFO, "Telemetry",
+                           "TSC calibrated: %.3f MHz (invariant_tsc=%s)",
+                           grml::telemetry::TelemetryClock::GetTscFrequencyHz() / 1'000'000.0,
+                           grml::telemetry::TelemetryClock::HasInvariantTsc() ? "yes" : "no");
+    } else {
+        logger::logMessage(GRML_LOG_WARN, "Telemetry", "TSC calibration failed; using fallback clock factor");
+    }
+
     // Inspect SOVIET64.exe
     wchar_t exePathBuf[MAX_PATH * 4]{};
     const DWORD exeLen = GetModuleFileNameW(nullptr, exePathBuf, _countof(exePathBuf));
@@ -832,6 +842,28 @@ bool bootstrap(const std::filesystem::path& loaderRootDir)
         }
         g_activeLanguage = std::move(lang);
         logger::logMessage(GRML_LOG_INFO, "Config", "Active UI language: %s", g_activeLanguage.c_str());
+    }
+    {
+        bool forceProfile = grmlIni.getBool("general", "profile_hooks", false);
+        if (!forceProfile) {
+            if (const wchar_t* cmd = GetCommandLineW()) {
+                if (wcsstr(cmd, L"--profile-hooks") != nullptr) {
+                    forceProfile = true;
+                }
+            }
+        }
+        if (!forceProfile) {
+            wchar_t envBuf[16]{};
+            const DWORD n = GetEnvironmentVariableW(L"GRML_PROFILE_HOOKS", envBuf, _countof(envBuf));
+            if (n > 0 && n < _countof(envBuf) && wcscmp(envBuf, L"1") == 0) {
+                forceProfile = true;
+            }
+        }
+        if (forceProfile) {
+            grml::telemetry::HookTelemetryRegistry::SetForceEnabled(true);
+            logger::logMessage(GRML_LOG_INFO, "Telemetry",
+                               "Per-hook profiling forced ON (profile_hooks / --profile-hooks / GRML_PROFILE_HOOKS)");
+        }
     }
 
     const std::filesystem::path pluginsDir =

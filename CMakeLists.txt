@@ -127,7 +127,9 @@ add_library(grml_runtime SHARED
     src/runtime/tesmio_bridge.cpp
     src/runtime/plugin_supervisor.cpp
     src/runtime/config_registry.cpp
+    src/runtime/hook_telemetry.cpp
 )
+target_compile_definitions(grml_runtime PRIVATE GRML_RUNTIME_EXPORTS)
 grml_embed_offsets(grml_runtime "${CMAKE_CURRENT_SOURCE_DIR}/config/grml_offsets.ini"
     HEADER_NAME "embedded_grml_offsets.hpp"
     SYMBOL_NAME "kEmbeddedGrmlOffsetsIni"
@@ -301,11 +303,29 @@ if(MSVC)
     target_compile_options(grml_jump_tests PRIVATE /W4 /WX- /MP /wd4100)
 endif()
 
+add_executable(grml_telemetry_tests
+    tests/hook_telemetry_test.cpp
+    src/runtime/hook_telemetry.cpp
+)
+target_include_directories(grml_telemetry_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(grml_telemetry_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+set_target_properties(grml_telemetry_tests PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+if(MSVC)
+    target_compile_options(grml_telemetry_tests PRIVATE /W4 /WX- /MP /wd4100 /wd4324)
+endif()
+
 add_custom_target(run_tests
     COMMAND grml_tests
     COMMAND grml_config_tests
     COMMAND grml_proton_tests
     COMMAND grml_jump_tests
-    DEPENDS grml_tests grml_config_tests grml_proton_tests grml_jump_tests
+    COMMAND grml_telemetry_tests
+    DEPENDS grml_tests grml_config_tests grml_proton_tests grml_jump_tests grml_telemetry_tests
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )

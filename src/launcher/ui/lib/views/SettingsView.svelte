@@ -565,6 +565,16 @@
 				{@html t('settings.loadingScreenHoldMenuTip')}
 			</div>
 		</PanelCard>
+
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.profileHooksLabel')}</div>
+				<ToggleSwitch bind:checked={app.chkProfileHooks} onchange={() => app.saveGrmlIni()} />
+			</div>
+			<div class="control-tip">
+				{@html t('settings.profileHooksTip')}
+			</div>
+		</PanelCard>
 		{/if}
 	</div>
 </div>

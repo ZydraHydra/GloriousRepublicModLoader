@@ -1,5 +1,6 @@
 #include "runtime/config_registry.hpp"
 #include "runtime/hook_manager.hpp"
+#include "runtime/hook_telemetry.hpp"
 #include "runtime/loading_screen.hpp"
 #include "runtime/overlay_hub.hpp"
 #include "runtime/ring_logger.hpp"
@@ -725,20 +726,7 @@ void GRML_CALL uiSetItemTooltip(const char* fmt, ...)
 void GRML_CALL uiReportHookTiming(const char* pluginId, const char* hookName, uint64_t callsDelta, double elapsedMs)
 {
     if (!pluginId || !hookName) return;
-    std::lock_guard lock(g_telemetryMutex);
-    for (auto& e : g_telemetry) {
-        if (e.pluginId == pluginId && e.hookName == hookName) {
-            e.callsThisFrame += callsDelta;
-            e.msThisFrame += elapsedMs;
-            return;
-        }
-    }
-    HookTelemetryEntry e;
-    e.pluginId       = pluginId;
-    e.hookName       = hookName;
-    e.callsThisFrame = callsDelta;
-    e.msThisFrame    = elapsedMs;
-    g_telemetry.push_back(std::move(e));
+    grml::telemetry::HookTelemetryRegistry::Get().RecordExternalMs(pluginId, hookName, callsDelta, elapsedMs);
 }
 
 int32_t GRML_CALL uiInputFloat(const char* label, float* value, float step, float stepFast, const char* fmt)
@@ -1833,25 +1821,111 @@ void renderBuiltInLoadedModsView()
         teleCopy = g_telemetry;
     }
 
-    if (beginPanelCard("##card_hook_tele", "Hook Telemetry (Calls/Frame & ms/Frame)")) {
-        if (teleCopy.empty()) {
-            ImGui::TextDisabled("No hook telemetry reported yet.");
-        } else if (ImGui::BeginTable("##grml_tele_tbl", 4,
-                                     ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Plugin");
-            ImGui::TableSetupColumn("Hook");
-            ImGui::TableSetupColumn("Calls / Frame", ImGuiTableColumnFlags_WidthFixed, 100.f);
-            ImGui::TableSetupColumn("ms / Frame", ImGuiTableColumnFlags_WidthFixed, 95.f);
-            ImGui::TableHeadersRow();
+    const auto frameSnap = grml::telemetry::HookTelemetryRegistry::Get().GetFrameSnapshot();
+    const auto modSnaps  = grml::telemetry::HookTelemetryRegistry::Get().GetModSnapshots();
+    const auto hookSnaps = grml::telemetry::HookTelemetryRegistry::Get().GetHookSnapshots();
 
-            for (const auto& t : teleCopy) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn(); ImGui::TextUnformatted(t.pluginId.c_str());
-                ImGui::TableNextColumn(); ImGui::TextUnformatted(t.hookName.c_str());
-                ImGui::TableNextColumn(); ImGui::Text("%llu", static_cast<unsigned long long>(t.lastFrameCalls));
-                ImGui::TableNextColumn(); ImGui::Text("%.4f ms", t.lastFrameMs);
+    if (beginPanelCard("##card_hook_tele", "Hook Telemetry (Tiered QPC + Flag-Gated TSC)")) {
+        ImGui::Text("Frame: %.2f ms (%.1f FPS)  |  EMA: %.2f ms  |  P99: %.2f ms  |  Peak: %.2f ms",
+                    frameSnap.frame_ms, frameSnap.fps, frameSnap.ema_ms, frameSnap.p99_ms, frameSnap.peak_ms);
+
+        bool forceHooks = grml::telemetry::HookTelemetryRegistry::IsForceEnabled();
+        if (ImGui::Checkbox("Always profile hooks (--profile-hooks)", &forceHooks)) {
+            grml::telemetry::HookTelemetryRegistry::SetForceEnabled(forceHooks);
+        }
+        ImGui::SameLine();
+        if (frameSnap.auto_capture_active) {
+            ImGui::TextColored(ImVec4(0.95f, 0.76f, 0.30f, 1.f), "[AUTO-CAPTURE ACTIVE]");
+        } else if (frameSnap.hooks_active) {
+            ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.55f, 1.f), "[HOOKS: ACTIVE]");
+        } else {
+            ImGui::TextDisabled("[HOOKS: IDLE (<1 ns/call)]");
+        }
+        if (frameSnap.has_auto_capture && !frameSnap.auto_capture_active) {
+            ImGui::TextDisabled("Last spike auto-capture peak: %.2f ms", frameSnap.last_capture_peak_ms);
+        }
+        ImGui::Spacing();
+
+        if (hookSnaps.empty() && teleCopy.empty()) {
+            ImGui::TextDisabled("No hook telemetry reported yet.");
+        } else {
+            if (!modSnaps.empty()) {
+                ImGui::TextDisabled("Per-Mod Summary (sorted by frame cost)");
+                if (ImGui::BeginTable("##grml_mod_tele_tbl", 6,
+                                      ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                    ImGui::TableSetupColumn("Mod");
+                    ImGui::TableSetupColumn("Hooks", ImGuiTableColumnFlags_WidthFixed, 55.f);
+                    ImGui::TableSetupColumn("Calls/Fr (Total)", ImGuiTableColumnFlags_WidthFixed, 115.f);
+                    ImGui::TableSetupColumn("Frame ms (Last)", ImGuiTableColumnFlags_WidthFixed, 115.f);
+                    ImGui::TableSetupColumn("EMA ms", ImGuiTableColumnFlags_WidthFixed, 75.f);
+                    ImGui::TableSetupColumn("P99 / Peak ms", ImGuiTableColumnFlags_WidthFixed, 115.f);
+                    ImGui::TableHeadersRow();
+
+                    for (const auto& m : modSnaps) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn(); ImGui::TextUnformatted(m.mod_name.data(), m.mod_name.data() + m.mod_name.size());
+                        ImGui::TableNextColumn(); ImGui::Text("%u", m.hook_count);
+                        ImGui::TableNextColumn(); ImGui::Text("%llu (%llu)",
+                                                              static_cast<unsigned long long>(m.calls_per_frame > 0 ? m.calls_per_frame : m.last_active_calls),
+                                                              static_cast<unsigned long long>(m.total_calls));
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f (%.4f)", m.frame_ms, m.last_active_ms);
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f", m.ema_ms);
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f / %.4f", m.p99_ms, m.peak_ms);
+                    }
+                    ImGui::EndTable();
+                }
+                ImGui::Spacing();
             }
-            ImGui::EndTable();
+
+            if (!hookSnaps.empty()) {
+                ImGui::TextDisabled("Per-Hook Breakdown (120-frame rolling P99/Peak + all-time max)");
+                if (ImGui::BeginTable("##grml_tsc_tele_tbl", 7,
+                                      ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                    ImGui::TableSetupColumn("Mod");
+                    ImGui::TableSetupColumn("Hook");
+                    ImGui::TableSetupColumn("Calls/Fr (Total)", ImGuiTableColumnFlags_WidthFixed, 110.f);
+                    ImGui::TableSetupColumn("Frame (Last) ms", ImGuiTableColumnFlags_WidthFixed, 115.f);
+                    ImGui::TableSetupColumn("EMA ms", ImGuiTableColumnFlags_WidthFixed, 70.f);
+                    ImGui::TableSetupColumn("P99 ms", ImGuiTableColumnFlags_WidthFixed, 70.f);
+                    ImGui::TableSetupColumn("120f / Max Call", ImGuiTableColumnFlags_WidthFixed, 120.f);
+                    ImGui::TableHeadersRow();
+
+                    for (const auto& h : hookSnaps) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn(); ImGui::TextUnformatted(h.mod_name.data(), h.mod_name.data() + h.mod_name.size());
+                        ImGui::TableNextColumn(); ImGui::TextUnformatted(h.hook_name.data(), h.hook_name.data() + h.hook_name.size());
+                        ImGui::TableNextColumn(); ImGui::Text("%llu (%llu)",
+                                                              static_cast<unsigned long long>(h.calls_per_frame > 0 ? h.calls_per_frame : h.last_active_calls),
+                                                              static_cast<unsigned long long>(h.total_calls));
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f (%.4f)", h.frame_ms, h.last_active_ms);
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f", h.ema_ms);
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f", h.p99_ms);
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f / %.4f", h.peak_ms, h.all_time_max_call_ms);
+                    }
+                    ImGui::EndTable();
+                }
+            }
+
+            if (!teleCopy.empty()) {
+                if (!hookSnaps.empty()) ImGui::Spacing();
+                if (ImGui::BeginTable("##grml_tele_tbl", 4,
+                                      ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                    ImGui::TableSetupColumn("Plugin (Legacy)");
+                    ImGui::TableSetupColumn("Hook");
+                    ImGui::TableSetupColumn("Calls / Frame", ImGuiTableColumnFlags_WidthFixed, 100.f);
+                    ImGui::TableSetupColumn("ms / Frame", ImGuiTableColumnFlags_WidthFixed, 95.f);
+                    ImGui::TableHeadersRow();
+
+                    for (const auto& t : teleCopy) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn(); ImGui::TextUnformatted(t.pluginId.c_str());
+                        ImGui::TableNextColumn(); ImGui::TextUnformatted(t.hookName.c_str());
+                        ImGui::TableNextColumn(); ImGui::Text("%llu", static_cast<unsigned long long>(t.lastFrameCalls));
+                        ImGui::TableNextColumn(); ImGui::Text("%.4f ms", t.lastFrameMs);
+                    }
+                    ImGui::EndTable();
+                }
+            }
         }
     }
     endPanelCard();
@@ -2108,8 +2182,9 @@ void renderLegacyWidget(const LegacyStoredWidget& w, size_t idx)
     ImGui::PopID();
 }
 
-void rolloverTelemetryFrame()
+void rolloverTelemetryFrame(bool overlayOpen)
 {
+    grml::telemetry::HookTelemetryRegistry::Get().OnPresentFrame(overlayOpen);
     std::lock_guard lock(g_telemetryMutex);
     for (auto& e : g_telemetry) {
         e.lastFrameCalls = e.callsThisFrame;
@@ -2121,9 +2196,8 @@ void rolloverTelemetryFrame()
 
 bool renderUI()
 {
-    rolloverTelemetryFrame();
-
     const bool mainVisible = g_visible.load(std::memory_order_relaxed);
+    rolloverTelemetryFrame(mainVisible);
     const bool extVisible  = g_anyExtWindowVisible.load(std::memory_order_relaxed);
     if (!mainVisible && !extVisible) {
         g_wantCaptureMouse.store(false, std::memory_order_relaxed);

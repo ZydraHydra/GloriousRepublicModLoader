@@ -1,4 +1,5 @@
 #include "runtime/hook_manager.hpp"
+#include "runtime/hook_telemetry.hpp"
 #include "runtime/ring_logger.hpp"
 #include "common/jump_decode.hpp"
 
@@ -175,6 +176,9 @@ int32_t GRML_CALL apiCreateHook(
 {
     if (!target || !detour || !outOriginal) return 0;
     ensureMinHookInitialized();
+    if (grml::telemetry::HookTelemetryRegistry::IsForceEnabled()) {
+        detour = grml::telemetry::HookTelemetryRegistry::Get().WrapDetourCallCount(pluginId, hookName, detour);
+    }
     return createAndEnableHook(pluginId, hookName, nullptr, target, detour, outOriginal);
 }
 
@@ -205,6 +209,10 @@ int32_t GRML_CALL apiCreateApiHook(
         return 0;
     }
 
+    if (grml::telemetry::HookTelemetryRegistry::IsForceEnabled()) {
+        detour = grml::telemetry::HookTelemetryRegistry::Get().WrapDetourCallCount(
+            pluginId, hookName ? hookName : procName, detour);
+    }
     return createAndEnableHook(pluginId, hookName, procName, target, detour, outOriginal);
 }
 

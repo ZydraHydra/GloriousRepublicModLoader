@@ -367,6 +367,8 @@
 		"loadingScreenLabel": "Show Loading Screen on Startup",
 		"loadingScreenTip": "Shows the GRML pre-menu loading screen while mods load. It is purely visual — offset checks, discovery, and mod loading run either way. Disable to boot straight to the game (<code>loading_screen</code> in <code>grml.ini</code>).",
 		"loadingScreenHoldMenuTip": "Keeps the loading screen open after the main menu is ready and adds a close button. Only active when Developer Mode or Dev Settings are enabled (<code>loading_screen_hold_menu</code> in <code>grml.ini</code>).",
+		"profileHooksLabel": "Always Profile Hooks (TSC Telemetry)",
+		"profileHooksTip": "Keep per-hook TSC timing active even when the in-game <code>F9</code> overlay is closed (<code>profile_hooks</code> in <code>grml.ini</code>, or pass <code>--profile-hooks</code>). When off, per-hook overhead is &lt;1 ns/call unless <code>F9</code> is open or a frame spike triggers auto-capture.",
 		"devSavePathLabel": "Savegame Folder Override (replaces <code>media_soviet\\save</code>)",
 		"devWorkshopPathLabel": "Steam Workshop Override (replaces <code>workshop\\content\\784150</code>)",
 		"devWipPathLabel": "Workshop WIP Override (replaces <code>media_soviet\\workshop_wip</code>)",

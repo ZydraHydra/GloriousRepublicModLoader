@@ -1,4 +1,5 @@
 #include "runtime/tesmio_bridge.hpp"
+#include "runtime/hook_telemetry.hpp"
 #include "runtime/ring_logger.hpp"
 #include "common/ini_util.hpp"
 #include "common/jump_decode.hpp"
@@ -257,6 +258,10 @@ int tsmPatchIat(void* module, const char* dll, const char* fn, void* detour, voi
 {
     void** slot = tsmFindIatSlot(module, dll, fn);
     if (!slot || !detour) return 0;
+    if (grml::telemetry::HookTelemetryRegistry::IsForceEnabled()) {
+        detour = grml::telemetry::HookTelemetryRegistry::Get().WrapDetourCallCount(
+            g_activePluginId.c_str(), label ? label : fn, detour);
+    }
     DWORD oldProt = 0;
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProt)) return 0;
     void* prev = *slot;
@@ -318,6 +323,11 @@ int tsmInstallInlineHook(void* target, void* detour, void** trampoline,
                          const unsigned char* expect, size_t stolen, const char* label)
 {
     if (!target || !detour || !trampoline || stolen < 14) return 0;
+
+    if (grml::telemetry::HookTelemetryRegistry::IsForceEnabled()) {
+        detour = grml::telemetry::HookTelemetryRegistry::Get().WrapDetourCallCount(
+            g_activePluginId.c_str(), label ? label : "inline_hook", detour);
+    }
 
     // Learn the target as an observed symbol (wrsr.observed.rva_XXXXXXXX) so an
     // RML-native plugin can resolve the same address by id.
