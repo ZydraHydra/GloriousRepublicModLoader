@@ -6,6 +6,31 @@
   "last_scanned_utc": "2026-12-04 06:44:27 UTC",
   "mods": [
     {
+      "publishedfileid": "3846322975",
+      "title": "WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975",
+      "preview_url": "https://images.steamusercontent.com/ugc/9550602168813493461/C2671CEB0F32733A4183C15DE1CEB7BAEF45137C/",
+      "short_description": "[h1]Comrade, Accelerate Your Five-Year Plan Without Tanking FPS![/h1]Tired of waiting 20 minutes in Fast Forward (>>) while your starter town builds\u2014or watchin\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": true,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795713650,
+      "time_updated": 1796266084,
+      "subscriptions": 238,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3848369206",
       "title": "Sun's Time Tweaks \u2014 Work, Wait & Ride (WRSR 1.2.0.9)",
       "author_steamid": "76561199028988764",
@@ -251,31 +276,6 @@
       "time_created": 1795663216,
       "time_updated": 1796242522,
       "subscriptions": 535,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3846322975",
-      "title": "WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975",
-      "preview_url": "https://images.steamusercontent.com/ugc/9550602168813493461/C2671CEB0F32733A4183C15DE1CEB7BAEF45137C/",
-      "short_description": "[h1]Comrade, Accelerate Your Five-Year Plan Without Tanking FPS![/h1]Tired of waiting 20 minutes in Fast Forward (>>) while your starter town builds\u2014or watchin\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader",
-        "required_item"
-      ],
-      "requires_grml": true,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1795713650,
-      "time_updated": 1796266084,
-      "subscriptions": 238,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
