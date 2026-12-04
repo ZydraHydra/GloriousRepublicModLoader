@@ -192,16 +192,18 @@ size_t countFilesRecursive(const std::wstring& baseDir)
     return count;
 }
 
-// A file discovered inside a pack: normalized map key, original-case display
-// path (still including the "media_soviet\" prefix), and the on-disk target.
+// A file discovered inside a pack: normalized VFS map key, original-case source
+// path (including the media_soviet\/override\/<folder>\ wrapper, or the zip name
+// for zipped files), and the on-disk target.
 struct CollectedFile {
     std::wstring key;
-    std::wstring display;
+    std::wstring origin;
     std::wstring fullPath;
 };
 
 void collectFilesRecursive(const std::wstring& baseDir,
-                           const std::wstring& relPrefix,
+                           const std::wstring& keyPrefix,     // always L"media_soviet"
+                           const std::wstring& originPrefix,  // wrapper path relative to pack root
                            std::vector<CollectedFile>& outFiles)
 {
     WIN32_FIND_DATAW ffd{};
@@ -209,33 +211,16 @@ void collectFilesRecursive(const std::wstring& baseDir,
     if (hFind == INVALID_HANDLE_VALUE) return;
     do {
         if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) continue;
-        const std::wstring fullPath = baseDir + L"\\" + ffd.cFileName;
-        const std::wstring relPath  = relPrefix + L"\\" + ffd.cFileName;
+        const std::wstring fullPath  = baseDir + L"\\" + ffd.cFileName;
+        const std::wstring relKey    = keyPrefix + L"\\" + ffd.cFileName;
+        const std::wstring relOrigin = originPrefix + L"\\" + ffd.cFileName;
         if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-            collectFilesRecursive(fullPath, relPath, outFiles);
+            collectFilesRecursive(fullPath, relKey, relOrigin, outFiles);
         } else {
-            outFiles.push_back(CollectedFile{normalizeRelKey(relPath), relPath, fullPath});
+            outFiles.push_back(CollectedFile{normalizeRelKey(relKey), relOrigin, fullPath});
         }
     } while (FindNextFileW(hFind, &ffd));
     FindClose(hFind);
-}
-
-// Strips a leading "media_soviet\" (case-insensitive) from a display path.
-std::wstring stripMediaPrefix(const std::wstring& display)
-{
-    const std::wstring prefix = L"media_soviet\\";
-    if (display.size() >= prefix.size()) {
-        bool match = true;
-        for (size_t i = 0; i < prefix.size(); ++i) {
-            wchar_t a = display[i];
-            wchar_t b = prefix[i];
-            if (a >= L'A' && a <= L'Z') a = static_cast<wchar_t>(a - L'A' + L'a');
-            if (b >= L'A' && b <= L'Z') b = static_cast<wchar_t>(b - L'A' + L'a');
-            if (a != b) { match = false; break; }
-        }
-        if (match) return display.substr(prefix.size());
-    }
-    return display;
 }
 
 uint64_t fileSizeBytes(const std::wstring& path)
@@ -255,9 +240,12 @@ uint64_t fileSizeBytes(const std::wstring& path)
 // searched for further wrappers, so an in-game "override" subfolder is never
 // mistaken for a layout wrapper. Hidden entries (".vfs_cache", ".git", ...) are
 // skipped. outTotalFiles accumulates a best-effort file count for the UI.
+// outContentDirs / outZips store (full path, path relative to the pack root) so
+// the original source path can be shown in the UI.
 void discoverContentRecursive(const std::wstring& dir,
-                              std::vector<std::wstring>& outContentDirs,
-                              std::vector<std::wstring>& outZips,
+                              const std::wstring& relDir,
+                              std::vector<std::pair<std::wstring, std::wstring>>& outContentDirs,
+                              std::vector<std::pair<std::wstring, std::wstring>>& outZips,
                               size_t& outTotalFiles,
                               int depth)
 {
@@ -270,14 +258,15 @@ void discoverContentRecursive(const std::wstring& dir,
         if (ffd.cFileName[0] == L'.') continue;
 
         const std::wstring full = dir + L"\\" + ffd.cFileName;
+        const std::wstring rel  = relDir.empty() ? ffd.cFileName : (relDir + L"\\" + ffd.cFileName);
         if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
             const std::wstring nameLower = toLowerWide(ffd.cFileName);
             if (nameLower == L"media_soviet" || nameLower == L"override") {
-                outContentDirs.push_back(full);
+                outContentDirs.emplace_back(full, rel);
                 outTotalFiles += countFilesRecursive(full);
                 // Do not descend into a wrapper: its contents are game assets.
             } else {
-                discoverContentRecursive(full, outContentDirs, outZips, outTotalFiles, depth + 1);
+                discoverContentRecursive(full, rel, outContentDirs, outZips, outTotalFiles, depth + 1);
             }
         } else {
             const std::wstring nameLower = toLowerWide(ffd.cFileName);
@@ -285,7 +274,7 @@ void discoverContentRecursive(const std::wstring& dir,
                 nameLower.compare(nameLower.size() - 4, 4, L".zip") == 0) {
                 const size_t cnt = zip::countMediaEntries(full);
                 if (cnt > 0) {
-                    outZips.push_back(full);
+                    outZips.emplace_back(full, rel);
                     outTotalFiles += cnt;
                 }
             }
@@ -310,12 +299,12 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
         const bool         isDir      = (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         const std::string  nameUtf8   = wideToUtf8(ffd.cFileName);
 
-        std::vector<std::wstring> contentDirs;
-        std::vector<std::wstring> zips;
+        std::vector<std::pair<std::wstring, std::wstring>> contentDirs;
+        std::vector<std::pair<std::wstring, std::wstring>> zips;
         size_t totalFiles = 0;
 
         if (isDir) {
-            discoverContentRecursive(fullItem, contentDirs, zips, totalFiles, 0);
+            discoverContentRecursive(fullItem, std::wstring{}, contentDirs, zips, totalFiles, 0);
             if (contentDirs.empty() && zips.empty()) continue;
         } else {
             // A loose *.zip placed directly in media_overrides\ is its own pack.
@@ -324,7 +313,7 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
                 nameLower.compare(nameLower.size() - 4, 4, L".zip") == 0) {
                 const size_t cnt = zip::countMediaEntries(fullItem);
                 if (cnt == 0) continue;
-                zips.push_back(fullItem);
+                zips.emplace_back(fullItem, ffd.cFileName);
                 totalFiles = cnt;
             } else {
                 continue;
@@ -336,7 +325,7 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
         info.displayName = nameUtf8;
         info.source      = PackSource::Local;
         info.rootDir     = isDir ? fullItem : overridesDir;
-        info.zipPath     = zips.empty() ? std::wstring{} : zips.front();
+        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().first;
         info.zipPaths    = std::move(zips);
         info.contentDirs = std::move(contentDirs);
         info.totalFiles  = totalFiles;
@@ -360,10 +349,10 @@ void scanWorkshopPacks(const std::filesystem::path& wsRootPath, std::vector<Pack
 
         const std::wstring packRoot = wsRoot + L"\\" + ffd.cFileName;
 
-        std::vector<std::wstring> contentDirs;
-        std::vector<std::wstring> zips;
+        std::vector<std::pair<std::wstring, std::wstring>> contentDirs;
+        std::vector<std::pair<std::wstring, std::wstring>> zips;
         size_t totalFiles = 0;
-        discoverContentRecursive(packRoot, contentDirs, zips, totalFiles, 0);
+        discoverContentRecursive(packRoot, std::wstring{}, contentDirs, zips, totalFiles, 0);
         if (contentDirs.empty() && zips.empty()) continue;
 
         const std::string wsIdUtf8 = wideToUtf8(ffd.cFileName);
@@ -373,7 +362,7 @@ void scanWorkshopPacks(const std::filesystem::path& wsRootPath, std::vector<Pack
         info.displayName = title.empty() ? ("Workshop " + wsIdUtf8) : (title + " [" + wsIdUtf8 + "]");
         info.source      = PackSource::Workshop;
         info.rootDir     = packRoot;
-        info.zipPath     = zips.empty() ? std::wstring{} : zips.front();
+        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().first;
         info.zipPaths    = std::move(zips);
         info.contentDirs = std::move(contentDirs);
         info.totalFiles  = totalFiles;
@@ -502,43 +491,37 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
 
         // Folder layouts: every media_soviet/ or override/ directory discovered
         // at any depth contributes files (both map into the media_soviet\ space).
-        for (const auto& contentDir : pack.contentDirs) {
-            if (dirExists(contentDir)) collectFilesRecursive(contentDir, L"media_soviet", files);
+        // The original wrapper path (relative to the pack root) is kept as origin.
+        for (const auto& [contentDir, originPrefix] : pack.contentDirs) {
+            if (dirExists(contentDir)) collectFilesRecursive(contentDir, L"media_soviet", originPrefix, files);
         }
 
         // Zip layouts: every media .zip discovered at any depth, extracted on
         // demand into a per-pack cache dir (the first zip keeps the legacy
-        // cache path so existing single-zip caches are reused).
+        // cache path so existing single-zip caches are reused). The zip's path
+        // relative to the pack root is prepended to each entry's origin so the
+        // UI shows e.g. "media_soviet.zip\media_soviet\x.ini".
         if (extractZips) {
             for (size_t zi = 0; zi < pack.zipPaths.size(); ++zi) {
+                const std::wstring& zipFull = pack.zipPaths[zi].first;
+                const std::wstring& zipRel  = pack.zipPaths[zi].second;
                 std::wstring cacheDir = overridesDirW + L"\\.vfs_cache\\" + sanitizeIdForPath(pack.id);
                 if (zi > 0) cacheDir += L"_" + std::to_wstring(zi);
-                std::vector<std::pair<std::wstring, std::wstring>> extracted;
-                zip::extractMediaEntries(pack.zipPaths[zi], cacheDir, extracted);
+                std::vector<zip::ExtractedFile> extracted;
+                zip::extractMediaEntries(zipFull, cacheDir, extracted);
                 files.reserve(files.size() + extracted.size());
-                for (auto& [key, full] : extracted) {
-                    files.push_back(CollectedFile{key, key, std::move(full)});
+                for (auto& e : extracted) {
+                    std::wstring origin = zipRel.empty() ? e.origin : (zipRel + L"\\" + e.origin);
+                    files.push_back(CollectedFile{std::move(e.key), std::move(origin), std::move(e.fullPath)});
                 }
             }
         }
 
-        // A single pack can now aggregate several zips and/or folders that may
-        // contain the same relative path (e.g. media_soviet/x.ini in two zips).
-        // Collapse duplicates keeping the first occurrence — this matches the
-        // VFS map's first-wins merge and keeps the per-pack file/key lists
-        // unique (the launcher UI keys rows by file key / tree path).
-        {
-            std::unordered_set<std::wstring, TransparentWStringHash, std::equal_to<>> seen;
-            seen.reserve(files.size());
-            size_t kept = 0;
-            for (size_t i = 0; i < files.size(); ++i) {
-                if (seen.insert(files[i].key).second) {
-                    if (kept != i) files[kept] = std::move(files[i]);
-                    ++kept;
-                }
-            }
-            files.resize(kept);
-        }
+        // NOTE: files are intentionally NOT collapsed by key. A mod may ship
+        // several media_soviet/ (or override/) folders — even with the same
+        // relative file name — and each is kept as a distinct entry identified
+        // by its original source path (origin). The effective VFS map still
+        // merges by normalized key with first-wins semantics below.
 
         pack.totalFiles = files.size();
         pack.files.clear();
@@ -546,12 +529,16 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         for (auto& f : files) {
             PackFile pf;
             pf.key     = wideToUtf8(f.key);
-            pf.display = wideToUtf8(stripMediaPrefix(f.display));
+            pf.origin  = wideToUtf8(f.origin);
+            pf.display = wideToUtf8(f.origin);
             pf.size    = fileSizeBytes(f.fullPath);
             // A file only counts as enabled when its pack is enabled AND (in
-            // per-file mode) it is in the allowlist. In legacy mode (no
-            // [EnabledFiles] section) every file of an enabled pack is enabled.
-            pf.enabled = pack.enabled && (!perFileAllowlist || enabledFiles.find(pf.key) != enabledFiles.end());
+            // per-file mode) it is in the allowlist. The allowlist may hold the
+            // normalized key (legacy) or the original source path (current).
+            const bool inAllowlist =
+                enabledFiles.find(pf.key) != enabledFiles.end() ||
+                enabledFiles.find(pf.origin) != enabledFiles.end();
+            pf.enabled = pack.enabled && (!perFileAllowlist || inAllowlist);
             pack.files.push_back(std::move(pf));
         }
 
@@ -559,7 +546,11 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         if (!pack.enabled) continue;
 
         for (auto& f : files) {
-            if (perFileAllowlist && enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end()) continue;  // not in allowlist
+            if (perFileAllowlist &&
+                enabledFiles.find(wideToUtf8(f.key)) == enabledFiles.end() &&
+                enabledFiles.find(wideToUtf8(f.origin)) == enabledFiles.end()) {
+                continue;  // not in allowlist (neither by key nor by origin)
+            }
 
             auto existing = m_map.find(f.key);
             if (existing == m_map.end()) {
@@ -698,6 +689,7 @@ std::string VfsIndex::serializeJson() const
             if (j > 0) out += ',';
             const auto& f = p.files[j];
             out += "{\"key\":\"" + jsonEscape(f.key) + "\",";
+            out += "\"origin\":\"" + jsonEscape(f.origin) + "\",";
             out += "\"display\":\"" + jsonEscape(f.display) + "\",";
             out += "\"size\":" + std::to_string(f.size) + ",";
             out += "\"enabled\":" + std::string(f.enabled ? "true" : "false") + "}";

@@ -35,12 +35,20 @@ inline bool isZipFilePath(const std::filesystem::path& p) noexcept
 // Returns the number of files inside media_soviet/ or override/ subtrees.
 size_t countMediaEntries(const std::wstring& zipPath);
 
+// One media file extracted from a zip.
+struct ExtractedFile {
+    std::wstring key;       // normalized "media_soviet\..." VFS map key (lowercase)
+    std::wstring origin;    // original entry path within the archive (original case,
+                            // e.g. "override\x.ini" or "MyMod\media_soviet\x.ini")
+    std::wstring fullPath;  // extracted on-disk path
+};
+
 // Extracts media_soviet/ and override/ entries from zipPath into cacheDir\media_soviet\...
 // Uses a .cache_stamp file (size + mtime) to skip re-extraction when unchanged.
-// Appends (normalized_rel_key, full_extracted_path) to outFiles.
+// Appends one ExtractedFile per media entry to outFiles.
 bool extractMediaEntries(const std::wstring& zipPath,
                          const std::wstring& cacheDir,
-                         std::vector<std::pair<std::wstring, std::wstring>>& outFiles);
+                         std::vector<ExtractedFile>& outFiles);
 
 // Checks whether a zipped WRSR save contains header.bin without decompressing.
 bool hasSaveHeader(const std::wstring& zipPath);

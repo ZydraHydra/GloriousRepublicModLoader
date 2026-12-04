@@ -499,7 +499,9 @@ TEST(VfsIndex_DiscoversNestedLayouts)
     // The decoy docs/readme.txt lives outside any wrapper and must be ignored.
     EXPECT(map.find(std::wstring(L"media_soviet\\docs\\readme.txt")) == map.end());
 
-    // packDup must expose exactly one file for the duplicated relative path.
+    // packDup ships the same relative path via two wrappers. Both files are kept
+    // (distinct original paths / origins) but share one normalized VFS key, and
+    // only one entry may win in the effective map.
     {
         const grml::vfs::PackInfo* dup = nullptr;
         for (const auto& pk : vfs.packs()) {
@@ -508,12 +510,24 @@ TEST(VfsIndex_DiscoversNestedLayouts)
         EXPECT(dup != nullptr);
         if (dup) {
             size_t dupKeyCount = 0;
+            bool sawMediaOrigin = false;
+            bool sawOverrideOrigin = false;
             for (const auto& f : dup->files) {
                 if (f.key == "media_soviet\\dup.ini") ++dupKeyCount;
+                if (f.origin == "media_soviet\\dup.ini") sawMediaOrigin = true;
+                if (f.origin == "override\\dup.ini") sawOverrideOrigin = true;
             }
-            EXPECT(dupKeyCount == 1);
-            EXPECT(dup->files.size() == 1);
+            EXPECT(dupKeyCount == 2);          // both kept, not collapsed
+            EXPECT(dup->files.size() == 2);
+            EXPECT(sawMediaOrigin);
+            EXPECT(sawOverrideOrigin);
         }
+        // The effective map still holds exactly one winner for that key.
+        size_t mapDupCount = 0;
+        for (const auto& kv : map) {
+            if (kv.first == std::wstring(L"media_soviet\\dup.ini")) ++mapDupCount;
+        }
+        EXPECT(mapDupCount == 1);
     }
 
     fs::remove_all(root);

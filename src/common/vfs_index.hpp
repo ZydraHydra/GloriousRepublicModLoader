@@ -20,8 +20,10 @@ enum class PackSource {
 };
 
 struct PackFile {
-    std::string  key;       // normalized relKey used in the VFS map (lowercase, '\\')
-    std::string  display;   // original-case path shown in UI (leading "media_soviet\" stripped)
+    std::string  key;       // normalized VFS map key (lowercase, '\\', "media_soviet\\...")
+    std::string  origin;    // original source path (original case), e.g. "override\\x.ini"
+                            // or "MyMod\\media_soviet\\x.ini" or "media_soviet.zip\\media_soviet\\x.ini"
+    std::string  display;   // shown in the UI (currently == origin)
     uint64_t     size{0};   // file size in bytes (best-effort; 0 for unknown)
     bool         enabled{true};
 };
@@ -31,9 +33,9 @@ struct PackInfo {
     std::string  displayName;
     PackSource   source{PackSource::Local};
     std::wstring rootDir;
-    std::wstring zipPath;                   // primary zip (first found) — display / back-compat
-    std::vector<std::wstring> zipPaths;     // every media .zip discovered (any depth)
-    std::vector<std::wstring> contentDirs;  // every media_soviet/ or override/ dir (any depth)
+    std::wstring zipPath;                            // primary zip (first found) — display / back-compat
+    std::vector<std::pair<std::wstring, std::wstring>> zipPaths;     // (full path, path relative to pack root)
+    std::vector<std::pair<std::wstring, std::wstring>> contentDirs;  // (full path, wrapper path relative to pack root)
     bool         enabled{false};
     size_t       indexedFiles{0};
     size_t       totalFiles{0};

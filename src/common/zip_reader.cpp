@@ -171,32 +171,48 @@ bool parseCentralDirectoryHandle(HANDLE hFile, uint64_t fileSize, std::vector<Zi
     return parseCentralDirectoryBuffer(cd.data(), cd.size(), outEntries);
 }
 
-// Extracts normalized "media_soviet\..." relative path if the entry contains a
-// media_soviet/ or override/ wrapper segment at ANY depth (archive root, inside
-// one top-level folder, or nested deeper e.g. "MyMod/v1/media_soviet/...".
-// "media_soviet" is preferred over "override" when both appear.
-bool extractMediaRelPath(const std::string& entryName, std::wstring& outRelWide)
+// Extracts, for a media entry:
+//   outKey    — normalized "media_soviet\..." VFS key (lowercase, '\' separators)
+//   outOrigin — the original entry path within the archive (original case, '\'
+//               separators), e.g. "override\x.ini" or "MyMod\media_soviet\x.ini"
+// The media_soviet/ or override/ wrapper segment is recognized at ANY depth
+// (archive root, inside one top-level folder, or nested deeper). "media_soviet"
+// is preferred over "override" when both appear.
+bool extractMediaRelPath(const std::string& entryName, std::wstring& outKey, std::wstring& outOrigin)
 {
     if (entryName.empty() || entryName.back() == '/' || entryName.back() == '\\') {
         return false;
     }
 
-    std::string norm;
-    norm.reserve(entryName.size());
+    std::string normLower;
+    std::string normOrig;
+    normLower.reserve(entryName.size());
+    normOrig.reserve(entryName.size());
     for (char c : entryName) {
-        if (c == '\\') {
-            c = '/';
-        } else if (c >= 'A' && c <= 'Z') {
-            c = static_cast<char>(c + ('a' - 'A'));
+        char lo = (c == '\\') ? '/' : ((c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c);
+        char orig = (c == '\\') ? '/' : c;
+        if (lo == '/' && !normLower.empty() && normLower.back() == '/') {
+            continue; // collapse duplicate slashes (keeps both strings in sync)
         }
-        if (c == '/' && !norm.empty() && norm.back() == '/') {
-            continue;
-        }
-        norm.push_back(c);
+        normLower.push_back(lo);
+        normOrig.push_back(orig);
     }
 
+    // Strip any leading "./" or "/" segments (keeps both strings aligned).
+    auto stripLead = [](std::string& s) {
+        size_t i = 0;
+        for (;;) {
+            if (i + 2 <= s.size() && s[i] == '.' && s[i + 1] == '/') { i += 2; continue; }
+            if (i < s.size() && s[i] == '/') { i += 1; continue; }
+            break;
+        }
+        if (i > 0) s.erase(0, i);
+    };
+    stripLead(normLower);
+    stripLead(normOrig);
+
     // Reject path traversal
-    if (norm.find("..") != std::string::npos) {
+    if (normLower.find("..") != std::string::npos) {
         return false;
     }
 
@@ -204,9 +220,9 @@ bool extractMediaRelPath(const std::string& entryName, std::wstring& outRelWide)
     auto findWrapper = [&](std::string_view name) -> size_t {
         size_t start = 0;
         for (;;) {
-            const size_t slash = norm.find('/', start);
-            const size_t end   = (slash == std::string::npos) ? norm.size() : slash;
-            if (end > start && norm.compare(start, end - start, name) == 0) {
+            const size_t slash = normLower.find('/', start);
+            const size_t end   = (slash == std::string::npos) ? normLower.size() : slash;
+            if (end > start && normLower.compare(start, end - start, name) == 0) {
                 return end;
             }
             if (slash == std::string::npos) {
@@ -225,28 +241,33 @@ bool extractMediaRelPath(const std::string& entryName, std::wstring& outRelWide)
         return false;
     }
     // The wrapper must be followed by a separator and at least one path segment.
-    if (tailStart >= norm.size() || norm[tailStart] != '/') {
+    if (tailStart >= normLower.size() || normLower[tailStart] != '/') {
         return false;
     }
     ++tailStart;
-    if (tailStart >= norm.size()) {
+    if (tailStart >= normLower.size()) {
         return false;
     }
 
-    std::string relUtf8 = "media_soviet\\" + norm.substr(tailStart);
-    for (char& c : relUtf8) {
-        if (c == '/') {
-            c = '\\';
+    std::string keyUtf8 = "media_soviet\\" + normLower.substr(tailStart);
+    for (char& c : keyUtf8) {
+        if (c == '/') c = '\\';
+    }
+    std::string origUtf8 = normOrig;
+    for (char& c : origUtf8) {
+        if (c == '/') c = '\\';
+    }
+
+    auto toWide = [](const std::string& s, std::wstring& out) -> bool {
+        const int needed = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+        if (needed <= 1) {
+            return false;
         }
-    }
-
-    const int needed = MultiByteToWideChar(CP_UTF8, 0, relUtf8.c_str(), -1, nullptr, 0);
-    if (needed <= 1) {
-        return false;
-    }
-    outRelWide.resize(static_cast<size_t>(needed - 1));
-    MultiByteToWideChar(CP_UTF8, 0, relUtf8.c_str(), -1, outRelWide.data(), needed);
-    return true;
+        out.resize(static_cast<size_t>(needed - 1));
+        MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), needed);
+        return true;
+    };
+    return toWide(keyUtf8, outKey) && toWide(origUtf8, outOrigin);
 }
 
 // â”€â”€ Clean-room RFC 1951 Inflate (Deflate decompression) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -567,30 +588,6 @@ bool writeWholeFile(const std::wstring& path, const uint8_t* data, size_t len)
     return true;
 }
 
-void collectCachedFiles(const std::wstring& baseDir,
-                        const std::wstring& relPrefix,
-                        std::vector<std::pair<std::wstring, std::wstring>>& outFiles)
-{
-    WIN32_FIND_DATAW ffd{};
-    HANDLE hFind = FindFirstFileW((baseDir + L"\\*").c_str(), &ffd);
-    if (hFind == INVALID_HANDLE_VALUE) {
-        return;
-    }
-    do {
-        if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) {
-            continue;
-        }
-        const std::wstring full = baseDir + L"\\" + ffd.cFileName;
-        const std::wstring rel  = relPrefix + L"\\" + ffd.cFileName;
-        if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-            collectCachedFiles(full, rel, outFiles);
-        } else {
-            outFiles.emplace_back(rel, full);
-        }
-    } while (FindNextFileW(hFind, &ffd));
-    FindClose(hFind);
-}
-
 } // namespace
 
 size_t countMediaEntries(const std::wstring& zipPath)
@@ -613,9 +610,9 @@ size_t countMediaEntries(const std::wstring& zipPath)
         return 0;
     }
     size_t count = 0;
-    std::wstring dummy;
+    std::wstring dummyKey, dummyOrigin;
     for (const auto& e : entries) {
-        if (extractMediaRelPath(e.name, dummy)) {
+        if (extractMediaRelPath(e.name, dummyKey, dummyOrigin)) {
             ++count;
         }
     }
@@ -624,7 +621,7 @@ size_t countMediaEntries(const std::wstring& zipPath)
 
 bool extractMediaEntries(const std::wstring& zipPath,
                          const std::wstring& cacheDir,
-                         std::vector<std::pair<std::wstring, std::wstring>>& outFiles)
+                         std::vector<ExtractedFile>& outFiles)
 {
     HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -647,7 +644,33 @@ bool extractMediaEntries(const std::wstring& zipPath,
                   static_cast<unsigned long long>(curSize),
                   static_cast<unsigned long long>(curMtime));
 
+    // Parse the central directory (cheap) so we always know each media entry's
+    // original path — even on a cache hit, where the files are not re-read.
+    std::vector<ZipEntryMeta> entries;
+    if (!parseCentralDirectoryHandle(hFile, curSize, entries)) {
+        CloseHandle(hFile);
+        return false;
+    }
+
+    struct Pending {
+        std::wstring key;
+        std::wstring origin;
+        size_t       entryIdx;
+    };
+    std::vector<Pending> pending;
+    pending.reserve(entries.size());
+    for (size_t i = 0; i < entries.size(); ++i) {
+        std::wstring key, origin;
+        if (extractMediaRelPath(entries[i].name, key, origin)) {
+            pending.push_back(Pending{std::move(key), std::move(origin), i});
+        }
+    }
+
     const std::wstring stampPath = cacheDir + L"\\.cache_stamp";
+
+    // Cache hit: reuse the already-extracted files without decompressing, but
+    // still report accurate key/origin pairs from the central directory.
+    bool cacheHit = false;
     {
         HANDLE hStamp = CreateFileW(stampPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -656,18 +679,27 @@ bool extractMediaEntries(const std::wstring& zipPath,
             DWORD got = 0;
             ReadFile(hStamp, buf, sizeof(buf) - 1, &got, nullptr);
             CloseHandle(hStamp);
-            if (std::string_view(buf, got) == expectedStamp) {
-                collectCachedFiles(cacheDir + L"\\media_soviet", L"media_soviet", outFiles);
-                CloseHandle(hFile);
-                return !outFiles.empty();
-            }
+            cacheHit = (std::string_view(buf, got) == expectedStamp);
         }
     }
-
-    std::vector<ZipEntryMeta> entries;
-    if (!parseCentralDirectoryHandle(hFile, curSize, entries)) {
-        CloseHandle(hFile);
-        return false;
+    if (cacheHit) {
+        bool allPresent = true;
+        for (const auto& p : pending) {
+            const DWORD attrs = GetFileAttributesW((cacheDir + L"\\" + p.key).c_str());
+            if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                allPresent = false;
+                break;
+            }
+        }
+        if (allPresent) {
+            outFiles.reserve(pending.size());
+            for (const auto& p : pending) {
+                outFiles.push_back(ExtractedFile{p.key, p.origin, cacheDir + L"\\" + p.key});
+            }
+            CloseHandle(hFile);
+            return !outFiles.empty();
+        }
+        // Otherwise fall through and re-extract everything.
     }
 
     // Stream one entry at a time: read its local header, then only its compressed
@@ -677,11 +709,8 @@ bool extractMediaEntries(const std::wstring& zipPath,
     std::vector<uint8_t> payload;
     std::vector<uint8_t> decomp;
     size_t extractedCount = 0;
-    for (const auto& e : entries) {
-        std::wstring relKey;
-        if (!extractMediaRelPath(e.name, relKey)) {
-            continue;
-        }
+    for (const auto& p : pending) {
+        const ZipEntryMeta& e = entries[p.entryIdx];
         if (!readRange(hFile, e.localHeaderOffset, 30, localHdr) ||
             readU32(localHdr.data()) != 0x04034B50u) {
             continue;
@@ -710,9 +739,9 @@ bool extractMediaEntries(const std::wstring& zipPath,
             continue;
         }
 
-        const std::wstring outPath = cacheDir + L"\\" + relKey;
+        const std::wstring outPath = cacheDir + L"\\" + p.key;
         if (writeWholeFile(outPath, writePtr, writeLen)) {
-            outFiles.emplace_back(std::move(relKey), outPath);
+            outFiles.push_back(ExtractedFile{p.key, p.origin, outPath});
             ++extractedCount;
         }
     }

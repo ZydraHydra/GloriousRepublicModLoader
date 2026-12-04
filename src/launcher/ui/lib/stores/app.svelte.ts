@@ -87,6 +87,7 @@ export interface ModItem {
 
 export interface VfsPackFile {
 	key: string;
+	origin: string;
 	display: string;
 	size: number;
 	enabled: boolean;
@@ -622,14 +623,15 @@ class AppStore {
 				enabledMap[p.id] = Boolean(p.enabled);
 				return p.id;
 			});
-			// The allowlist is just the enabled relative paths (the VFS map keys).
+			// The allowlist is just the enabled original source paths (origin).
 			// Disabled packs never contribute paths, so turning a pack off purges
-			// its files from the ini.
+			// its files from the ini. Origins are unique per file, so multiple
+			// media_soviet/ folders with the same relative name stay independent.
 			const enabledFiles: string[] = [];
 			for (const p of this.vfs.packs) {
 				if (!p.enabled) continue;
 				for (const f of p.files || []) {
-					if (f.enabled) enabledFiles.push(f.key);
+					if (f.enabled) enabledFiles.push(f.origin);
 				}
 			}
 			const resp = await fetch('/api/vfs', {
@@ -654,10 +656,12 @@ class AppStore {
 		return this.vfsSaveChain;
 	}
 
-	// Toggles a single override file's enabled state, then persists.
-	setVfsFileEnabled(packId: string, key: string, enabled: boolean) {
+	// Toggles a single override file's enabled state, then persists. Files are
+	// identified by their original source path (origin), so a mod may ship
+	// several media_soviet/ folders with the same relative name independently.
+	setVfsFileEnabled(packId: string, origin: string, enabled: boolean) {
 		const pack = this.vfs.packs.find((p) => p.id === packId);
-		const file = pack?.files?.find((f) => f.key === key);
+		const file = pack?.files?.find((f) => f.origin === origin);
 		if (!pack || !file || file.enabled === enabled) return;
 		// Activating a child while the pack is off turns the master on, but only
 		// this file is enabled (no cascade to siblings).
@@ -676,14 +680,15 @@ class AppStore {
 		this.saveVfsConfig();
 	}
 
-	// Sets enabled state for a set of files in a pack, then persists once.
+	// Sets enabled state for a set of files in a pack, then persists once. The
+	// keys are original source paths (origin).
 	setVfsFilesEnabled(packId: string, keys: string[], enabled: boolean) {
 		const pack = this.vfs.packs.find((p) => p.id === packId);
 		if (!pack?.files) return;
 		const want = new Set(keys);
 		let changed = false;
 		for (const f of pack.files) {
-			if (want.has(f.key) && f.enabled !== enabled) {
+			if (want.has(f.origin) && f.enabled !== enabled) {
 				f.enabled = enabled;
 				changed = true;
 			}

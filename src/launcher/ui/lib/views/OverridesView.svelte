@@ -10,6 +10,7 @@
 		path: string;
 		isFile: boolean;
 		key?: string;
+		origin?: string;
 		enabled: boolean;
 		size: number;
 		total: number;
@@ -55,12 +56,13 @@
 	function buildTree(files: VfsPackFile[]): TreeNode[] {
 		const roots: TreeNode[] = [];
 		const dirMap = new Map<string, TreeNode>();
-		const seenKeys = new Set<string>();
+		const seenOrigins = new Set<string>();
 		for (const f of files) {
-			// Guard against duplicate file keys (defensive; the host dedupes
-			// per-pack files, but never emit two nodes with the same key/path).
-			if (f.key && seenKeys.has(f.key)) continue;
-			if (f.key) seenKeys.add(f.key);
+			// Guard against duplicate source paths (defensive; never emit two
+			// nodes with the same origin/path). Files from different media_soviet/
+			// folders have distinct origins and are all kept.
+			if (f.origin && seenOrigins.has(f.origin)) continue;
+			if (f.origin) seenOrigins.add(f.origin);
 			const parts = f.display.split(/[\\/]+/).filter(Boolean);
 			let level = roots;
 			let curPath = '';
@@ -74,6 +76,7 @@
 						path: curPath,
 						isFile: true,
 						key: f.key,
+						origin: f.origin,
 						enabled: f.enabled,
 						size: f.size,
 						total: 1,
@@ -135,7 +138,7 @@
 
 	function collectKeys(n: TreeNode, out: string[]): void {
 		if (n.isFile) {
-			if (n.key) out.push(n.key);
+			if (n.origin) out.push(n.origin);
 			return;
 		}
 		for (const c of n.children) collectKeys(c, out);
@@ -180,7 +183,7 @@
 	}
 
 	function setPackAll(pack: VfsPack, enabled: boolean) {
-		const keys = (pack.files || []).map((f) => f.key);
+		const keys = (pack.files || []).map((f) => f.origin);
 		app.setVfsFilesEnabled(pack.id, keys, enabled);
 	}
 
@@ -323,10 +326,10 @@
 									<div class="ov-empty">{t('overrides.noMatchingFiles')}</div>
 								{:else}
 									<div class="ov-tree">
-										{#each filtered as f (f.key)}
+										{#each filtered as f (f.origin)}
 											<div class="ov-file-row">
 												<span class="ov-caret-space"></span>
-												{@render box(f.enabled ? 'all' : 'none', () => app.setVfsFileEnabled(pk.id, f.key, !f.enabled))}
+												{@render box(f.enabled ? 'all' : 'none', () => app.setVfsFileEnabled(pk.id, f.origin, !f.enabled))}
 												<span class="ov-file-name" title={f.display}>{f.display}</span>
 												{#if conflictKeys.has(f.key.toLowerCase())}
 													<span class="ov-conflict-dot" title={t('overrides.fileConflict')}>●</span>
@@ -403,7 +406,7 @@
 		<div class="ov-file-row" style="padding-left:{depth * 16}px;">
 			{#if node.isFile}
 				<span class="ov-caret-space"></span>
-				{@render box(node.enabled ? 'all' : 'none', () => app.setVfsFileEnabled(packId, node.key!, !node.enabled))}
+				{@render box(node.enabled ? 'all' : 'none', () => app.setVfsFileEnabled(packId, node.origin!, !node.enabled))}
 				<span class="ov-file-name" title={node.name}>{node.name}</span>
 				{#if node.key && conflictKeys.has(node.key.toLowerCase())}
 					<span class="ov-conflict-dot" title={t('overrides.fileConflict')}>●</span>
