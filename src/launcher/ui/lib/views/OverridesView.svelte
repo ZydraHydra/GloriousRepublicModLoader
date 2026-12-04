@@ -55,7 +55,12 @@
 	function buildTree(files: VfsPackFile[]): TreeNode[] {
 		const roots: TreeNode[] = [];
 		const dirMap = new Map<string, TreeNode>();
+		const seenKeys = new Set<string>();
 		for (const f of files) {
+			// Guard against duplicate file keys (defensive; the host dedupes
+			// per-pack files, but never emit two nodes with the same key/path).
+			if (f.key && seenKeys.has(f.key)) continue;
+			if (f.key) seenKeys.add(f.key);
 			const parts = f.display.split(/[\\/]+/).filter(Boolean);
 			let level = roots;
 			let curPath = '';

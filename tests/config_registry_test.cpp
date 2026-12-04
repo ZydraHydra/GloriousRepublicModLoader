@@ -468,6 +468,10 @@ TEST(VfsIndex_DiscoversNestedLayouts)
     // One pack mixing a top-level media_soviet/ and a deeper override/ wrapper.
     writeFile(overridesDir / "packBoth" / "media_soviet" / "a.ini", "a\n");
     writeFile(overridesDir / "packBoth" / "sub" / "override" / "b.ini", "b\n");
+    // One pack whose two wrappers both contain the SAME relative path — these
+    // must collapse to a single file/key (no duplicate keys for the UI lists).
+    writeFile(overridesDir / "packDup" / "media_soviet" / "dup.ini", "one\n");
+    writeFile(overridesDir / "packDup" / "override" / "dup.ini", "two\n");
     // A decoy folder that must NOT be treated as an override wrapper.
     writeFile(overridesDir / "packNested" / "MyMod" / "docs" / "readme.txt", "hi\n");
 
@@ -477,10 +481,12 @@ TEST(VfsIndex_DiscoversNestedLayouts)
               "0 = local:packNested\n"
               "1 = local:packOverride\n"
               "2 = local:packBoth\n"
+              "3 = local:packDup\n"
               "[Enabled]\n"
               "local:packNested = 1\n"
               "local:packOverride = 1\n"
-              "local:packBoth = 1\n");
+              "local:packBoth = 1\n"
+              "local:packDup = 1\n");
 
     auto& vfs = grml::vfs::VfsIndex::get();
     vfs.build(loaderDir, gameDir, false, {}, overridesDir);
@@ -492,6 +498,23 @@ TEST(VfsIndex_DiscoversNestedLayouts)
     EXPECT(map.find(std::wstring(L"media_soviet\\b.ini")) != map.end());
     // The decoy docs/readme.txt lives outside any wrapper and must be ignored.
     EXPECT(map.find(std::wstring(L"media_soviet\\docs\\readme.txt")) == map.end());
+
+    // packDup must expose exactly one file for the duplicated relative path.
+    {
+        const grml::vfs::PackInfo* dup = nullptr;
+        for (const auto& pk : vfs.packs()) {
+            if (pk.id == "local:packDup") dup = &pk;
+        }
+        EXPECT(dup != nullptr);
+        if (dup) {
+            size_t dupKeyCount = 0;
+            for (const auto& f : dup->files) {
+                if (f.key == "media_soviet\\dup.ini") ++dupKeyCount;
+            }
+            EXPECT(dupKeyCount == 1);
+            EXPECT(dup->files.size() == 1);
+        }
+    }
 
     fs::remove_all(root);
 }

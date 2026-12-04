@@ -522,6 +522,24 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
             }
         }
 
+        // A single pack can now aggregate several zips and/or folders that may
+        // contain the same relative path (e.g. media_soviet/x.ini in two zips).
+        // Collapse duplicates keeping the first occurrence — this matches the
+        // VFS map's first-wins merge and keeps the per-pack file/key lists
+        // unique (the launcher UI keys rows by file key / tree path).
+        {
+            std::unordered_set<std::wstring, TransparentWStringHash, std::equal_to<>> seen;
+            seen.reserve(files.size());
+            size_t kept = 0;
+            for (size_t i = 0; i < files.size(); ++i) {
+                if (seen.insert(files[i].key).second) {
+                    if (kept != i) files[kept] = std::move(files[i]);
+                    ++kept;
+                }
+            }
+            files.resize(kept);
+        }
+
         pack.totalFiles = files.size();
         pack.files.clear();
         pack.files.reserve(files.size());
