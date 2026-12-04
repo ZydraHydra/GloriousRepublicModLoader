@@ -35,9 +35,32 @@
 	function getPlaylistMods(pl: PlaylistEntry): ModItem[] {
 		const idSet = new Set(pl.enabledIds ?? []);
 		const wsSet = new Set(pl.workshopIds ?? []);
-		return (app.discovery?.mods ?? []).filter(
+		const matched = (app.discovery?.mods ?? []).filter(
 			(m) => idSet.has(m.id) || (wsSet.size > 0 && m.workshopId && wsSet.has(m.workshopId))
 		);
+		if (pl.loadOrder && pl.loadOrder.length > 0) {
+			const rank = new Map<string, number>();
+			pl.loadOrder.forEach((id, idx) => rank.set(id, idx));
+			matched.sort((a, b) => {
+				const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+				const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+				return ra - rb;
+			});
+		}
+		return matched;
+	}
+
+	function getCurrentEnabledOrderedIds(): string[] {
+		if (!app.discovery) return [];
+		return app.discovery.mods
+			.filter((m) => m.enabled)
+			.slice()
+			.sort((a, b) => {
+				const la = a.loadOrder > 0 ? a.loadOrder : Number.MAX_SAFE_INTEGER;
+				const lb = b.loadOrder > 0 ? b.loadOrder : Number.MAX_SAFE_INTEGER;
+				return la - lb;
+			})
+			.map((m) => m.id);
 	}
 
 	function getMissingWorkshopIds(pl: PlaylistEntry): string[] {
@@ -69,15 +92,36 @@
 	async function savePlaylist() {
 		const name = playlistName.trim();
 		if (!name || !app.discovery) return;
-		const enabledIds = app.discovery.mods.filter((m) => m.enabled).map((m) => m.id);
+		const enabledIds = getCurrentEnabledOrderedIds();
 		await fetch('/api/playlists', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ action: 'save', name, enabledIds, source: 'local' })
+			body: JSON.stringify({ action: 'save', name, enabledIds, loadOrder: enabledIds, source: 'local' })
 		});
 		playlistName = '';
 		await app.fetchState();
 		app.setStatus(t('playlists.savedStatus', { name, count: enabledIds.length }));
+	}
+
+	async function updatePlaylistSnapshot(pl: PlaylistEntry) {
+		if (!app.discovery) return;
+		const enabledIds = getCurrentEnabledOrderedIds();
+		await fetch('/api/playlists', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				action: 'save',
+				name: pl.name,
+				enabledIds,
+				loadOrder: enabledIds,
+				source: pl.source || 'local',
+				...(pl.workshopIds ? { workshopIds: pl.workshopIds } : {}),
+				...(pl.collectionId ? { collectionId: pl.collectionId } : {}),
+				...(pl.collectionUrl ? { collectionUrl: pl.collectionUrl } : {})
+			})
+		});
+		await app.fetchState();
+		app.setStatus(t('playlists.updatedSnapshotStatus', { name: pl.name, count: enabledIds.length }));
 	}
 
 	async function importSteamCollection() {
@@ -157,6 +201,7 @@
 				action: 'save',
 				name: pl.name,
 				enabledIds: matchedIds,
+				...(pl.loadOrder && pl.loadOrder.length > 0 ? { loadOrder: pl.loadOrder } : {}),
 				workshopIds,
 				source: 'steam',
 				collectionId: data.collectionId,
@@ -214,6 +259,67 @@
 		}
 	}
 
+	function isOrderActive(pl: PlaylistEntry): boolean {
+		if (!pl.loadOrder || pl.loadOrder.length === 0 || !app.discovery) return false;
+		const matched = getPlaylistMods(pl);
+		if (matched.length === 0 || !matched.every((m) => m.enabled)) return false;
+		const currentOrder = getCurrentEnabledOrderedIds();
+		const plIdSet = new Set(pl.loadOrder);
+		const enabledSet = new Set(currentOrder);
+		const expected = pl.loadOrder.filter((id) => enabledSet.has(id));
+		if (expected.length === 0) return false;
+		const actual = currentOrder.filter((id) => plIdSet.has(id));
+		return expected.length === actual.length && expected.every((id, i) => id === actual[i]);
+	}
+
+	// Deterministic priority merge: walks active playlists top-to-bottom so #1
+	// wins on any overlapping mod ID, then appends remaining enabled mods.
+	async function mergeLoadOrderFromActivePlaylists(): Promise<boolean> {
+		if (!app.discovery) return false;
+		const enabledSet = new Set(app.discovery.mods.filter((m) => m.enabled && !m.blocked).map((m) => m.id));
+		const merged: string[] = [];
+		const seen = new Set<string>();
+		let hasOrderedActive = false;
+
+		for (const pl of app.playlists) {
+			if (!pl.loadOrder || pl.loadOrder.length === 0) continue;
+			const matched = getPlaylistMods(pl);
+			const active = matched.length > 0 && matched.every((m) => m.enabled);
+			if (!active) continue;
+			hasOrderedActive = true;
+			for (const id of pl.loadOrder) {
+				if (enabledSet.has(id) && !seen.has(id)) {
+					seen.add(id);
+					merged.push(id);
+				}
+			}
+		}
+		if (!hasOrderedActive) return false;
+		for (const id of getCurrentEnabledOrderedIds()) {
+			if (!seen.has(id)) {
+				seen.add(id);
+				merged.push(id);
+			}
+		}
+		return app.applyLoadOrder(merged);
+	}
+
+	async function movePlaylist(index: number, delta: number) {
+		const target = index + delta;
+		if (target < 0 || target >= app.playlists.length) return;
+		const next = app.playlists.slice();
+		const [moved] = next.splice(index, 1);
+		next.splice(target, 0, moved);
+		app.playlists = next;
+		await fetch('/api/playlists', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ action: 'reorder', names: next.map((p) => p.name) })
+		});
+		await mergeLoadOrderFromActivePlaylists();
+		await app.fetchState();
+	}
+
 	async function togglePlaylist(pl: PlaylistEntry, enable: boolean) {
 		if (!app.discovery) return;
 		const mods = getPlaylistMods(pl);
@@ -226,6 +332,7 @@
 			}
 		}
 		await app.saveGrmlIni();
+		await mergeLoadOrderFromActivePlaylists();
 		await app.fetchState();
 		app.setStatus(
 			t(enable ? 'playlists.enabledStatus' : 'playlists.disabledStatus', {
@@ -243,6 +350,9 @@
 			m.enabled = targetSet.has(m.id) && !m.blocked;
 		}
 		await app.saveGrmlIni();
+		if (pl.loadOrder && pl.loadOrder.length > 0) {
+			await app.applyLoadOrder(pl.loadOrder);
+		}
 		await app.fetchState();
 		app.setStatus(t('playlists.soloStatus', { name: pl.name }));
 	}
@@ -265,6 +375,7 @@
 			}
 		}
 		await app.saveGrmlIni();
+		await mergeLoadOrderFromActivePlaylists();
 		await app.fetchState();
 		app.setStatus(
 			t(enable ? 'playlists.bulkEnabledStatus' : 'playlists.bulkDisabledStatus', {
@@ -382,7 +493,7 @@
 		</div>
 
 		<div class="playlists-list">
-			{#each app.playlists as pl (pl.name)}
+			{#each app.playlists as pl, idx (pl.name)}
 				{@const matchedMods = getPlaylistMods(pl)}
 				{@const enabledCount = matchedMods.filter((m) => m.enabled).length}
 				{@const allEnabled = matchedMods.length > 0 && enabledCount === matchedMods.length}
@@ -390,6 +501,7 @@
 				{@const missingWs = getMissingWorkshopIds(pl)}
 				{@const isSteam = pl.source === 'steam' || Boolean(pl.collectionId)}
 				{@const isExpanded = Boolean(expandedMap[pl.name])}
+				{@const orderActive = isOrderActive(pl)}
 				<PanelCard>
 					<div class="pl-row">
 						<div class="pl-left">
@@ -410,6 +522,12 @@
 									<strong>{pl.name}</strong>
 									{#if isSteam}
 										<Badge variant="grml" title={t('playlists.steamBadgeTip')}>{t('playlists.steamBadge')}</Badge>
+									{/if}
+									{#if pl.loadOrder && pl.loadOrder.length > 0}
+										<Badge title={t('playlists.orderedBadgeTip', { count: pl.loadOrder.length })}>{t('playlists.orderedBadge')}</Badge>
+									{/if}
+									{#if orderActive}
+										<Badge variant="ready" title={t('playlists.orderActiveTip')}>{t('playlists.orderActiveBadge')}</Badge>
 									{/if}
 									{#if allEnabled}
 										<Badge variant="ready">{t('playlists.activeCount', { enabled: enabledCount, total: matchedMods.length })}</Badge>
@@ -434,6 +552,22 @@
 							</div>
 						</div>
 						<div class="pl-actions">
+							<Button
+								size="sm"
+								disabled={idx === 0}
+								title={t('playlists.moveUpTip')}
+								onclick={() => movePlaylist(idx, -1)}
+							>
+								▲
+							</Button>
+							<Button
+								size="sm"
+								disabled={idx === app.playlists.length - 1}
+								title={t('playlists.moveDownTip')}
+								onclick={() => movePlaylist(idx, 1)}
+							>
+								▼
+							</Button>
 							<Button size="sm" onclick={() => toggleExpanded(pl.name)}>
 								{isExpanded ? t('playlists.hideMods') : t('playlists.showMods')}
 							</Button>
@@ -445,6 +579,15 @@
 							>
 								{t('playlists.solo')}
 							</Button>
+							{#if !isSteam}
+								<Button
+									size="sm"
+									title={t('playlists.updateSnapshotTip')}
+									onclick={() => updatePlaylistSnapshot(pl)}
+								>
+									{t('playlists.updateSnapshot')}
+								</Button>
+							{/if}
 							{#if isSteam && pl.collectionId}
 								<Button
 									size="sm"
@@ -470,9 +613,9 @@
 								<div class="muted" style="font-size:11px;">{t('playlists.noMatchingMods')}</div>
 							{:else}
 								<div class="pl-mod-chips">
-									{#each matchedMods as m (m.id)}
+									{#each matchedMods as m, idx (m.id)}
 										<span class="pl-chip" class:pl-chip-on={m.enabled} title={m.id}>
-											{m.displayName?.trim() || m.name}
+											{#if pl.loadOrder && pl.loadOrder.length > 0}#{idx + 1} {/if}{m.displayName?.trim() || m.name}
 										</span>
 									{/each}
 								</div>

@@ -189,7 +189,16 @@
 		"soloStatus": "Aplicada '{name}' exclusivamente.",
 		"bulkEnabledStatus": "Ativada(s) {count} lista(s) ({changed} mod(s) alterado(s)).",
 		"bulkDisabledStatus": "Desativada(s) {count} lista(s) ({changed} mod(s) alterado(s)).",
-		"deletedSelectedStatus": "{count} lista(s) eliminada(s)."
+		"deletedSelectedStatus": "{count} lista(s) eliminada(s).",
+		"orderedBadge": "Ordenada",
+		"orderedBadgeTip": "Inclui uma ordem de carregamento guardada ({count} mod(s))",
+		"updateSnapshot": "Atualizar",
+		"updateSnapshotTip": "Substituir esta lista pelos mods ativos e pela ordem de carregamento atuais",
+		"updatedSnapshotStatus": "'{name}' atualizada com {count} mod(s) ativo(s) e ordem de carregamento atual.",
+		"orderActiveBadge": "Ordem ativa",
+		"orderActiveTip": "A ordem de carregamento desta lista está atualmente ativa (listas acima têm prioridade em sobreposições)",
+		"moveUpTip": "Mover lista para cima na prioridade (#1 vence em mods sobrepostos)",
+		"moveDownTip": "Mover lista para baixo na prioridade"
 	},
 	"overrides": {
 		"expandPack": "Expandir lista de ficheiros",

@@ -1426,12 +1426,16 @@ void handleClient(SOCKET client)
         const auto req = grml::parseJson(body);
         const std::string action = (req && req->get("action")) ? req->get("action")->asString() : "";
         const std::string name   = (req && req->get("name")) ? req->get("name")->asString() : "";
-        const auto deleteNames   = (req && req->get("names")) ? req->get("names")->asStringArray() : std::vector<std::string>{};
-        std::unordered_set<std::string> deleteSet(deleteNames.begin(), deleteNames.end());
+        const auto reqNames      = (req && req->get("names")) ? req->get("names")->asStringArray() : std::vector<std::string>{};
+        std::unordered_set<std::string> deleteSet;
+        if (action == "delete") {
+            deleteSet.insert(reqNames.begin(), reqNames.end());
+        }
 
         struct PlaylistRecord {
             std::string name;
             std::vector<std::string> enabledIds;
+            std::vector<std::string> loadOrder;
             std::vector<std::string> workshopIds;
             std::string source;
             std::string collectionId;
@@ -1440,30 +1444,60 @@ void handleClient(SOCKET client)
 
         const auto existing = grml::parseJson(readPlaylistsRawJson(dataDir));
         std::vector<PlaylistRecord> items;
+        int replaceIdx = -1;
         if (existing && existing->isArray()) {
             for (const auto& el : std::get<grml::JsonArray>(existing->data)) {
                 if (!el.isObject()) continue;
                 const std::string n = el.get("name") ? el.get("name")->asString() : "";
-                if (n.empty() || n == name || deleteSet.count(n)) continue;
+                if (n.empty() || deleteSet.count(n)) continue;
+                if (action == "delete" && n == name) continue;
                 PlaylistRecord rec;
                 rec.name          = n;
                 rec.enabledIds    = el.get("enabledIds") ? el.get("enabledIds")->asStringArray() : std::vector<std::string>{};
+                rec.loadOrder     = el.get("loadOrder") ? el.get("loadOrder")->asStringArray() : std::vector<std::string>{};
                 rec.workshopIds   = el.get("workshopIds") ? el.get("workshopIds")->asStringArray() : std::vector<std::string>{};
                 rec.source        = el.get("source") ? el.get("source")->asString() : "";
                 rec.collectionId  = el.get("collectionId") ? el.get("collectionId")->asString() : "";
                 rec.collectionUrl = el.get("collectionUrl") ? el.get("collectionUrl")->asString() : "";
+                if (action != "reorder" && n == name) {
+                    replaceIdx = static_cast<int>(items.size());
+                }
                 items.push_back(std::move(rec));
             }
         }
-        if (action != "delete" && !name.empty()) {
+        if (action == "reorder") {
+            std::vector<PlaylistRecord> reordered;
+            reordered.reserve(items.size());
+            std::vector<bool> used(items.size(), false);
+            for (const auto& targetName : reqNames) {
+                for (size_t i = 0; i < items.size(); ++i) {
+                    if (!used[i] && items[i].name == targetName) {
+                        used[i] = true;
+                        reordered.push_back(std::move(items[i]));
+                        break;
+                    }
+                }
+            }
+            for (size_t i = 0; i < items.size(); ++i) {
+                if (!used[i]) {
+                    reordered.push_back(std::move(items[i]));
+                }
+            }
+            items = std::move(reordered);
+        } else if (action != "delete" && !name.empty()) {
             PlaylistRecord rec;
             rec.name          = name;
             rec.enabledIds    = (req && req->get("enabledIds")) ? req->get("enabledIds")->asStringArray() : std::vector<std::string>{};
+            rec.loadOrder     = (req && req->get("loadOrder")) ? req->get("loadOrder")->asStringArray() : std::vector<std::string>{};
             rec.workshopIds   = (req && req->get("workshopIds")) ? req->get("workshopIds")->asStringArray() : std::vector<std::string>{};
             rec.source        = (req && req->get("source")) ? req->get("source")->asString() : "";
             rec.collectionId  = (req && req->get("collectionId")) ? req->get("collectionId")->asString() : "";
             rec.collectionUrl = (req && req->get("collectionUrl")) ? req->get("collectionUrl")->asString() : "";
-            items.push_back(std::move(rec));
+            if (replaceIdx >= 0) {
+                items[static_cast<size_t>(replaceIdx)] = std::move(rec);
+            } else {
+                items.push_back(std::move(rec));
+            }
         }
 
         auto appendJsonStrArr = [](std::string& dst, const std::vector<std::string>& arr) {
@@ -1481,6 +1515,10 @@ void handleClient(SOCKET client)
             const auto& r = items[i];
             out += "  {\"name\":\"" + grml::launcher_api::jsonEscape(r.name) + "\",\"enabledIds\":";
             appendJsonStrArr(out, r.enabledIds);
+            if (!r.loadOrder.empty()) {
+                out += ",\"loadOrder\":";
+                appendJsonStrArr(out, r.loadOrder);
+            }
             if (!r.workshopIds.empty()) {
                 out += ",\"workshopIds\":";
                 appendJsonStrArr(out, r.workshopIds);

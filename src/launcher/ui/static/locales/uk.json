@@ -189,7 +189,16 @@
 		"soloStatus": "Застосовано лише '{name}'.",
 		"bulkEnabledStatus": "Увімкнено списків: {count} (змінено модів: {changed}).",
 		"bulkDisabledStatus": "Вимкнено списків: {count} (змінено модів: {changed}).",
-		"deletedSelectedStatus": "Видалено списків: {count}."
+		"deletedSelectedStatus": "Видалено списків: {count}.",
+		"orderedBadge": "Порядок",
+		"orderedBadgeTip": "Містить збережений порядок завантаження ({count} мод(ів))",
+		"updateSnapshot": "Оновити",
+		"updateSnapshotTip": "Перезаписати цей список поточними увімкненими модами та порядком завантаження",
+		"updatedSnapshotStatus": "Оновлено '{name}' ({count} увімк. мод(ів) і поточний порядок завантаження).",
+		"orderActiveBadge": "Порядок активний",
+		"orderActiveTip": "Порядок завантаження цього списку зараз активний (вищі списки мають пріоритет при збігу модів)",
+		"moveUpTip": "Підняти список за пріоритетом (#1 перемагає при збігу модів)",
+		"moveDownTip": "Опустити список за пріоритетом"
 	},
 	"overrides": {
 		"expandPack": "Розгорнути список файлів",

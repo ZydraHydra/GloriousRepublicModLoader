@@ -189,7 +189,16 @@
 		"soloStatus": "Csak a(z) '{name}' lista alkalmazva.",
 		"bulkEnabledStatus": "{count} lista engedélyezve ({changed} mod módosult).",
 		"bulkDisabledStatus": "{count} lista letiltva ({changed} mod módosult).",
-		"deletedSelectedStatus": "{count} lista törölve."
+		"deletedSelectedStatus": "{count} lista törölve.",
+		"orderedBadge": "Rendezett",
+		"orderedBadgeTip": "Mentett betöltési sorrendet tartalmaz ({count} mod)",
+		"updateSnapshot": "Frissítés",
+		"updateSnapshotTip": "Lista felülírása a jelenleg engedélyezett modokkal és betöltési sorrenddel",
+		"updatedSnapshotStatus": "'{name}' frissítve {count} engedélyezett moddal és a jelenlegi betöltési sorrenddel.",
+		"orderActiveBadge": "Aktív sorrend",
+		"orderActiveTip": "Ennek a listának a betöltési sorrendje aktív (átfedéskor a feljebb lévő listák elsőbbséget élveznek)",
+		"moveUpTip": "Lista mozgatása feljebb a prioritásban (#1 nyer átfedő modoknál)",
+		"moveDownTip": "Lista mozgatása lejjebb a prioritásban"
 	},
 	"overrides": {
 		"expandPack": "Fájllista kinyitása",

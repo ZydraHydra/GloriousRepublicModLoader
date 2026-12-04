@@ -189,7 +189,16 @@
 		"soloStatus": "Применён только '{name}'.",
 		"bulkEnabledStatus": "Включено плейлистов: {count} (изменено модов: {changed}).",
 		"bulkDisabledStatus": "Отключено плейлистов: {count} (изменено модов: {changed}).",
-		"deletedSelectedStatus": "Удалено плейлистов: {count}."
+		"deletedSelectedStatus": "Удалено плейлистов: {count}.",
+		"orderedBadge": "Порядок",
+		"orderedBadgeTip": "Содержит сохранённый порядок загрузки ({count} мод(ов))",
+		"updateSnapshot": "Обновить",
+		"updateSnapshotTip": "Перезаписать этот список текущими включёнными модами и порядком загрузки",
+		"updatedSnapshotStatus": "Обновлён '{name}' ({count} вкл. мод(ов) и текущий порядок загрузки).",
+		"orderActiveBadge": "Порядок активен",
+		"orderActiveTip": "Порядок загрузки этого списка сейчас активен (верхние списки имеют приоритет при совпадении модов)",
+		"moveUpTip": "Поднять список по приоритету (#1 побеждает при совпадении модов)",
+		"moveDownTip": "Опустить список по приоритету"
 	},
 	"overrides": {
 		"expandPack": "Развернуть список файлов",

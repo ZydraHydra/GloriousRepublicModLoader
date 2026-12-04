@@ -189,7 +189,16 @@
 		"soloStatus": "Alleen '{name}' toegepast.",
 		"bulkEnabledStatus": "{count} lijst(en) ingeschakeld ({changed} mod(s) gewijzigd).",
 		"bulkDisabledStatus": "{count} lijst(en) uitgeschakeld ({changed} mod(s) gewijzigd).",
-		"deletedSelectedStatus": "{count} lijst(en) verwijderd."
+		"deletedSelectedStatus": "{count} lijst(en) verwijderd.",
+		"orderedBadge": "Geordend",
+		"orderedBadgeTip": "Bevat een opgeslagen laadvolgorde ({count} mod(s))",
+		"updateSnapshot": "Bijwerken",
+		"updateSnapshotTip": "Deze lijst overschrijven met de huidige ingeschakelde mods en laadvolgorde",
+		"updatedSnapshotStatus": "'{name}' bijgewerkt met {count} ingeschakelde mod(s) en huidige laadvolgorde.",
+		"orderActiveBadge": "Volgorde actief",
+		"orderActiveTip": "De laadvolgorde van deze lijst is momenteel actief (hogere lijsten hebben voorrang bij overlap)",
+		"moveUpTip": "Lijst hoger in prioriteit zetten (#1 wint bij overlappende mods)",
+		"moveDownTip": "Lijst lager in prioriteit zetten"
 	},
 	"overrides": {
 		"expandPack": "Bestandslijst uitklappen",

@@ -189,7 +189,16 @@
 		"soloStatus": "'{name}' のみを適用しました。",
 		"bulkEnabledStatus": "{count} 個のリストを有効化（{changed} 個変更）。",
 		"bulkDisabledStatus": "{count} 個のリストを無効化（{changed} 個変更）。",
-		"deletedSelectedStatus": "{count} 個のリストを削除しました。"
+		"deletedSelectedStatus": "{count} 個のリストを削除しました。",
+		"orderedBadge": "順序保存",
+		"orderedBadgeTip": "保存された読み込み順を含みます ({count} 個のMOD)",
+		"updateSnapshot": "更新",
+		"updateSnapshotTip": "現在有効なMODと読み込み順でこのリストを上書きします",
+		"updatedSnapshotStatus": "'{name}' を有効なMOD {count} 個と現在の読み込み順で更新しました。",
+		"orderActiveBadge": "順序適用中",
+		"orderActiveTip": "このリストの読み込み順が現在有効です（重複時は上のリストが優先されます）",
+		"moveUpTip": "リストの優先度を上げる（重複時は #1 が優先）",
+		"moveDownTip": "リストの優先度を下げる"
 	},
 	"overrides": {
 		"expandPack": "ファイル一覧を展開",

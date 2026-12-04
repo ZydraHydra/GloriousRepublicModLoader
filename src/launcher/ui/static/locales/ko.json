@@ -189,7 +189,16 @@
 		"soloStatus": "'{name}'만 단독 적용됨.",
 		"bulkEnabledStatus": "{count}개 목록 활성화됨 ({changed}개 모드 변경).",
 		"bulkDisabledStatus": "{count}개 목록 비활성화됨 ({changed}개 모드 변경).",
-		"deletedSelectedStatus": "{count}개 목록 삭제됨."
+		"deletedSelectedStatus": "{count}개 목록 삭제됨.",
+		"orderedBadge": "순서 저장됨",
+		"orderedBadgeTip": "저장된 로드 순서 포함 ({count}개 모드)",
+		"updateSnapshot": "업데이트",
+		"updateSnapshotTip": "현재 활성화된 모드와 로드 순서로 이 목록을 덮어씁니다",
+		"updatedSnapshotStatus": "'{name}'을(를) 활성화된 모드 {count}개와 현재 로드 순서로 업데이트했습니다.",
+		"orderActiveBadge": "순서 활성",
+		"orderActiveTip": "이 목록의 로드 순서가 현재 활성화되어 있습니다 (겹치는 모드는 위쪽 목록이 우선)",
+		"moveUpTip": "목록 우선순위 위로 이동 (겹치는 모드에서 #1 우선)",
+		"moveDownTip": "목록 우선순위 아래로 이동"
 	},
 	"overrides": {
 		"expandPack": "파일 목록 펼치기",

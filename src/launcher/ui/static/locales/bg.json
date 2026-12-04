@@ -189,7 +189,16 @@
 		"soloStatus": "Приложен само '{name}'.",
 		"bulkEnabledStatus": "Включени {count} списъка ({changed} мод(а) променени).",
 		"bulkDisabledStatus": "Изключени {count} списъка ({changed} мод(а) променени).",
-		"deletedSelectedStatus": "Изтрити {count} списъка."
+		"deletedSelectedStatus": "Изтрити {count} списъка.",
+		"orderedBadge": "Подреден",
+		"orderedBadgeTip": "Включва запазен ред на зареждане ({count} мода)",
+		"updateSnapshot": "Обнови",
+		"updateSnapshotTip": "Презапиши този списък с текущо включените модове и реда на зареждане",
+		"updatedSnapshotStatus": "Обновен '{name}' с {count} включен(и) мода и текущия ред на зареждане.",
+		"orderActiveBadge": "Активен ред",
+		"orderActiveTip": "Редът на зареждане на този списък е активен в момента (по-горните списъци имат предимство при припокриване)",
+		"moveUpTip": "Премести списъка по-нагоре по приоритет (#1 печели при припокриващи се модове)",
+		"moveDownTip": "Премести списъка по-надолу по приоритет"
 	},
 	"overrides": {
 		"expandPack": "Разгъване на списъка с файлове",

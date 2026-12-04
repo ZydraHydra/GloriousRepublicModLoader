@@ -107,6 +107,7 @@ export interface PlaylistEntry {
 	name: string;
 	createdAt?: string;
 	enabledIds: string[];
+	loadOrder?: string[];
 	workshopIds?: string[];
 	source?: string;
 	collectionId?: string;
@@ -358,7 +359,7 @@ class AppStore {
 		this.grmlIni = data.grmlIni ?? data.discovery?.grmlIni ?? {};
 		this.vfs = data.vfs ?? data.discovery?.vfs ?? this.vfs;
 		this.logTail = data.logTail ?? [];
-		this.playlists = data.playlists ?? [];
+		this.playlists = (data.playlists ?? []).filter((p: PlaylistEntry) => Boolean(p?.name));
 
 		if (!this.gameExeInput && data.discovery?.gameExe) {
 			this.gameExeInput = data.discovery.gameExe;
@@ -674,6 +675,27 @@ class AppStore {
 	// defaultPriority ordering. Refetches so the default order is shown again.
 	resetLoadOrder() {
 		this.scheduleLoadOrderSave(true, true);
+	}
+
+	// Immediately persists a specific load order (used when applying a playlist).
+	async applyLoadOrder(orderedIds: string[] | null): Promise<boolean> {
+		if (this.loadOrderSaveTimer) {
+			clearTimeout(this.loadOrderSaveTimer);
+			this.loadOrderSaveTimer = null;
+		}
+		this.stateGen++;
+		let ok = false;
+		const run = async () => {
+			const resp = await fetch('/api/config', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ loadOrder: orderedIds })
+			});
+			ok = Boolean((await resp.json()).ok);
+		};
+		this.loadOrderSaveChain = this.loadOrderSaveChain.then(run, run);
+		await this.loadOrderSaveChain;
+		return ok;
 	}
 
 	private scheduleLoadOrderSave(reset: boolean, refetch: boolean) {

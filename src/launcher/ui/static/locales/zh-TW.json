@@ -189,7 +189,16 @@
 		"soloStatus": "已獨佔套用 '{name}'。",
 		"bulkEnabledStatus": "已啟用 {count} 個清單（變更 {changed} 個模組）。",
 		"bulkDisabledStatus": "已停用 {count} 個清單（變更 {changed} 個模組）。",
-		"deletedSelectedStatus": "已刪除 {count} 個清單。"
+		"deletedSelectedStatus": "已刪除 {count} 個清單。",
+		"orderedBadge": "已排序",
+		"orderedBadgeTip": "包含已儲存的載入順序（{count} 個模組）",
+		"updateSnapshot": "更新",
+		"updateSnapshotTip": "使用目前啟用的模組和載入順序覆寫此清單",
+		"updatedSnapshotStatus": "已使用 {count} 個啟用模組和目前載入順序更新 '{name}'。",
+		"orderActiveBadge": "順序已啟用",
+		"orderActiveTip": "此清單的載入順序目前已生效（重疊時較前面的清單優先）",
+		"moveUpTip": "提高清單優先順序（模組重疊時 #1 優先）",
+		"moveDownTip": "降低清單優先順序"
 	},
 	"overrides": {
 		"expandPack": "展開檔案清單",

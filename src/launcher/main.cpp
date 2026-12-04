@@ -586,11 +586,14 @@ int runSaveConfig(const std::filesystem::path& loaderDir)
         }
     }
     // Optional user load order (array of ids => ranks; null => clear section).
+    // Always clear the previous [load_order] section when loadOrder is supplied
+    // so stale ranks from another playlist or removed mods do not linger.
     bool clearLoadOrder = false;
     if (const auto* lo = root->get("loadOrder")) {
         if (lo->isNull()) {
             clearLoadOrder = true;
         } else if (lo->isArray()) {
+            clearLoadOrder = true;
             int rank = 0;
             for (const auto& v : std::get<grml::JsonArray>(lo->data)) {
                 if (v.isString()) updates.push_back({"load_order", v.asString(), std::to_string(rank++)});
@@ -1809,12 +1812,15 @@ bool saveConfigFromJson(const std::filesystem::path& loaderDir, const std::strin
     }
     // Optional user load order: an array of plugin ids in display order is
     // written as sequential ranks under [load_order]; an explicit null clears
-    // the section (reset to manifest defaultPriority ordering).
+    // the section (reset to manifest defaultPriority ordering). Always clear the
+    // previous [load_order] section when loadOrder is supplied so stale ranks
+    // from another playlist or removed mods do not linger.
     bool clearLoadOrder = false;
     if (const auto* lo = root->get("loadOrder")) {
         if (lo->isNull()) {
             clearLoadOrder = true;
         } else if (lo->isArray()) {
+            clearLoadOrder = true;
             int rank = 0;
             for (const auto& v : std::get<grml::JsonArray>(lo->data)) {
                 if (v.isString()) updates.push_back({"load_order", v.asString(), std::to_string(rank++)});

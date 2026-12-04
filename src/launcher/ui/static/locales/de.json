@@ -189,7 +189,16 @@
 		"soloStatus": "'{name}' exklusiv angewendet.",
 		"bulkEnabledStatus": "{count} Liste(n) aktiviert ({changed} Mod(s) geändert).",
 		"bulkDisabledStatus": "{count} Liste(n) deaktiviert ({changed} Mod(s) geändert).",
-		"deletedSelectedStatus": "{count} Liste(n) gelöscht."
+		"deletedSelectedStatus": "{count} Liste(n) gelöscht.",
+		"orderedBadge": "Sortiert",
+		"orderedBadgeTip": "Enthält eine gespeicherte Ladereihenfolge ({count} Mod(s))",
+		"updateSnapshot": "Aktualisieren",
+		"updateSnapshotTip": "Diese Liste mit aktuell aktivierten Mods und Ladereihenfolge überschreiben",
+		"updatedSnapshotStatus": "'{name}' mit {count} aktivierten Mod(s) und aktueller Ladereihenfolge aktualisiert.",
+		"orderActiveBadge": "Reihenfolge aktiv",
+		"orderActiveTip": "Die Ladereihenfolge dieser Liste ist derzeit aktiv (höhere Listen haben bei Überschneidungen Vorrang)",
+		"moveUpTip": "Liste in der Priorität nach oben verschieben (#1 gewinnt bei überschneidenden Mods)",
+		"moveDownTip": "Liste in der Priorität nach unten verschieben"
 	},
 	"overrides": {
 		"expandPack": "Dateiliste aufklappen",

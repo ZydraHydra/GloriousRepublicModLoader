@@ -189,7 +189,16 @@
 		"soloStatus": "Applicata '{name}' in modo esclusivo.",
 		"bulkEnabledStatus": "Abilitate {count} playlist ({changed} mod modificate).",
 		"bulkDisabledStatus": "Disabilitate {count} playlist ({changed} mod modificate).",
-		"deletedSelectedStatus": "Eliminate {count} playlist."
+		"deletedSelectedStatus": "Eliminate {count} playlist.",
+		"orderedBadge": "Ordinata",
+		"orderedBadgeTip": "Include un ordine di caricamento salvato ({count} mod)",
+		"updateSnapshot": "Aggiorna",
+		"updateSnapshotTip": "Sovrascrivi questa lista con i mod abilitati e l'ordine di caricamento attuali",
+		"updatedSnapshotStatus": "Aggiornato '{name}' con {count} mod abilitati e l'ordine di caricamento attuale.",
+		"orderActiveBadge": "Ordine attivo",
+		"orderActiveTip": "L'ordine di caricamento di questa lista è attualmente attivo (le liste più in alto hanno priorità sulle sovrapposizioni)",
+		"moveUpTip": "Sposta la lista più in alto per priorità (#1 vince sui mod sovrapposti)",
+		"moveDownTip": "Sposta la lista più in basso per priorità"
 	},
 	"overrides": {
 		"expandPack": "Espandi elenco file",

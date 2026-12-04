@@ -189,7 +189,16 @@
 		"soloStatus": "已独占应用 '{name}'。",
 		"bulkEnabledStatus": "已启用 {count} 个列表（变更 {changed} 个模组）。",
 		"bulkDisabledStatus": "已禁用 {count} 个列表（变更 {changed} 个模组）。",
-		"deletedSelectedStatus": "已删除 {count} 个列表。"
+		"deletedSelectedStatus": "已删除 {count} 个列表。",
+		"orderedBadge": "已排序",
+		"orderedBadgeTip": "包含已保存的加载顺序（{count} 个模组）",
+		"updateSnapshot": "更新",
+		"updateSnapshotTip": "使用当前启用的模组和加载顺序覆盖此列表",
+		"updatedSnapshotStatus": "已使用 {count} 个启用模组和当前加载顺序更新 '{name}'。",
+		"orderActiveBadge": "顺序已启用",
+		"orderActiveTip": "此列表的加载顺序当前已生效（存在重叠时靠前的列表优先）",
+		"moveUpTip": "提高列表优先级（模组重叠时 #1 优先）",
+		"moveDownTip": "降低列表优先级"
 	},
 	"overrides": {
 		"expandPack": "展开文件列表",

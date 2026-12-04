@@ -369,6 +369,7 @@ std::string handleToolCall(const std::filesystem::path& loaderDir,
         if (!plArr || !plArr->isArray()) return toolTextResult("Invalid playlists JSON.", true);
 
         std::unordered_set<std::string> enabledSet;
+        std::vector<std::string> loadOrder;
         bool found = false;
         for (const auto& item : std::get<grml::JsonArray>(plArr->data)) {
             if (!item.isObject()) continue;
@@ -376,6 +377,9 @@ std::string handleToolCall(const std::filesystem::path& loaderDir,
                 found = true;
                 if (const auto* ids = item.get("enabledIds")) {
                     for (const auto& id : ids->asStringArray()) enabledSet.insert(id);
+                }
+                if (const auto* lo = item.get("loadOrder")) {
+                    loadOrder = lo->asStringArray();
                 }
                 break;
             }
@@ -396,7 +400,16 @@ std::string handleToolCall(const std::filesystem::path& loaderDir,
                            (enabledSet.count(id) ? "true" : "false");
             }
         }
-        cfgBody += "}}";
+        cfgBody += "}";
+        if (!loadOrder.empty()) {
+            cfgBody += ",\"loadOrder\":[";
+            for (size_t j = 0; j < loadOrder.size(); ++j) {
+                if (j > 0) cfgBody += ',';
+                cfgBody += "\"" + grml::launcher_api::jsonEscape(loadOrder[j]) + "\"";
+            }
+            cfgBody += "]";
+        }
+        cfgBody += "}";
         std::string outJson;
         const bool ok = grml::launcher_api::saveConfigFromJson(loaderDir, cfgBody, outJson);
         return toolTextResult(outJson, !ok);

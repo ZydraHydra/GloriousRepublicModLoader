@@ -189,7 +189,16 @@
 		"soloStatus": "Aplicat exclusiv '{name}'.",
 		"bulkEnabledStatus": "Activat(e) {count} liste ({changed} mod(uri) modificate).",
 		"bulkDisabledStatus": "Dezactivat(e) {count} liste ({changed} mod(uri) modificate).",
-		"deletedSelectedStatus": "{count} liste șterse."
+		"deletedSelectedStatus": "{count} liste șterse.",
+		"orderedBadge": "Ordonată",
+		"orderedBadgeTip": "Include o ordine de încărcare salvată ({count} mod(uri))",
+		"updateSnapshot": "Actualizează",
+		"updateSnapshotTip": "Suprascrie această listă cu modurile active și ordinea de încărcare curente",
+		"updatedSnapshotStatus": "Actualizat '{name}' cu {count} mod(uri) active și ordinea de încărcare curentă.",
+		"orderActiveBadge": "Ordine activă",
+		"orderActiveTip": "Ordinea de încărcare a acestei liste este activă (listele de mai sus au prioritate la suprapuneri)",
+		"moveUpTip": "Mută lista mai sus în prioritate (#1 câștigă la modurile suprapuse)",
+		"moveDownTip": "Mută lista mai jos în prioritate"
 	},
 	"overrides": {
 		"expandPack": "Extinde lista de fișiere",

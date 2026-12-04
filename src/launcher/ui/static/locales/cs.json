@@ -189,7 +189,16 @@
 		"soloStatus": "Použit pouze seznam '{name}'.",
 		"bulkEnabledStatus": "Povoleno {count} seznamů (změněno {changed} mod(ů)).",
 		"bulkDisabledStatus": "Zakázáno {count} seznamů (změněno {changed} mod(ů)).",
-		"deletedSelectedStatus": "Smazáno {count} seznamů."
+		"deletedSelectedStatus": "Smazáno {count} seznamů.",
+		"orderedBadge": "Seřazeno",
+		"orderedBadgeTip": "Obsahuje uložené pořadí načítání ({count} modů)",
+		"updateSnapshot": "Aktualizovat",
+		"updateSnapshotTip": "Přepsat tento seznam aktuálně povolenými mody a pořadím načítání",
+		"updatedSnapshotStatus": "Aktualizováno '{name}' s {count} povolenými mody a aktuálním pořadím načítání.",
+		"orderActiveBadge": "Aktivní pořadí",
+		"orderActiveTip": "Pořadí načítání tohoto seznamu je právě aktivní (výše umístěné seznamy mají přednost při překryvu)",
+		"moveUpTip": "Posunout seznam výše v prioritě (#1 vyhrává při překryvu modů)",
+		"moveDownTip": "Posunout seznam níže v prioritě"
 	},
 	"overrides": {
 		"expandPack": "Rozbalit seznam souborů",

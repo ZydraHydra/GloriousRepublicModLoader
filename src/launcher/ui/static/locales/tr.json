@@ -189,7 +189,16 @@
 		"soloStatus": "Yalnızca '{name}' uygulandı.",
 		"bulkEnabledStatus": "{count} liste etkinleştirildi ({changed} mod değişti).",
 		"bulkDisabledStatus": "{count} liste devre dışı bırakıldı ({changed} mod değişti).",
-		"deletedSelectedStatus": "{count} liste silindi."
+		"deletedSelectedStatus": "{count} liste silindi.",
+		"orderedBadge": "Sıralı",
+		"orderedBadgeTip": "Kayıtlı mod yükleme sırasını içerir ({count} mod)",
+		"updateSnapshot": "Güncelle",
+		"updateSnapshotTip": "Bu listeyi şu anda etkin modlar ve yükleme sırasıyla üzerine yaz",
+		"updatedSnapshotStatus": "'{name}', {count} etkin mod ve geçerli yükleme sırasıyla güncellendi.",
+		"orderActiveBadge": "Sıra Etkin",
+		"orderActiveTip": "Bu listenin yükleme sırası şu anda etkin (çakışmalarda üstteki listeler önceliklidir)",
+		"moveUpTip": "Listeyi öncelikte yukarı taşı (çakışan modlarda #1 kazanır)",
+		"moveDownTip": "Listeyi öncelikte aşağı taşı"
 	},
 	"overrides": {
 		"expandPack": "Dosya listesini genişlet",

@@ -189,7 +189,16 @@
 		"soloStatus": "Použitý iba zoznam '{name}'.",
 		"bulkEnabledStatus": "Povolených {count} zoznamov (zmenených {changed} mod(ov)).",
 		"bulkDisabledStatus": "Zakázaných {count} zoznamov (zmenených {changed} mod(ov)).",
-		"deletedSelectedStatus": "Odstránených {count} zoznamov."
+		"deletedSelectedStatus": "Odstránených {count} zoznamov.",
+		"orderedBadge": "Zoradené",
+		"orderedBadgeTip": "Obsahuje uložené poradie načítania ({count} modov)",
+		"updateSnapshot": "Aktualizovať",
+		"updateSnapshotTip": "Prepísať tento zoznam aktuálne povolenými modmi a poradím načítania",
+		"updatedSnapshotStatus": "Aktualizované '{name}' s {count} povolenými modmi a aktuálnym poradím načítania.",
+		"orderActiveBadge": "Aktívne poradie",
+		"orderActiveTip": "Poradie načítania tohto zoznamu je momentálne aktívne (vyššie zoznamy majú prednosť pri prekrytí)",
+		"moveUpTip": "Posunúť zoznam vyššie v priorite (#1 vyhráva pri prekrytí modov)",
+		"moveDownTip": "Posunúť zoznam nižšie v priorite"
 	},
 	"overrides": {
 		"expandPack": "Rozbaliť zoznam súborov",
