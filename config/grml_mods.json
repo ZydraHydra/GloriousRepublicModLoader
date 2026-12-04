@@ -293,7 +293,7 @@
       ],
       "requires_grml": true,
       "support_tier": "compatible",
-      "status": "pending",
+      "status": "ignored",
       "in_collection": false,
       "tags": [
         "Script"

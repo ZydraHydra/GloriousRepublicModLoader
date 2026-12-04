@@ -19,7 +19,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 | [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 28 |
 | [VEB Klangwerk: Unlimited Music (GRML)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 15 |
 
-## Newly Discovered / Pending Review (8)
+## Newly Discovered / Pending Review (7)
 
 | Mod | Author | Detection | Updated |
 | :--- | :--- | :--- | :---: |
@@ -27,7 +27,6 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 | [WRSR Tweaks: Customs Price Limits (Buy & Sell)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
 | [WRSR Tweaks: Multi-Bay Station Entry (No Queues)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
 | [WRSR Tweaks: Distribution Office Fill Limits](https://steamcommunity.com/sharedfiles/filedetails/?id=3845998630) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
-| [WRSR Tweaks: Media Redirector (Non-Destructive VFS)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846470422) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
 | [WRSR Tweaks: Tech Services Dispatch Thresholds](https://steamcommunity.com/sharedfiles/filedetails/?id=3846052185) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
 | [WRSR Tweaks: Customs Loading Speed (0.25x–100x)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
 | [WRSR Tweaks: Construction Office Vehicle Sizing](https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311) | ZydraHydra | `keyword:GRML, keyword:Glorious Republic Mod Loader, required_item` | 2026-12-02 |
