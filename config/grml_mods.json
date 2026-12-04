@@ -6,6 +6,31 @@
   "last_scanned_utc": "2026-12-04 06:44:27 UTC",
   "mods": [
     {
+      "publishedfileid": "3846041311",
+      "title": "WRSR Tweaks: Construction Office Vehicle Sizing",
+      "author_steamid": "76561198076551181",
+      "author_name": "ZydraHydra",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311",
+      "preview_url": "https://images.steamusercontent.com/ugc/15070214541825418159/3CEE5BFADA5497DB1651B91AC202E2174B6D3EAB/",
+      "short_description": "[h1]Comrade, Stop Sending 12t Dumpers for Two Wheelbarrows of Gravel![/h1]Do your Construction Offices keep dispatching massive 12-tonne trucks for 1.8 tonnes\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader",
+        "required_item"
+      ],
+      "requires_grml": true,
+      "support_tier": "native",
+      "status": "verified",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795660420,
+      "time_updated": 1796242500,
+      "subscriptions": 180,
+      "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
       "publishedfileid": "3846052185",
       "title": "WRSR Tweaks: Tech Services Dispatch Thresholds",
       "author_steamid": "76561198076551181",
@@ -251,31 +276,6 @@
       "time_created": 1795651759,
       "time_updated": 1796242511,
       "subscriptions": 163,
-      "first_seen_utc": "2026-12-04 06:44:27 UTC"
-    },
-    {
-      "publishedfileid": "3846041311",
-      "title": "WRSR Tweaks: Construction Office Vehicle Sizing",
-      "author_steamid": "76561198076551181",
-      "author_name": "ZydraHydra",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311",
-      "preview_url": "https://images.steamusercontent.com/ugc/15070214541825418159/3CEE5BFADA5497DB1651B91AC202E2174B6D3EAB/",
-      "short_description": "[h1]Comrade, Stop Sending 12t Dumpers for Two Wheelbarrows of Gravel![/h1]Do your Construction Offices keep dispatching massive 12-tonne trucks for 1.8 tonnes\u2026",
-      "match_reasons": [
-        "keyword:GRML",
-        "keyword:Glorious Republic Mod Loader",
-        "required_item"
-      ],
-      "requires_grml": true,
-      "support_tier": "compatible",
-      "status": "pending",
-      "in_collection": false,
-      "tags": [
-        "Script"
-      ],
-      "time_created": 1795660420,
-      "time_updated": 1796242500,
-      "subscriptions": 180,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
