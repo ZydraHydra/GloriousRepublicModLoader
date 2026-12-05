@@ -1130,7 +1130,7 @@ void handleClient(SOCKET client)
         const std::filesystem::path gameOverride = (it != query.end())
             ? std::filesystem::path(grml::utf8ToWide(it->second))
             : std::filesystem::path{};
-        const std::string discoverJson = grml::launcher_api::buildDiscoverJson(g_loaderDir, gameOverride);
+        const std::string discoverJson = grml::launcher_api::buildDiscoverJson(g_loaderDir, gameOverride, /*asyncVfs=*/true);
         updateCachedModsFromDiscoverJson(discoverJson);
 
         const auto logs = readLogTail(dataDir, 250);
@@ -1152,6 +1152,10 @@ void handleClient(SOCKET client)
             ",\"playlists\":" + playlistsJson +
             ",\"latestSave\":\"" + grml::launcher_api::jsonEscape(latestSave) + "\"}";
         sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", resp);
+    } else if (method == "GET" && path == "/api/vfs") {
+        // Non-blocking read of the background-scanned Media VFS cache.
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8",
+                         grml::launcher_api::getVfsStateJson());
     } else if (method == "GET" && path == "/api/latest-save") {
         std::lock_guard lock(g_apiMutex);
         std::filesystem::path gameDir = g_cachedGameDir;
@@ -1262,6 +1266,11 @@ void handleClient(SOCKET client)
         std::lock_guard lock(g_apiMutex);
         std::string outJson;
         const bool ok = grml::launcher_api::saveVfsFromJson(g_loaderDir, body, outJson);
+        if (ok) {
+            // Settings changed: rebuild the Media VFS index in the background so
+            // the asset view can poll /api/vfs until it reflects the new state.
+            grml::launcher_api::rebuildVfs(g_loaderDir, {});
+        }
         sendHttpResponse(client, ok ? 200 : 500, ok ? "OK" : "Error", "application/json; charset=utf-8", outJson);
     } else if (method == "GET" && path == "/api/mod-ini") {
         std::lock_guard lock(g_apiMutex);
@@ -1732,6 +1741,11 @@ bool start(const std::filesystem::path& loaderDir, uint16_t& outPort, const Star
 
     g_running.store(true, std::memory_order_relaxed);
     g_acceptThread = std::thread(acceptLoop);
+
+    // Kick off the Media VFS (asset override) scan immediately in the background
+    // so it is ready by the time the user opens the asset view. This never blocks
+    // the server or the plugin page.
+    grml::launcher_api::rebuildVfs(loaderDir, {});
     return true;
 }
 

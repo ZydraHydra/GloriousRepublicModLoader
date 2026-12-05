@@ -19,11 +19,13 @@
 #include <winevt.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -115,7 +117,89 @@ std::string serializeGrmlIniJson(const grml::IniFile& cfg)
     return out;
 }
 
-std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride)
+// ---- Background Media VFS (asset override) scanning ------------------------
+// The Media VFS index is only used to populate the launcher UI. Building it can
+// be slow (deep Workshop scan + on-demand zip extraction), so it runs on a
+// background thread and the serialized result is cached. /api/state returns the
+// cache immediately (with a "vfsReady" flag) so the plugin page never waits on
+// asset scanning; the asset view polls /api/vfs until it is ready.
+namespace {
+
+constexpr const char* kEmptyVfsJson =
+    "{\"enabled\":true,\"scanWorkshop\":true,\"indexedFiles\":0,\"conflictCount\":0,"
+    "\"packs\":[],\"conflicts\":[]}";
+
+std::mutex         g_vfsBuildMutex;   // serializes build+serialize on the singleton
+std::mutex         g_vfsCacheMutex;   // guards g_vfsJsonCache
+std::string        g_vfsJsonCache = kEmptyVfsJson;
+std::atomic<bool>  g_vfsReady{false};
+std::atomic<bool>  g_vfsBuildRunning{false};
+std::atomic<bool>  g_vfsDirty{false};
+
+std::mutex              g_vfsArgsMutex;
+std::filesystem::path   g_vfsLoaderDir;
+std::filesystem::path   g_vfsGameDir;
+std::filesystem::path   g_vfsWsRoot;
+std::filesystem::path   g_vfsOvRoot;
+
+void vfsBuildLoop()
+{
+    for (;;) {
+        std::filesystem::path ld, gd, wr, orr;
+        {
+            std::lock_guard lk(g_vfsArgsMutex);
+            ld = g_vfsLoaderDir; gd = g_vfsGameDir; wr = g_vfsWsRoot; orr = g_vfsOvRoot;
+        }
+        std::string j;
+        {
+            std::lock_guard lk(g_vfsBuildMutex);
+            auto& vfs = grml::vfs::VfsIndex::get();
+            vfs.build(ld, gd, /*extractZips=*/true, wr, orr);
+            j = vfs.serializeJson();
+        }
+        // If a rebuild was requested while we were building, loop with the new
+        // args and only publish once no rebuild is pending.
+        if (g_vfsDirty.exchange(false, std::memory_order_acq_rel)) continue;
+        {
+            std::lock_guard ck(g_vfsCacheMutex);
+            g_vfsJsonCache = std::move(j);
+        }
+        g_vfsReady.store(true, std::memory_order_release);
+        break;
+    }
+    g_vfsBuildRunning.store(false, std::memory_order_release);
+}
+
+void requestVfsBuild(const std::filesystem::path& loaderDir,
+                     const std::filesystem::path& gameDir,
+                     const std::filesystem::path& wsRoot,
+                     const std::filesystem::path& ovRoot)
+{
+    {
+        std::lock_guard lk(g_vfsArgsMutex);
+        g_vfsLoaderDir = loaderDir;
+        g_vfsGameDir   = gameDir;
+        g_vfsWsRoot    = wsRoot;
+        g_vfsOvRoot    = ovRoot;
+    }
+    if (g_vfsBuildRunning.exchange(true, std::memory_order_acq_rel)) {
+        g_vfsDirty.store(true, std::memory_order_release); // a build is running; it will loop
+        return;
+    }
+    std::thread(vfsBuildLoop).detach();
+}
+
+void getVfsCache(std::string& outJson, bool& outReady)
+{
+    outReady = g_vfsReady.load(std::memory_order_acquire);
+    std::lock_guard ck(g_vfsCacheMutex);
+    outJson = g_vfsJsonCache;
+}
+
+} // namespace
+
+std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride,
+                                 bool asyncVfs)
 {
     const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
     const std::filesystem::path grmlIniPath = dataDir / L"grml.ini";
@@ -283,11 +367,33 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
         if (!d.enabled) combined.push_back(d);
     }
 
-    // Build Asset Overrides (Media VFS) index using the exact same C++ engine
+    // Asset Overrides (Media VFS) index. In async mode (launcher UI) the build
+    // runs on a background thread and the cached JSON is returned immediately so
+    // the plugin page never blocks; sync mode (CLI/MCP) builds inline.
     const grml::EffectiveGamePaths effPaths = grml::resolveEffectiveGamePaths(gameExe, cfg);
-    auto& vfs = grml::vfs::VfsIndex::get();
-    vfs.build(dataDir, gameExe.empty() ? std::filesystem::path{} : gameExe.parent_path(), true,
-              effPaths.workshopRoot, effPaths.overridesRoot);
+    const std::filesystem::path vfsGameDir = gameExe.empty() ? std::filesystem::path{} : gameExe.parent_path();
+    bool vfsReady = true;
+    std::string vfsJson;
+    if (asyncVfs) {
+        requestVfsBuild(dataDir, vfsGameDir, effPaths.workshopRoot, effPaths.overridesRoot);
+        std::string cached;
+        getVfsCache(cached, vfsReady);
+        // Keep /api/state small and fast: the asset view fetches the (possibly
+        // large) vfs separately via GET /api/vfs. Only the ready flag is sent.
+        vfsJson = "null";
+    } else {
+        std::string j;
+        {
+            std::lock_guard lk(g_vfsBuildMutex);
+            auto& vfs = grml::vfs::VfsIndex::get();
+            vfs.build(dataDir, vfsGameDir, true, effPaths.workshopRoot, effPaths.overridesRoot);
+            j = vfs.serializeJson();
+            std::lock_guard ck(g_vfsCacheMutex);
+            g_vfsJsonCache = j;
+        }
+        g_vfsReady.store(true, std::memory_order_release);
+        vfsJson = std::move(j);
+    }
 
     std::string out;
     out.reserve(65536);
@@ -362,7 +468,8 @@ std::string buildDiscoverJsonStr(const std::filesystem::path& loaderDir, const s
     out += "  },\n";
     out += "  \"warnings\": " + jsonStrArray(topoWarn) + ",\n";
     out += "  \"grmlIni\": " + serializeGrmlIniJson(cfg) + ",\n";
-    out += "  \"vfs\": " + vfs.serializeJson() + ",\n";
+    out += "  \"vfsReady\": " + std::string(vfsReady ? "true" : "false") + ",\n";
+    out += "  \"vfs\": " + vfsJson + ",\n";
     out += "  \"mods\": [\n";
 
     std::string activeLang = cfg.getString("general", "language", "auto");
@@ -1348,9 +1455,38 @@ namespace grml::launcher_api {
 
 std::string jsonEscape(std::string_view s) { return ::jsonEsc(s); }
 
-std::string buildDiscoverJson(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride)
+std::string buildDiscoverJson(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride,
+                              bool asyncVfs)
 {
-    return ::buildDiscoverJsonStr(loaderDir, gameOverride);
+    return ::buildDiscoverJsonStr(loaderDir, gameOverride, asyncVfs);
+}
+
+std::string getVfsStateJson()
+{
+    std::string j;
+    bool ready = false;
+    ::getVfsCache(j, ready);
+    std::string out = "{\"ready\":";
+    out += ready ? "true" : "false";
+    out += ",\"vfs\":";
+    out += j;
+    out += "}";
+    return out;
+}
+
+void rebuildVfs(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride)
+{
+    const std::filesystem::path dataDir = grml::getAppDataDir(loaderDir);
+    grml::IniFile cfg;
+    cfg.loadFromFile(dataDir / L"grml.ini");
+    const std::filesystem::path cfgGame =
+        !gameOverride.empty() ? gameOverride
+                              : std::filesystem::path(grml::utf8ToWide(cfg.getString("general", "game_path", "")));
+    const std::filesystem::path gameExe = grml::discoverWrsrGameExe(loaderDir, cfgGame);
+    const grml::EffectiveGamePaths effPaths = grml::resolveEffectiveGamePaths(gameExe, cfg);
+    const std::filesystem::path gameDir = gameExe.empty() ? std::filesystem::path{} : gameExe.parent_path();
+    g_vfsReady.store(false, std::memory_order_release); // mark the cache stale until rebuilt
+    ::requestVfsBuild(dataDir, gameDir, effPaths.workshopRoot, effPaths.overridesRoot);
 }
 
 std::string buildInspectSavesJson(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride)

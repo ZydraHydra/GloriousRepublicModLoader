@@ -30,7 +30,13 @@ struct WaitResult {
 
 std::string jsonEscape(std::string_view s);
 std::string buildDiscoverJson(const std::filesystem::path& loaderDir,
-                              const std::filesystem::path& gameOverride);
+                              const std::filesystem::path& gameOverride,
+                              bool asyncVfs = false);
+// Returns {"ready":bool,"vfs":{...}} from the background VFS cache.
+std::string getVfsStateJson();
+// Kicks off (or coalesces) a background rebuild of the Media VFS index.
+void rebuildVfs(const std::filesystem::path& loaderDir,
+                const std::filesystem::path& gameOverride);
 std::string buildInspectSavesJson(const std::filesystem::path& loaderDir,
                                   const std::filesystem::path& gameOverride);
 std::vector<uint32_t> getRunningSovietPids();

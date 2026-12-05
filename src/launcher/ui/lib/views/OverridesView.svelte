@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { app } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { openExternalUrl, openFolder } from '$lib/utils';
@@ -21,6 +22,26 @@
 	let expandedPacks = $state<Set<string>>(new Set());
 	let expandedFolders = $state<Set<string>>(new Set());
 	let searches = $state<Record<string, string>>({});
+
+	// The Media VFS index is scanned on a background thread; fetch it here and
+	// poll until it is ready (the plugin page never waits on this). Always do one
+	// fetch on mount so a stale "empty" placeholder is replaced even if vfsReady
+	// was already true.
+	onMount(() => {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		let first = true;
+		const tick = async () => {
+			if (first || !app.vfsReady) {
+				await app.fetchVfs();
+				first = false;
+			}
+			timer = setTimeout(tick, 1000);
+		};
+		tick();
+		return () => {
+			if (timer) clearTimeout(timer);
+		};
+	});
 
 	const conflictKeys = $derived(
 		new Set((app.vfs.conflicts || []).map((c) => c.relativePath.toLowerCase()))
@@ -220,7 +241,11 @@
 	</p>
 
 	<SectionHeader title={t('overrides.packsSection')} />
-	{#if app.vfs.packs.length === 0}
+	{#if !app.vfsReady}
+		<PanelCard>
+			<span class="muted">{t('common.checking')}</span>
+		</PanelCard>
+	{:else if app.vfs.packs.length === 0}
 		<PanelCard>
 			<span class="muted">
 				{@html t('overrides.noPacks')}

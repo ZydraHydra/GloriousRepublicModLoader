@@ -270,6 +270,8 @@ class AppStore {
 		packs: [],
 		conflicts: []
 	});
+	// Whether the background Media VFS scan has finished (asset view polls until true).
+	vfsReady = $state(false);
 	logTail = $state<string[]>([]);
 	logFiles = $state<{ name: string; size: number; runtime: boolean }[]>([]);
 	selectedLogName = $state<string>('grml.log');
@@ -422,8 +424,17 @@ class AppStore {
 		const qs = this.gameExeInput.trim()
 			? `?game=${encodeURIComponent(this.gameExeInput.trim())}`
 			: '';
-		const resp = await fetch(`/api/state${qs}`);
-		const data = await resp.json();
+		let data: any;
+		try {
+			const resp = await fetch(`/api/state${qs}`);
+			if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+			data = await resp.json();
+		} catch (e) {
+			// Transient failure (e.g. server still starting): keep current state
+			// and let the asset view's poll / a later reload try again.
+			if (!silent) this.setStatus(`Error: ${(e as Error).message}`);
+			return;
+		}
 		// A newer fetchState() was issued while this one was in flight — drop it.
 		if (reqGen !== this.stateGen) return;
 		if (data.error) {
@@ -433,7 +444,14 @@ class AppStore {
 		this.discovery = data.discovery;
 		this.latestSave = data.latestSave ?? '';
 		this.grmlIni = data.grmlIni ?? data.discovery?.grmlIni ?? {};
-		this.vfs = data.vfs ?? data.discovery?.vfs ?? this.vfs;
+		const incomingVfs = data.vfs ?? data.discovery?.vfs;
+		// Only replace the vfs when the incoming state is ready or actually has
+		// packs; never clobber a populated list with an empty placeholder while a
+		// background rebuild is in progress.
+		if (incomingVfs && (data.vfsReady !== false || (incomingVfs.packs?.length ?? 0) > 0)) {
+			this.vfs = incomingVfs;
+		}
+		this.vfsReady = data.vfsReady ?? true;
 		this.logTail = data.logTail ?? [];
 		this.playlists = (data.playlists ?? []).filter((p: PlaylistEntry) => Boolean(p?.name));
 
@@ -472,6 +490,20 @@ class AppStore {
 
 		if (!silent) {
 			this.setStatus(t('status.loadedMods', { count: data.discovery?.mods?.length ?? 0 }));
+		}
+	}
+
+	// Fetches the background-scanned Media VFS cache (non-blocking). The asset
+	// view calls this on open and polls while vfsReady is false.
+	async fetchVfs() {
+		try {
+			const resp = await fetch('/api/vfs');
+			if (!resp.ok) return;
+			const data = await resp.json();
+			this.vfs = data.vfs ?? this.vfs;
+			this.vfsReady = data.ready ?? true;
+		} catch {
+			// ignore transient errors; the caller will retry
 		}
 	}
 
