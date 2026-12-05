@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <string_view>
+#include <unordered_set>
 #include <vector>
 
 
@@ -171,14 +173,62 @@ bool parseCentralDirectoryHandle(HANDLE hFile, uint64_t fileSize, std::vector<Zi
     return parseCentralDirectoryBuffer(cd.data(), cd.size(), outEntries);
 }
 
+// Returns the index just past the first path segment equal to `name`, or npos.
+size_t findWrapperSegment(const std::string& normLower, std::string_view name)
+{
+    size_t start = 0;
+    for (;;) {
+        const size_t slash = normLower.find('/', start);
+        const size_t end   = (slash == std::string::npos) ? normLower.size() : slash;
+        if (end > start && normLower.compare(start, end - start, name) == 0) {
+            return end;
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+        start = slash + 1;
+    }
+    return std::string::npos;
+}
+
+// Normalizes an entry name to lowercase '/' separators, collapsing duplicate
+// slashes and stripping leading "./" or "/". Used for both wrapper detection
+// and bare-root top-folder checks.
+std::string normalizeEntryLower(const std::string& entryName)
+{
+    std::string norm;
+    norm.reserve(entryName.size());
+    for (char c : entryName) {
+        char lo = (c == '\\') ? '/' : ((c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c);
+        if (lo == '/' && !norm.empty() && norm.back() == '/') {
+            continue;
+        }
+        norm.push_back(lo);
+    }
+    size_t i = 0;
+    for (;;) {
+        if (i + 2 <= norm.size() && norm[i] == '.' && norm[i + 1] == '/') { i += 2; continue; }
+        if (i < norm.size() && norm[i] == '/') { i += 1; continue; }
+        break;
+    }
+    if (i > 0) norm.erase(0, i);
+    return norm;
+}
+
+// isKnownMediaFolder / isStrongMediaFolder are defined in the public namespace
+// (below) so the scanner in vfs_index.cpp can reuse them for bare-root folders.
+
 // Extracts, for a media entry:
 //   outKey    — normalized "media_soviet\..." VFS key (lowercase, '\' separators)
 //   outOrigin — the original entry path within the archive (original case, '\'
 //               separators), e.g. "override\x.ini" or "MyMod\media_soviet\x.ini"
 // The media_soviet/ or override/ wrapper segment is recognized at ANY depth
 // (archive root, inside one top-level folder, or nested deeper). "media_soviet"
-// is preferred over "override" when both appear.
-bool extractMediaRelPath(const std::string& entryName, std::wstring& outKey, std::wstring& outOrigin)
+// is preferred over "override" when both appear. When allowBareRoot is set and
+// no wrapper exists, a top-level known media_soviet folder is treated as the
+// media_soviet root (key = "media_soviet\<entry>").
+bool extractMediaRelPath(const std::string& entryName, std::wstring& outKey, std::wstring& outOrigin,
+                         bool allowBareRoot)
 {
     if (entryName.empty() || entryName.back() == '/' || entryName.back() == '\\') {
         return false;
@@ -216,36 +266,28 @@ bool extractMediaRelPath(const std::string& entryName, std::wstring& outKey, std
         return false;
     }
 
-    // Returns the index just past the first segment equal to `name`, or npos.
-    auto findWrapper = [&](std::string_view name) -> size_t {
-        size_t start = 0;
-        for (;;) {
-            const size_t slash = normLower.find('/', start);
-            const size_t end   = (slash == std::string::npos) ? normLower.size() : slash;
-            if (end > start && normLower.compare(start, end - start, name) == 0) {
-                return end;
-            }
-            if (slash == std::string::npos) {
-                break;
-            }
-            start = slash + 1;
+    size_t tailStart = findWrapperSegment(normLower, "media_soviet");
+    if (tailStart == std::string::npos) {
+        tailStart = findWrapperSegment(normLower, "override");
+    }
+    if (tailStart != std::string::npos) {
+        // The wrapper must be followed by a separator and at least one path segment.
+        if (tailStart >= normLower.size() || normLower[tailStart] != '/') {
+            return false;
         }
-        return std::string::npos;
-    };
-
-    size_t tailStart = findWrapper("media_soviet");
-    if (tailStart == std::string::npos) {
-        tailStart = findWrapper("override");
-    }
-    if (tailStart == std::string::npos) {
-        return false;
-    }
-    // The wrapper must be followed by a separator and at least one path segment.
-    if (tailStart >= normLower.size() || normLower[tailStart] != '/') {
-        return false;
-    }
-    ++tailStart;
-    if (tailStart >= normLower.size()) {
+        ++tailStart;
+        if (tailStart >= normLower.size()) {
+            return false;
+        }
+    } else if (allowBareRoot) {
+        // Bare root: the first segment must be a known media_soviet folder.
+        const size_t firstSlash = normLower.find('/');
+        const std::string firstSeg = normLower.substr(0, firstSlash);
+        if (!isKnownMediaFolder(firstSeg)) {
+            return false;
+        }
+        tailStart = 0;
+    } else {
         return false;
     }
 
@@ -590,7 +632,45 @@ bool writeWholeFile(const std::wstring& path, const uint8_t* data, size_t len)
 
 } // namespace
 
-size_t countMediaEntries(const std::wstring& zipPath)
+// Standard media_soviet/ top-level folder names (lowercase). A bare-root
+// archive/folder is only recognized when its top-level folders are all here.
+bool isKnownMediaFolder(std::string_view nameLower)
+{
+    static const std::unordered_set<std::string> s = {
+        "airplanes","buildings","buildings_types","cabins","campaign1","campaign2",
+        "clouds","containers","controlimages","cwc","dlc1","dlc2","editor",
+        "elc2","elc3","elc4","elc5","fences","fontsbitmap","grass","gui","gui_editor",
+        "helicopters","media","menu","movies","music","notification","particleeffect",
+        "paths","phystest","research","resources","save","save_cloud","save_terraineditor",
+        "scenarios","screenshots","scripts","shaders_d3d11","ships","signs","sounds",
+        "sounds_gui","terrain_editor","terrain_heightmaps","terrain_reload","terrain_svk",
+        "terrain3","terrain4","terrain5","terrain6","terrainblank","texts","tiles_normal",
+        "trains","trees","tutorials","vehicles","waterriver","weathers","worker","workers2",
+        "workshop_subscribed","workshop_wip","buildingeditor","buildingeditoringame"
+    };
+    if (s.count(std::string(nameLower))) return true;
+    // Prefix families that are numerous / version-specific.
+    if (nameLower.rfind("tutorial_map", 0) == 0) return true;
+    if (nameLower.rfind("terrain", 0) == 0) return true;
+    if (nameLower.rfind("elc", 0) == 0) return true;
+    if (nameLower.rfind("dlc", 0) == 0) return true;
+    return false;
+}
+
+// Game-specific folders that are a strong signal the root mirrors media_soviet/
+// (used to avoid misclassifying generic folders like "resources"/"menu").
+bool isStrongMediaFolder(std::string_view nameLower)
+{
+    static const std::unordered_set<std::string> s = {
+        "cwc","dlc1","dlc2","elc2","elc3","elc4","elc5","buildings_types",
+        "shaders_d3d11","tiles_normal","worker","workers2","terrain3","terrain4",
+        "terrain5","terrain6","terrainblank","terrain_svk","terrain_heightmaps",
+        "buildingeditor","buildingeditoringame"
+    };
+    return s.count(std::string(nameLower)) > 0;
+}
+
+size_t countMediaEntries(const std::wstring& zipPath, bool allowBareRoot)
 {
     HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -612,16 +692,86 @@ size_t countMediaEntries(const std::wstring& zipPath)
     size_t count = 0;
     std::wstring dummyKey, dummyOrigin;
     for (const auto& e : entries) {
-        if (extractMediaRelPath(e.name, dummyKey, dummyOrigin)) {
+        if (extractMediaRelPath(e.name, dummyKey, dummyOrigin, allowBareRoot)) {
             ++count;
         }
     }
     return count;
 }
 
+bool isBareRootMediaZip(const std::wstring& zipPath)
+{
+    HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    LARGE_INTEGER fsz{};
+    if (!GetFileSizeEx(hFile, &fsz) || fsz.QuadPart <= 0) {
+        CloseHandle(hFile);
+        return false;
+    }
+    std::vector<ZipEntryMeta> entries;
+    const bool ok = parseCentralDirectoryHandle(hFile, static_cast<uint64_t>(fsz.QuadPart), entries);
+    CloseHandle(hFile);
+    if (!ok) {
+        return false;
+    }
+
+    bool hasWrapper = false;
+    bool anyTopDir  = false;
+    bool allKnown   = true;
+    bool strong     = false;
+    std::unordered_set<std::string> seenTop;
+    for (const auto& e : entries) {
+        std::string norm = normalizeEntryLower(e.name);
+        if (norm.empty()) continue;
+        // Directory entries ("cwc/") still inform the top-folder set.
+        const bool isDirEntry = (e.name.back() == '/' || e.name.back() == '\\');
+        if (findWrapperSegment(norm, "media_soviet") != std::string::npos ||
+            findWrapperSegment(norm, "override") != std::string::npos) {
+            hasWrapper = true;
+        }
+        const size_t slash = norm.find('/');
+        if (slash != std::string::npos) {
+            anyTopDir = true;
+            const std::string top = norm.substr(0, slash);
+            if (seenTop.insert(top).second) {
+                if (!isKnownMediaFolder(top)) allKnown = false;
+                if (isStrongMediaFolder(top)) strong = true;
+            }
+        }
+        (void)isDirEntry;
+    }
+
+    if (hasWrapper || !anyTopDir || !allKnown) {
+        return false;
+    }
+
+    // Zip stem (filename without .zip), lowercased (ASCII-only is sufficient).
+    std::wstring name = zipPath;
+    const size_t sep = name.find_last_of(L"\\/");
+    if (sep != std::wstring::npos) name = name.substr(sep + 1);
+    std::string stem;
+    stem.reserve(name.size());
+    for (wchar_t wc : name) {
+        char c = (wc < 128) ? static_cast<char>(wc) : '?';
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        stem.push_back(c);
+    }
+    const std::string dot = ".zip";
+    if (stem.size() >= dot.size() && stem.compare(stem.size() - dot.size(), dot.size(), dot) == 0) {
+        stem.resize(stem.size() - dot.size());
+    }
+
+    return stem == "media_soviet" || strong;
+}
+
 bool extractMediaEntries(const std::wstring& zipPath,
                          const std::wstring& cacheDir,
-                         std::vector<ExtractedFile>& outFiles)
+                         std::vector<ExtractedFile>& outFiles,
+                         bool allowBareRoot)
 {
     HANDLE hFile = CreateFileW(zipPath.c_str(), GENERIC_READ,
                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -661,7 +811,7 @@ bool extractMediaEntries(const std::wstring& zipPath,
     pending.reserve(entries.size());
     for (size_t i = 0; i < entries.size(); ++i) {
         std::wstring key, origin;
-        if (extractMediaRelPath(entries[i].name, key, origin)) {
+        if (extractMediaRelPath(entries[i].name, key, origin, allowBareRoot)) {
             pending.push_back(Pending{std::move(key), std::move(origin), i});
         }
     }

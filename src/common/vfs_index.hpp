@@ -28,13 +28,19 @@ struct PackFile {
     bool         enabled{true};
 };
 
+struct ZipSource {
+    std::wstring full;                    // full path to the .zip
+    std::wstring rel;                     // path relative to the pack root (for origin display)
+    bool         allowBareRoot{false};    // treat the archive root as media_soviet/ (no wrapper)
+};
+
 struct PackInfo {
     std::string  id;           // e.g. "local:MyPack" or "ws:123456789"
     std::string  displayName;
     PackSource   source{PackSource::Local};
     std::wstring rootDir;
     std::wstring zipPath;                            // primary zip (first found) — display / back-compat
-    std::vector<std::pair<std::wstring, std::wstring>> zipPaths;     // (full path, path relative to pack root)
+    std::vector<ZipSource> zipPaths;                 // every media .zip discovered (any depth)
     std::vector<std::pair<std::wstring, std::wstring>> contentDirs;  // (full path, wrapper path relative to pack root)
     bool         enabled{false};
     size_t       indexedFiles{0};

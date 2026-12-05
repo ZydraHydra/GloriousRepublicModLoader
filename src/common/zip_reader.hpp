@@ -7,6 +7,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,8 +33,26 @@ inline bool isZipFilePath(const std::filesystem::path& p) noexcept
 }
 
 // Inspects the ZIP Central Directory without decompressing any data.
-// Returns the number of files inside media_soviet/ or override/ subtrees.
-size_t countMediaEntries(const std::wstring& zipPath);
+// Returns the number of media files. When allowBareRoot is set, entries that
+// live directly under the archive root (no media_soviet/ or override/ wrapper)
+// are also counted, provided their top-level folder is a known media_soviet
+// subfolder (e.g. a mod that packs cwc/... menu/... at the zip root).
+size_t countMediaEntries(const std::wstring& zipPath, bool allowBareRoot);
+
+// Decides whether a zip's root should be treated as media_soviet/ — a "bare
+// root" layout with no media_soviet/ or override/ wrapper. True when the
+// archive has no wrapper, every top-level folder is a known media_soviet
+// subfolder, and either the file is named media_soviet*.zip or it contains a
+// game-specific folder (cwc, dlc1/dlc2, buildings_types, shaders_d3d11, ...).
+bool isBareRootMediaZip(const std::wstring& zipPath);
+
+// Returns true if `nameLower` (lowercase) is a standard media_soviet/ top-level
+// folder name (or a known prefix family such as terrain*/elc*/dlc*/tutorial_map*).
+bool isKnownMediaFolder(std::string_view nameLower);
+
+// Returns true if `nameLower` is a game-specific folder that strongly implies a
+// media_soviet/ layout (cwc, dlc1/dlc2, buildings_types, shaders_d3d11, ...).
+bool isStrongMediaFolder(std::string_view nameLower);
 
 // One media file extracted from a zip.
 struct ExtractedFile {
@@ -44,11 +63,14 @@ struct ExtractedFile {
 };
 
 // Extracts media_soviet/ and override/ entries from zipPath into cacheDir\media_soviet\...
+// When allowBareRoot is set, root-level entries under known media_soviet folders
+// are extracted too (key = "media_soviet\<entry>").
 // Uses a .cache_stamp file (size + mtime) to skip re-extraction when unchanged.
 // Appends one ExtractedFile per media entry to outFiles.
 bool extractMediaEntries(const std::wstring& zipPath,
                          const std::wstring& cacheDir,
-                         std::vector<ExtractedFile>& outFiles);
+                         std::vector<ExtractedFile>& outFiles,
+                         bool allowBareRoot);
 
 // Checks whether a zipped WRSR save contains header.bin without decompressing.
 bool hasSaveHeader(const std::wstring& zipPath);

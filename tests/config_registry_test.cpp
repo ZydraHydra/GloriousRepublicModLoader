@@ -3,6 +3,7 @@
 #include "common/ini_util.hpp"
 #include "common/ui_schema.hpp"
 #include "common/vfs_index.hpp"
+#include "common/zip_reader.hpp"
 #include "runtime/config_registry.hpp"
 
 #include <windows.h>
@@ -561,6 +562,67 @@ TEST(VfsIndex_AllowlistMatchesOriginCaseInsensitively)
     // The file must be indexed despite the case difference between the
     // original-case origin and the lowercased allowlist entry.
     EXPECT(vfs.map().find(std::wstring(L"media_soviet\\mixedcase.ini")) != vfs.map().end());
+
+    fs::remove_all(root);
+}
+
+TEST(ZipKnownMediaFolders)
+{
+    EXPECT(grml::vfs::zip::isKnownMediaFolder("cwc"));
+    EXPECT(grml::vfs::zip::isKnownMediaFolder("dlc1"));
+    EXPECT(grml::vfs::zip::isKnownMediaFolder("shaders_d3d11"));
+    EXPECT(grml::vfs::zip::isKnownMediaFolder("terrain3"));
+    EXPECT(grml::vfs::zip::isKnownMediaFolder("tutorial_map7"));
+    EXPECT(!grml::vfs::zip::isKnownMediaFolder("resourcesx"));
+    EXPECT(!grml::vfs::zip::isKnownMediaFolder("readme"));
+
+    EXPECT(grml::vfs::zip::isStrongMediaFolder("cwc"));
+    EXPECT(grml::vfs::zip::isStrongMediaFolder("dlc2"));
+    EXPECT(!grml::vfs::zip::isStrongMediaFolder("menu"));
+    EXPECT(!grml::vfs::zip::isStrongMediaFolder("resources"));
+}
+
+TEST(VfsIndex_DiscoversBareRootFolder)
+{
+    auto root = fs::temp_directory_path() / "grml_test_vfs_bare";
+    fs::remove_all(root);
+    const fs::path loaderDir    = root / "loader";
+    const fs::path gameDir      = root / "game";
+    const fs::path overridesDir = loaderDir / "media_overrides";
+    fs::create_directories(gameDir);
+
+    // Bare-root mod: <root>/UIReskin/{cwc,menu}/... with NO media_soviet/override
+    // wrapper. The folder's subfolders are all known media folders (cwc is strong).
+    writeFile(overridesDir / "UIReskin" / "cwc" / "buildings" / "x.png", "x");
+    writeFile(overridesDir / "UIReskin" / "menu" / "y.png", "y");
+    // Decoy: a lone generic known folder (resources) with no strong signal and a
+    // non-media file — must NOT be treated as a bare-root media pack.
+    writeFile(overridesDir / "packGeneric" / "resources" / "readme.txt", "z");
+
+    writeFile(loaderDir / "grml_vfs.ini",
+              "[settings]\nenabled = 1\n"
+              "[Priority]\n0 = local:UIReskin\n"
+              "[Enabled]\nlocal:UIReskin = 1\n");
+
+    auto& vfs = grml::vfs::VfsIndex::get();
+    vfs.build(loaderDir, gameDir, false, {}, overridesDir);
+
+    const auto& map = vfs.map();
+    EXPECT(map.find(std::wstring(L"media_soviet\\cwc\\buildings\\x.png")) != map.end());
+    EXPECT(map.find(std::wstring(L"media_soviet\\menu\\y.png")) != map.end());
+
+    bool sawCwcOrigin = false, sawMenuOrigin = false, genericFound = false;
+    for (const auto& pk : vfs.packs()) {
+        if (pk.id == "local:packGeneric") genericFound = true;
+        if (pk.id != "local:UIReskin") continue;
+        for (const auto& f : pk.files) {
+            if (f.origin == "cwc\\buildings\\x.png") sawCwcOrigin = true;
+            if (f.origin == "menu\\y.png") sawMenuOrigin = true;
+        }
+    }
+    EXPECT(sawCwcOrigin);
+    EXPECT(sawMenuOrigin);
+    EXPECT(!genericFound);
 
     fs::remove_all(root);
 }

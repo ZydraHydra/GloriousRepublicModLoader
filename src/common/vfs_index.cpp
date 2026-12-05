@@ -213,7 +213,8 @@ void collectFilesRecursive(const std::wstring& baseDir,
         if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) continue;
         const std::wstring fullPath  = baseDir + L"\\" + ffd.cFileName;
         const std::wstring relKey    = keyPrefix + L"\\" + ffd.cFileName;
-        const std::wstring relOrigin = originPrefix + L"\\" + ffd.cFileName;
+        const std::wstring relOrigin = originPrefix.empty() ? ffd.cFileName
+                                                            : (originPrefix + L"\\" + ffd.cFileName);
         if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
             collectFilesRecursive(fullPath, relKey, relOrigin, outFiles);
         } else {
@@ -230,26 +231,57 @@ uint64_t fileSizeBytes(const std::wstring& path)
     return (static_cast<uint64_t>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
 }
 
+// Returns true if `dir` itself is a bare-root media_soviet folder: all of its
+// immediate subdirectories are known media_soviet folders and at least one is a
+// strong (game-specific) signal. Used to catch layouts like <root>/UIReskin/cwc/...
+bool isBareRootMediaDir(const std::wstring& dir)
+{
+    WIN32_FIND_DATAW ffd{};
+    HANDLE hFind = FindFirstFileW((dir + L"\\*").c_str(), &ffd);
+    if (hFind == INVALID_HANDLE_VALUE) return false;
+    bool anyDir = false, strong = false, allKnown = true;
+    do {
+        if (wcscmp(ffd.cFileName, L".") == 0 || wcscmp(ffd.cFileName, L"..") == 0) continue;
+        if ((ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) continue;
+        anyDir = true;
+        const std::string name = wideToUtf8(ffd.cFileName);
+        std::string low = name;
+        for (char& c : low) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (!zip::isKnownMediaFolder(low)) allKnown = false;
+        if (zip::isStrongMediaFolder(low)) strong = true;
+    } while (FindNextFileW(hFind, &ffd));
+    FindClose(hFind);
+    return anyDir && allKnown && strong;
+}
+
 // Recursively discovers media content under a mod root at the *path* level,
 // anticipating the layouts modders actually ship:
 //   - any directory named "media_soviet" or "override" at ANY depth
 //     (e.g. MyMod/media_soviet/..., patches/override/...)
+//   - a "bare root" directory whose subfolders are all known media_soviet folders
+//     (e.g. UIReskin/cwc/..., MyMod/editor/...)
 //   - any *.zip, at ANY depth, whose central directory holds media_soviet/... or
-//     override/... entries (e.g. media_soviet.zip, patches/extra.zip)
-// Once a wrapper directory is found its subtree is treated as content and is not
-// searched for further wrappers, so an in-game "override" subfolder is never
-// mistaken for a layout wrapper. Hidden entries (".vfs_cache", ".git", ...) are
+//     override/... entries, OR a bare-root zip (root mirrors media_soviet/)
+// Once a wrapper/bare-root directory is found its subtree is treated as content
+// and is not searched further. Hidden entries (".vfs_cache", ".git", ...) are
 // skipped. outTotalFiles accumulates a best-effort file count for the UI.
-// outContentDirs / outZips store (full path, path relative to the pack root) so
-// the original source path can be shown in the UI.
 void discoverContentRecursive(const std::wstring& dir,
                               const std::wstring& relDir,
                               std::vector<std::pair<std::wstring, std::wstring>>& outContentDirs,
-                              std::vector<std::pair<std::wstring, std::wstring>>& outZips,
+                              std::vector<ZipSource>& outZips,
                               size_t& outTotalFiles,
                               int depth)
 {
     if (depth > 8) return; // bound pathological nesting
+
+    // If this directory itself is a bare-root media_soviet folder (its subfolders
+    // are all known media folders), treat the whole subtree as content.
+    if (isBareRootMediaDir(dir)) {
+        outContentDirs.emplace_back(dir, relDir);
+        outTotalFiles += countFilesRecursive(dir);
+        return;
+    }
+
     WIN32_FIND_DATAW ffd{};
     HANDLE hFind = FindFirstFileW((dir + L"\\*").c_str(), &ffd);
     if (hFind == INVALID_HANDLE_VALUE) return;
@@ -272,9 +304,10 @@ void discoverContentRecursive(const std::wstring& dir,
             const std::wstring nameLower = toLowerWide(ffd.cFileName);
             if (nameLower.size() > 4 &&
                 nameLower.compare(nameLower.size() - 4, 4, L".zip") == 0) {
-                const size_t cnt = zip::countMediaEntries(full);
+                const bool allowBare = zip::isBareRootMediaZip(full);
+                const size_t cnt = zip::countMediaEntries(full, allowBare);
                 if (cnt > 0) {
-                    outZips.emplace_back(full, rel);
+                    outZips.push_back(ZipSource{full, rel, allowBare});
                     outTotalFiles += cnt;
                 }
             }
@@ -300,7 +333,7 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
         const std::string  nameUtf8   = wideToUtf8(ffd.cFileName);
 
         std::vector<std::pair<std::wstring, std::wstring>> contentDirs;
-        std::vector<std::pair<std::wstring, std::wstring>> zips;
+        std::vector<ZipSource> zips;
         size_t totalFiles = 0;
 
         if (isDir) {
@@ -311,9 +344,10 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
             const std::wstring nameLower = toLowerWide(ffd.cFileName);
             if (nameLower.size() > 4 &&
                 nameLower.compare(nameLower.size() - 4, 4, L".zip") == 0) {
-                const size_t cnt = zip::countMediaEntries(fullItem);
+                const bool allowBare = zip::isBareRootMediaZip(fullItem);
+                const size_t cnt = zip::countMediaEntries(fullItem, allowBare);
                 if (cnt == 0) continue;
-                zips.emplace_back(fullItem, ffd.cFileName);
+                zips.push_back(ZipSource{fullItem, ffd.cFileName, allowBare});
                 totalFiles = cnt;
             } else {
                 continue;
@@ -325,7 +359,7 @@ void scanLocalPacks(const std::wstring& overridesDir, std::vector<PackInfo>& dis
         info.displayName = nameUtf8;
         info.source      = PackSource::Local;
         info.rootDir     = isDir ? fullItem : overridesDir;
-        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().first;
+        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().full;
         info.zipPaths    = std::move(zips);
         info.contentDirs = std::move(contentDirs);
         info.totalFiles  = totalFiles;
@@ -350,7 +384,7 @@ void scanWorkshopPacks(const std::filesystem::path& wsRootPath, std::vector<Pack
         const std::wstring packRoot = wsRoot + L"\\" + ffd.cFileName;
 
         std::vector<std::pair<std::wstring, std::wstring>> contentDirs;
-        std::vector<std::pair<std::wstring, std::wstring>> zips;
+        std::vector<ZipSource> zips;
         size_t totalFiles = 0;
         discoverContentRecursive(packRoot, std::wstring{}, contentDirs, zips, totalFiles, 0);
         if (contentDirs.empty() && zips.empty()) continue;
@@ -362,7 +396,7 @@ void scanWorkshopPacks(const std::filesystem::path& wsRootPath, std::vector<Pack
         info.displayName = title.empty() ? ("Workshop " + wsIdUtf8) : (title + " [" + wsIdUtf8 + "]");
         info.source      = PackSource::Workshop;
         info.rootDir     = packRoot;
-        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().first;
+        info.zipPath     = zips.empty() ? std::wstring{} : zips.front().full;
         info.zipPaths    = std::move(zips);
         info.contentDirs = std::move(contentDirs);
         info.totalFiles  = totalFiles;
@@ -503,15 +537,14 @@ void VfsIndex::build(const std::filesystem::path& loaderDir,
         // UI shows e.g. "media_soviet.zip\media_soviet\x.ini".
         if (extractZips) {
             for (size_t zi = 0; zi < pack.zipPaths.size(); ++zi) {
-                const std::wstring& zipFull = pack.zipPaths[zi].first;
-                const std::wstring& zipRel  = pack.zipPaths[zi].second;
+                const ZipSource& src = pack.zipPaths[zi];
                 std::wstring cacheDir = overridesDirW + L"\\.vfs_cache\\" + sanitizeIdForPath(pack.id);
                 if (zi > 0) cacheDir += L"_" + std::to_wstring(zi);
                 std::vector<zip::ExtractedFile> extracted;
-                zip::extractMediaEntries(zipFull, cacheDir, extracted);
+                zip::extractMediaEntries(src.full, cacheDir, extracted, src.allowBareRoot);
                 files.reserve(files.size() + extracted.size());
                 for (auto& e : extracted) {
-                    std::wstring origin = zipRel.empty() ? e.origin : (zipRel + L"\\" + e.origin);
+                    std::wstring origin = src.rel.empty() ? e.origin : (src.rel + L"\\" + e.origin);
                     files.push_back(CollectedFile{std::move(e.key), std::move(origin), std::move(e.fullPath)});
                 }
             }
