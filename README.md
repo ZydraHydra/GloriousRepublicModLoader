@@ -37,7 +37,7 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
   - Even legacy mods that only ship an `.ini` file automatically get a structured settings UI.
   - Press **`F9`** in-game (or rebind any key in **Settings**) to open **GRML Mod Settings** right inside WRSR—featuring the same left-sidebar layout, card panels, and toggle switches as the launcher, plus a unified topbar with sidebar-only collapse (auto-expands on item click), maximize/restore, and close controls.
 - **Game Assets (Media VFS):**
-  - Layer `media_soviet\` / `override\` folders or `.zip` packs (`<GameDir>\media_overrides\` and compatible Workshop items) without modifying game files.
+  - Layer `media_soviet\` / `override\` folders or `.zip` packs (`<GameDir>\media_overrides\` and compatible Workshop items) without modifying game files — see [Supported Asset Override Layouts](docs/ASSET_OVERRIDES.md) for every recognized mod packaging layout.
   - Reorder pack priority and inspect file conflicts before launching.
 - **Direct-to-Save Launching & Fast Boot:**
   - Click **▶ Continue `<SaveName>`** in the top bar (automatically updated every 5s via `/api/latest-save` from `header.bin` timestamps and `grml_session.json`) or **Launch Save** inside the **Save Inspector** to boot straight into any save.
@@ -117,6 +117,7 @@ GRML provides a pure-C ABI (`include/grml_api.h`), declarative UI schemas (`*.ui
 ### Developer Documentation
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [Plugin SDK (`include/grml_api.h`)](docs/PLUGIN_SDK.md)
+- [Supported Asset Override Layouts (Media VFS)](docs/ASSET_OVERRIDES.md)
 - [Offsets, PE-Hash Caching & `gen_sig.py`](docs/OFFSETS_AND_SIGNATURES.md)
 - [Base Offset Catalog (`config/grml_offsets.ini`)](docs/OFFSET_CATALOG.md)
 - [Direct-to-Save Launch & Intro Skip (`SOVIET64.exe` `1.2.0.9`)](docs/DIRECT_SAVE_LOAD.md)

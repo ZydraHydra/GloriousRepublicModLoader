@@ -37,6 +37,7 @@ function rewriteDocLinks(content) {
     'DECLARATIVE_UI_SCHEMA.md': '/modders/declarative-ui',
     'HOOKING_AND_PERFORMANCE_RULES.md': '/modders/hooking-rules',
     'OFFSETS_AND_SIGNATURES.md': '/modders/offsets',
+    'ASSET_OVERRIDES.md': '/modders/asset-overrides',
     'OFFSET_CATALOG.md': '/reference/offset-catalog',
     'ARCHITECTURE.md': '/reference/architecture',
     'MCP_SERVER.md': '/reference/mcp-server',
@@ -92,6 +93,7 @@ syncMarkdown('docs/PLUGIN_SDK.md', 'modders/plugin-sdk.md')
 syncMarkdown('docs/DECLARATIVE_UI_SCHEMA.md', 'modders/declarative-ui.md')
 syncMarkdown('docs/HOOKING_AND_PERFORMANCE_RULES.md', 'modders/hooking-rules.md')
 syncMarkdown('docs/OFFSETS_AND_SIGNATURES.md', 'modders/offsets.md')
+syncMarkdown('docs/ASSET_OVERRIDES.md', 'modders/asset-overrides.md')
 
 syncMarkdown('docs/ARCHITECTURE.md', 'reference/architecture.md')
 syncMarkdown('docs/OFFSET_CATALOG.md', 'reference/offset-catalog.md')

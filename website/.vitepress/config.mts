@@ -47,6 +47,7 @@ export default defineConfig({
           items: [
             { text: 'Plugin SDK (Pure-C ABI)', link: '/modders/plugin-sdk' },
             { text: 'Declarative UI (.ui.yaml)', link: '/modders/declarative-ui' },
+            { text: 'Asset Override Layouts', link: '/modders/asset-overrides' },
             { text: 'Hooking & Performance Rules', link: '/modders/hooking-rules' },
             { text: 'Offsets & Signatures', link: '/modders/offsets' },
           ],
