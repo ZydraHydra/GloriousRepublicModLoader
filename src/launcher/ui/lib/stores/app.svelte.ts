@@ -209,6 +209,68 @@ export interface SaveInstalledMod {
 	assets: string[];
 }
 
+/** A trade sub-table row: [resource, amount, total]. */
+export type TradeRow = [string, number, number];
+
+/** One parsed stats.ini sample (history record, current snapshot, or city). */
+export interface StatSample {
+	y: number;
+	d: number;
+	adults: number;
+	parents: number;
+	small: number;
+	medium: number;
+	unemp: number;
+	noEdu: number;
+	basicEdu: number;
+	highEdu: number;
+	elecNone: number;
+	elecRadio: number;
+	elecTV: number;
+	elecComp: number;
+	cars: number;
+	life: number;
+	born: number;
+	dead: number;
+	esc: number;
+	immSov: number;
+	immAfr: number;
+	/** Sparse [index, value] pairs for the 9 citizen status indices. */
+	status: number[][];
+	loanRub: number;
+	loanUsd: number;
+	intRub: number;
+	intUsd: number;
+	tour: number;
+	nights: number;
+	tourRub: number;
+	tourUsd: number;
+	workRub: number;
+	delivRub: number;
+	immCostRub: number;
+	prod: number;
+	spendCon: number;
+	spendFac: number;
+	spendShop: number;
+	spendVeh: number;
+	wasteFac: number;
+	wastePpl: number;
+	wasteDemo: number;
+	impRub: TradeRow[];
+	expRub: TradeRow[];
+	impUsd: TradeRow[];
+	expUsd: TradeRow[];
+}
+
+export interface SaveStats {
+	format: number;
+	originalMapName: string;
+	history: StatSample[];
+	current: StatSample;
+	hasCurrent: boolean;
+	cities: StatSample[];
+}
+
 export interface SaveEntry {
 	name: string;
 	displayName?: string;
@@ -221,7 +283,10 @@ export interface SaveEntry {
 	worldSize?: string;
 	inGameYear?: number;
 	inGameDay?: number;
+	population?: number;
+	avgLifespan?: number;
 	originalMapName?: string;
+	stats?: SaveStats;
 	errors?: string[];
 	referencedWorkshopIds: string[];
 	missingWorkshopIds: string[];

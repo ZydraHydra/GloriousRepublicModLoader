@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <mutex>
 #include <set>
@@ -1043,64 +1044,275 @@ std::string readWorkshopItemTypeLabel(const std::filesystem::path& itemDir)
     return val;
 }
 
-struct SaveStatsMeta {
-    int         year{0};
-    int         day{0};
-    int         population{0};
-    double      avgLifespan{0.0};
-    std::string originalMapName;
+// ---------------------------------------------------------------------------
+// Rich stats.ini parsing
+// ---------------------------------------------------------------------------
+// stats.ini is a sectioned, line-oriented time series:
+//   $STATS_FORMAT 1
+//   $STAT_RECORD <n>   ...fields...      (one historical sample per block)
+//   $STAT_CURRENT      ...fields...      (current snapshot)
+//   $STAT_CITY <n>     ...fields...      (per-city snapshot)
+//   $OriginalMapName <name>
+// Sub-tables (e.g. $Resources_ImportRUB) are followed by "resource v1 v2" rows
+// terminated by a lone "$end". Values are parsed defensively; unknown keys are
+// ignored so the parser stays forward-compatible with new game fields.
+// ---------------------------------------------------------------------------
+
+struct TradeEntry {
+    std::string resource;
+    double      v1{0.0};
+    double      v2{0.0};
 };
 
-SaveStatsMeta readStatsIniTailBytes(std::string_view tail)
+struct StatSample {
+    int    year{0};
+    int    day{0};
+    // citizens
+    double adults{0}, adultsParent{0}, smallChilds{0}, mediumChilds{0};
+    double unemployed{0};
+    double noEducation{0}, basicEducation{0}, highEducation{0};
+    double elecNone{0}, elecRadio{0}, elecTV{0}, elecComputer{0};
+    double carOwners{0};
+    double avgLifespan{0};
+    double born{0}, dead{0}, escaped{0}, immSoviet{0}, immAfrica{0};
+    // status indices (happiness, food, health, loyalty, alcohol, culture, sports, religion, clothing)
+    double status[9]{};
+    bool   statusSet[9]{};
+    // economy
+    double loanBalanceRub{0}, loanBalanceUsd{0};
+    double loanInterestRub{0}, loanInterestUsd{0};
+    double tourismTourists{0}, tourismHotelNights{0}, tourismSpendRub{0}, tourismSpendUsd{0};
+    double workdayCostRub{0}, workdayCostUsd{0};
+    double deliveryCostRub{0}, deliveryCostUsd{0};
+    double immigrantCostRub{0}, immigrantCostUsd{0};
+    // trade sub-tables (resource, amount, total)
+    std::vector<TradeEntry> importRub, exportRub, importUsd, exportUsd;
+    std::vector<TradeEntry> importIntRub, exportIntRub, importIntUsd, exportIntUsd;
+    // production / waste
+    double produced{0}, spendConstructions{0}, spendFactories{0}, spendShops{0}, spendVehicles{0};
+    double wasteFactories{0}, wastePeople{0}, wasteDemolition{0};
+
+    int population() const { return static_cast<int>(adults + smallChilds + mediumChilds); }
+};
+
+struct SaveStats {
+    int                     format{0};
+    std::string             originalMapName;
+    std::vector<StatSample> history;
+    StatSample              current;
+    bool                    hasCurrent{false};
+    std::vector<StatSample> cities;
+
+    // Most representative sample for headline fields: current snapshot if present,
+    // otherwise the last historical record.
+    const StatSample& latest() const {
+        static const StatSample kEmpty{};
+        if (hasCurrent) return current;
+        if (!history.empty()) return history.back();
+        return kEmpty;
+    }
+};
+
+namespace stats_detail {
+
+inline std::string_view trim(std::string_view s) noexcept
 {
-    SaveStatsMeta out;
-    if (tail.empty()) return out;
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n'))
+        s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n'))
+        s.remove_suffix(1);
+    return s;
+}
 
-    auto extractStr = [](std::string_view src, std::string_view key) -> std::string {
-        size_t searchFrom = 0;
-        while (searchFrom < src.size()) {
-            const size_t pos = src.find(key, searchFrom);
-            if (pos == std::string_view::npos) return {};
-            const size_t after = pos + key.size();
-            if (after < src.size() && (src[after] == ' ' || src[after] == '\t')) {
-                size_t s = after;
-                while (s < src.size() && (src[s] == ' ' || src[s] == '\t')) ++s;
-                size_t e = s;
-                while (e < src.size() && src[e] != '\r' && src[e] != '\n') ++e;
-                while (e > s && (src[e - 1] == ' ' || src[e - 1] == '\t')) --e;
-                return std::string(src.substr(s, e - s));
-            }
-            searchFrom = after;
-        }
-        return {};
-    };
-
-    out.originalMapName = extractStr(tail, "$OriginalMapName");
-
-    const size_t recPos = tail.rfind("$STAT_RECORD");
-    if (recPos == std::string_view::npos) return out;
-    const size_t curPos = tail.find("$STAT_CURRENT", recPos);
-    const std::string_view rec = (curPos != std::string_view::npos)
-        ? tail.substr(recPos, curPos - recPos)
-        : tail.substr(recPos);
-
-    auto extractInt = [&](std::string_view key) -> int {
-        const std::string v = extractStr(rec, key);
-        return v.empty() ? 0 : std::atoi(v.c_str());
-    };
-    auto extractDouble = [&](std::string_view key) -> double {
-        const std::string v = extractStr(rec, key);
-        return v.empty() ? 0.0 : std::atof(v.c_str());
-    };
-
-    out.year        = extractInt("$DATE_YEAR");
-    out.day         = extractInt("$DATE_DAY");
-    out.population  = extractInt("$Citizens_Adults") + extractInt("$Citizens_SmallChilds") + extractInt("$Citizens_MediumChilds");
-    out.avgLifespan = extractDouble("$Citizens_AverageLifespan");
+inline std::vector<std::string_view> tokenize(std::string_view s) noexcept
+{
+    std::vector<std::string_view> out;
+    size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) ++i;
+        if (i >= s.size()) break;
+        const size_t start = i;
+        while (i < s.size() && s[i] != ' ' && s[i] != '\t' && s[i] != '\r' && s[i] != '\n') ++i;
+        out.push_back(s.substr(start, i - start));
+    }
     return out;
 }
 
-SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
+inline double toD(std::string_view s) noexcept
+{
+    if (s.empty()) return 0.0;
+    return std::strtod(std::string(s).c_str(), nullptr);
+}
+inline int toI(std::string_view s) noexcept
+{
+    if (s.empty()) return 0;
+    return std::atoi(std::string(s).c_str());
+}
+
+// Assigns a scalar field on a sample. Returns true if the key was recognised.
+bool assignScalar(StatSample& s, std::string_view key, std::string_view rest)
+{
+    auto toks = tokenize(rest);
+    auto last = [&]() -> std::string_view { return toks.empty() ? std::string_view{} : toks.back(); };
+    if (key == "$DATE_YEAR") { s.year = toI(last()); return true; }
+    if (key == "$DATE_DAY")  { s.day  = toI(last()); return true; }
+    if (key == "$Citizens_Adults")          { s.adults = toD(last()); return true; }
+    if (key == "$Citizens_AdultsParent")    { s.adultsParent = toD(last()); return true; }
+    if (key == "$Citizens_SmallChilds")     { s.smallChilds = toD(last()); return true; }
+    if (key == "$Citizens_MediumChilds")    { s.mediumChilds = toD(last()); return true; }
+    if (key == "$Citizens_Unemployed")      { s.unemployed = toD(last()); return true; }
+    if (key == "$Citizens_NoEducation")     { s.noEducation = toD(last()); return true; }
+    if (key == "$Citizens_BasicEducationNum") { s.basicEducation = toD(last()); return true; }
+    if (key == "$Citizens_HighEducationNum")  { s.highEducation = toD(last()); return true; }
+    if (key == "$Citizens_EletronicNone")     { s.elecNone = toD(last()); return true; }
+    if (key == "$Citizens_EletrinicRadio")    { s.elecRadio = toD(last()); return true; }
+    if (key == "$Citizens_EletronicTV")       { s.elecTV = toD(last()); return true; }
+    if (key == "$Citizens_EletronicComputer") { s.elecComputer = toD(last()); return true; }
+    if (key == "$Citizens_CarOwners")         { s.carOwners = toD(last()); return true; }
+    if (key == "$Citizens_AverageLifespan")   { s.avgLifespan = toD(last()); return true; }
+    if (key == "$Citizens_Born")   { s.born = toD(last()); return true; }
+    if (key == "$Citizens_Dead")   { s.dead = toD(last()); return true; }
+    if (key == "$Citizens_Escaped"){ s.escaped = toD(last()); return true; }
+    if (key == "$Citizens_ImigrantSoviet") { s.immSoviet = toD(last()); return true; }
+    if (key == "$Citizens_ImigrantAfrica") { s.immAfrica = toD(last()); return true; }
+    if (key == "$Citizens_Status") {
+        if (toks.size() >= 2) {
+            const int idx = toI(toks[0]);
+            if (idx >= 0 && idx < 9) { s.status[idx] = toD(toks[1]); s.statusSet[idx] = true; }
+        }
+        return true;
+    }
+    if (key == "$Loan_BalanceRUB")  { s.loanBalanceRub = toD(last()); return true; }
+    if (key == "$Loan_BalanceUSD")  { s.loanBalanceUsd = toD(last()); return true; }
+    if (key == "$Loan_InterestRUB") { s.loanInterestRub = toD(last()); return true; }
+    if (key == "$Loan_InterestUSD") { s.loanInterestUsd = toD(last()); return true; }
+    if (key == "$Tourism_Tourists")     { s.tourismTourists = toD(last()); return true; }
+    if (key == "$Tourism_HotelNights")  { s.tourismHotelNights = toD(last()); return true; }
+    if (key == "$Tourism_SpendRUB")     { s.tourismSpendRub = toD(last()); return true; }
+    if (key == "$Tourism_SpendUSD")     { s.tourismSpendUsd = toD(last()); return true; }
+    if (key == "$Economy_WorkdayCostRUB")  { s.workdayCostRub = toD(last()); return true; }
+    if (key == "$Economy_WorkdayCostUSD")  { s.workdayCostUsd = toD(last()); return true; }
+    if (key == "$Economy_DeliveryCostRUB") { s.deliveryCostRub = toD(last()); return true; }
+    if (key == "$Economy_DeliveryCostUSD") { s.deliveryCostUsd = toD(last()); return true; }
+    if (key == "$Economy_ImmigrantCostRUB"){ s.immigrantCostRub = toD(last()); return true; }
+    if (key == "$Economy_ImmigrantCostUSD"){ s.immigrantCostUsd = toD(last()); return true; }
+    if (key == "$Resources_Produced")            { s.produced = toD(last()); return true; }
+    if (key == "$Resources_SpendConstructions")  { s.spendConstructions = toD(last()); return true; }
+    if (key == "$Resources_SpendFactories")      { s.spendFactories = toD(last()); return true; }
+    if (key == "$Resources_SpendShops")          { s.spendShops = toD(last()); return true; }
+    if (key == "$Resources_SpendVehicles")       { s.spendVehicles = toD(last()); return true; }
+    if (key == "$Waste_ProductionFactories")     { s.wasteFactories = toD(last()); return true; }
+    if (key == "$Waste_ProductionPeople")        { s.wastePeople = toD(last()); return true; }
+    if (key == "$Waste_ProductionDemolition")    { s.wasteDemolition = toD(last()); return true; }
+    return false;
+}
+
+// Returns the trade sub-table matching a marker, or nullptr.
+std::vector<TradeEntry>* tradeTable(StatSample& s, std::string_view marker)
+{
+    if (marker == "$Resources_ImportRUB")            return &s.importRub;
+    if (marker == "$Resources_ExportRUB")            return &s.exportRub;
+    if (marker == "$Resources_ImportUSD")            return &s.importUsd;
+    if (marker == "$Resources_ExportUSD")            return &s.exportUsd;
+    if (marker == "$Resources_ImportInternationalRUB") return &s.importIntRub;
+    if (marker == "$Resources_ExportInternationalRUB") return &s.exportIntRub;
+    if (marker == "$Resources_ImportInternationalUSD") return &s.importIntUsd;
+    if (marker == "$Resources_ExportInternationalUSD") return &s.exportIntUsd;
+    return nullptr;
+}
+
+} // namespace stats_detail
+
+SaveStats parseStatsIniBytes(std::string_view buf)
+{
+    using namespace stats_detail;
+    SaveStats out;
+    if (buf.empty()) return out;
+
+    constexpr size_t kMaxHistory = 512;
+    out.history.reserve(std::min<size_t>(kMaxHistory, 64));
+
+    int  curHist   = -1;
+    bool curCurrent = false;
+    int  curCity    = -1;
+    std::vector<TradeEntry>* table = nullptr;
+
+    auto cur = [&]() -> StatSample* {
+        if (curCurrent) return &out.current;
+        if (curCity >= 0 && curCity < static_cast<int>(out.cities.size())) return &out.cities[curCity];
+        if (curHist >= 0 && curHist < static_cast<int>(out.history.size())) return &out.history[curHist];
+        return nullptr;
+    };
+
+    size_t pos = 0;
+    while (pos <= buf.size()) {
+        size_t end = buf.find('\n', pos);
+        if (end == std::string_view::npos) end = buf.size();
+        std::string_view line = trim(buf.substr(pos, end - pos));
+        pos = end + 1;
+
+        if (!line.empty()) {
+            if (line.front() != '$') {
+                // Sub-table row: "resource v1 v2".
+                if (table) {
+                    auto toks = tokenize(line);
+                    if (toks.size() >= 2) {
+                        TradeEntry e;
+                        e.resource = std::string(toks[0]);
+                        e.v1 = toD(toks[1]);
+                        e.v2 = toks.size() >= 3 ? toD(toks[2]) : 0.0;
+                        if (table->size() < 256) table->push_back(std::move(e));
+                    }
+                }
+            } else {
+                const size_t sp = line.find_first_of(" \t");
+                const std::string_view marker = line.substr(0, sp);
+                const std::string_view rest   = (sp == std::string_view::npos) ? std::string_view{} : line.substr(sp + 1);
+
+                if (marker == "$end") {
+                    table = nullptr;
+                } else if (marker == "$STATS_FORMAT") {
+                    out.format = toI(rest);
+                } else if (marker == "$OriginalMapName") {
+                    out.originalMapName = std::string(trim(rest));
+                } else if (marker == "$STAT_RECORD") {
+                    if (static_cast<int>(out.history.size()) < static_cast<int>(kMaxHistory)) {
+                        out.history.emplace_back();
+                        curHist = static_cast<int>(out.history.size()) - 1;
+                    } else {
+                        curHist = -1;
+                    }
+                    curCurrent = false;
+                    curCity = -1;
+                    table = nullptr;
+                } else if (marker == "$STAT_CURRENT") {
+                    out.current = StatSample{};
+                    out.hasCurrent = true;
+                    curCurrent = true;
+                    curCity = -1;
+                    curHist = -1;
+                    table = nullptr;
+                } else if (marker == "$STAT_CITY") {
+                    out.cities.emplace_back();
+                    curCity = static_cast<int>(out.cities.size()) - 1;
+                    curCurrent = false;
+                    curHist = -1;
+                    table = nullptr;
+                } else if (StatSample* s = cur(); s) {
+                    if (std::vector<TradeEntry>* t = tradeTable(*s, marker)) {
+                        table = t;
+                    } else {
+                        assignScalar(*s, marker, rest);
+                    }
+                }
+            }
+        }
+        if (pos > buf.size()) break;
+    }
+    return out;
+}
+
+SaveStats readStatsIni(const std::filesystem::path& statsPath)
 {
     HANDLE hf = CreateFileW(statsPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -1112,20 +1324,16 @@ SaveStatsMeta readStatsIniTail(const std::filesystem::path& statsPath)
         return {};
     }
 
-    constexpr LONGLONG kTailBytes = 262144;
-    const LONGLONG offset = (sz.QuadPart > kTailBytes) ? (sz.QuadPart - kTailBytes) : 0;
-    LARGE_INTEGER liOff{};
-    liOff.QuadPart = offset;
-    SetFilePointerEx(hf, liOff, nullptr, FILE_BEGIN);
+    constexpr LONGLONG kMaxStatsBytes = 8LL * 1024LL * 1024LL;
+    const LONGLONG toRead = (sz.QuadPart > kMaxStatsBytes) ? kMaxStatsBytes : sz.QuadPart;
 
-    const DWORD toRead = static_cast<DWORD>(sz.QuadPart - offset);
-    std::string tail(toRead, '\0');
+    std::string buf(static_cast<size_t>(toRead), '\0');
     DWORD bytesRead = 0;
-    const BOOL ok = ReadFile(hf, tail.data(), toRead, &bytesRead, nullptr);
+    const BOOL ok = ReadFile(hf, buf.data(), static_cast<DWORD>(toRead), &bytesRead, nullptr);
     CloseHandle(hf);
     if (!ok || bytesRead == 0) return {};
-    tail.resize(bytesRead);
-    return readStatsIniTailBytes(tail);
+    buf.resize(bytesRead);
+    return parseStatsIniBytes(buf);
 }
 
 void readScriptIniMetaBytes(std::string_view raw, std::string& worldSize)
@@ -1150,6 +1358,115 @@ void readScriptIniMeta(const std::filesystem::path& scriptPath, std::string& wor
     std::string raw;
     if (!grml::readFileBytesW(scriptPath, raw)) return;
     readScriptIniMetaBytes(raw, worldSize);
+}
+
+// Compact number formatting for JSON (no trailing zeros, no locale grouping).
+std::string numToJson(double v)
+{
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%g", v);
+    return std::string(buf);
+}
+
+std::string tradeTableToJson(const std::vector<TradeEntry>& tbl)
+{
+    std::string out = "[";
+    for (size_t i = 0; i < tbl.size(); ++i) {
+        if (i > 0) out += ',';
+        const auto& e = tbl[i];
+        out += "[\"" + jsonEsc(e.resource) + "\"," + numToJson(e.v1) + "," + numToJson(e.v2) + "]";
+    }
+    out += "]";
+    return out;
+}
+
+// Appends the numeric/status fields shared by history, current and city samples.
+std::string statSampleToJson(const StatSample& s)
+{
+    std::string out = "{";
+    auto addNum = [&](const char* key, double v) {
+        out += "\"" + std::string(key) + "\":" + numToJson(v) + ",";
+    };
+    out += "\"y\":" + std::to_string(s.year) + ",\"d\":" + std::to_string(s.day) + ",";
+    addNum("adults", s.adults);
+    addNum("parents", s.adultsParent);
+    addNum("small", s.smallChilds);
+    addNum("medium", s.mediumChilds);
+    addNum("unemp", s.unemployed);
+    addNum("noEdu", s.noEducation);
+    addNum("basicEdu", s.basicEducation);
+    addNum("highEdu", s.highEducation);
+    addNum("elecNone", s.elecNone);
+    addNum("elecRadio", s.elecRadio);
+    addNum("elecTV", s.elecTV);
+    addNum("elecComp", s.elecComputer);
+    addNum("cars", s.carOwners);
+    addNum("life", s.avgLifespan);
+    addNum("born", s.born);
+    addNum("dead", s.dead);
+    addNum("esc", s.escaped);
+    addNum("immSov", s.immSoviet);
+    addNum("immAfr", s.immAfrica);
+    // status indices as [index, value] pairs only for set entries
+    out += "\"status\":[";
+    {
+        bool first = true;
+        for (int k = 0; k < 9; ++k) {
+            if (!s.statusSet[k]) continue;
+            if (!first) out += ',';
+            first = false;
+            out += "[" + std::to_string(k) + "," + numToJson(s.status[k]) + "]";
+        }
+    }
+    out += "],";
+    addNum("loanRub", s.loanBalanceRub);
+    addNum("loanUsd", s.loanBalanceUsd);
+    addNum("intRub", s.loanInterestRub);
+    addNum("intUsd", s.loanInterestUsd);
+    addNum("tour", s.tourismTourists);
+    addNum("nights", s.tourismHotelNights);
+    addNum("tourRub", s.tourismSpendRub);
+    addNum("tourUsd", s.tourismSpendUsd);
+    addNum("workRub", s.workdayCostRub);
+    addNum("delivRub", s.deliveryCostRub);
+    addNum("immCostRub", s.immigrantCostRub);
+    addNum("prod", s.produced);
+    addNum("spendCon", s.spendConstructions);
+    addNum("spendFac", s.spendFactories);
+    addNum("spendShop", s.spendShops);
+    addNum("spendVeh", s.spendVehicles);
+    addNum("wasteFac", s.wasteFactories);
+    addNum("wastePpl", s.wastePeople);
+    addNum("wasteDemo", s.wasteDemolition);
+    out += "\"impRub\":" + tradeTableToJson(s.importRub) + ",";
+    out += "\"expRub\":" + tradeTableToJson(s.exportRub) + ",";
+    out += "\"impUsd\":" + tradeTableToJson(s.importUsd) + ",";
+    out += "\"expUsd\":" + tradeTableToJson(s.exportUsd);
+    out += "}";
+    return out;
+}
+
+std::string saveStatsToJson(const SaveStats& st)
+{
+    std::string out = "{";
+    out += "\"format\":" + std::to_string(st.format) + ",";
+    out += "\"originalMapName\":\"" + jsonEsc(st.originalMapName) + "\",";
+    out += "\"history\":[";
+    for (size_t i = 0; i < st.history.size(); ++i) {
+        if (i > 0) out += ',';
+        out += statSampleToJson(st.history[i]);
+    }
+    out += "],";
+    out += "\"current\":" + statSampleToJson(st.current) + ",";
+    out += "\"hasCurrent\":" + std::string(st.hasCurrent ? "true" : "false") + ",";
+    out += "\"cities\":[";
+    for (size_t i = 0; i < st.cities.size(); ++i) {
+        if (i > 0) out += ',';
+        out += statSampleToJson(st.cities[i]);
+    }
+    out += "]";
+    out += "}";
+    return out;
 }
 
 std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, const std::filesystem::path& gameOverride, bool& outOk)
@@ -1219,7 +1536,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
         uint64_t                     totalBytes{0};
         uint32_t                     fileCount{0};
         std::string                  worldSize;
-        SaveStatsMeta                stats;
+        SaveStats                    stats;
         std::vector<std::string>     errors;
         std::vector<std::string>     referencedIds;
         std::vector<std::string>     missingIds;
@@ -1275,7 +1592,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                     info.errors.push_back("header.bin appears truncated");
                 }
                 readScriptIniMeta(entry.path() / L"script.ini", info.worldSize);
-                info.stats = readStatsIniTail(entry.path() / L"stats.ini");
+                info.stats = readStatsIni(entry.path() / L"stats.ini");
                 hi         = inspectHeaderBin(headerPath);
             } else {
                 grml::vfs::zip::SaveArchiveContents arc;
@@ -1313,7 +1630,9 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                     info.errors.push_back("header.bin appears truncated");
                 }
                 readScriptIniMetaBytes(arc.scriptIniBytes, info.worldSize);
-                info.stats = readStatsIniTailBytes(arc.statsIniTailBytes);
+                info.stats = parseStatsIniBytes(
+                    !arc.statsIniBytes.empty() ? std::string_view(arc.statsIniBytes)
+                                               : std::string_view(arc.statsIniTailBytes));
                 hi         = inspectHeaderBinBytes(arc.headerBytes);
             }
 
@@ -1384,11 +1703,15 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
         addFmt("      \"totalBytes\": %llu,\n", static_cast<unsigned long long>(s.totalBytes));
         addFmt("      \"fileCount\": %u,\n", s.fileCount);
         out += "      \"worldSize\": \"" + jsonEsc(s.worldSize) + "\",\n";
-        addFmt("      \"inGameYear\": %d,\n", s.stats.year);
-        addFmt("      \"inGameDay\": %d,\n", s.stats.day);
-        addFmt("      \"population\": %d,\n", s.stats.population);
-        addFmt("      \"avgLifespan\": %.1f,\n", s.stats.avgLifespan);
+        {
+            const StatSample& latest = s.stats.latest();
+            addFmt("      \"inGameYear\": %d,\n", latest.year);
+            addFmt("      \"inGameDay\": %d,\n", latest.day);
+            addFmt("      \"population\": %d,\n", latest.population());
+            addFmt("      \"avgLifespan\": %.1f,\n", latest.avgLifespan);
+        }
         out += "      \"originalMapName\": \"" + jsonEsc(s.stats.originalMapName) + "\",\n";
+        out += "      \"stats\": " + saveStatsToJson(s.stats) + ",\n";
         out += "      \"errors\": " + jsonStrArray(s.errors) + ",\n";
         out += "      \"referencedWorkshopIds\": " + jsonStrArray(s.referencedIds) + ",\n";
         out += "      \"missingWorkshopIds\": " + jsonStrArray(s.missingIds) + ",\n";

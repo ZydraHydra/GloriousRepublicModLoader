@@ -1018,6 +1018,14 @@ bool inspectSaveZipImpl(const std::wstring& zipPath, bool extractPayloads, SaveA
                 if (statsEntry && statsEntry->uncompSize > 0 && statsEntry->uncompSize <= 64u * 1024u * 1024u) {
                     std::string fullStats;
                     if (extractEntryToString(view, fileSize, *statsEntry, fullStats)) {
+                        // Keep a bounded full copy for statistics parsing.
+                        constexpr size_t kMaxStatsBytes = 8u * 1024u * 1024u;
+                        if (fullStats.size() > kMaxStatsBytes) {
+                            out.statsIniBytes.assign(fullStats.data(), kMaxStatsBytes);
+                        } else {
+                            out.statsIniBytes = fullStats;
+                        }
+                        // Legacy 256 KB tail.
                         constexpr size_t kTailBytes = 262144;
                         if (fullStats.size() > kTailBytes) {
                             out.statsIniTailBytes.assign(

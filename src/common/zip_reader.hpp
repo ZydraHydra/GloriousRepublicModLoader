@@ -19,7 +19,8 @@ struct SaveArchiveContents {
     bool        headerTruncated{false};
     std::string headerBytes;
     std::string scriptIniBytes;
-    std::string statsIniTailBytes;
+    std::string statsIniBytes;       // full stats.ini (bounded read) for statistics parsing
+    std::string statsIniTailBytes;   // legacy 256 KB tail (kept for backwards compatibility)
 };
 
 inline bool isZipFilePath(const std::filesystem::path& p) noexcept
