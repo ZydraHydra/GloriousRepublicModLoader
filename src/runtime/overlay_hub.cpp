@@ -1776,6 +1776,165 @@ void renderTopbar(const char* hotkeyStr, size_t hiddenInGameCount, bool* pOpen)
     ImGui::SetCursorPos(ImVec2(0.f, barH));
 }
 
+// ── Hook Telemetry display throttle (decouples on-screen refresh from the
+//    per-frame collection path so the numbers are human-readable) ──────────────
+// Data is still collected every frame by HookTelemetryRegistry; only the visible
+// refresh is throttled (default 2 Hz / 500 ms, override via grml.ini
+// [telemetry] ui_refresh_ms). "Freeze" holds the last values on screen.
+namespace {
+
+constexpr uint32_t kTelemetryRefreshMsDefault = 500; // 2 Hz
+
+struct TelemetryRowCache {
+    std::string c[7]; // up to 7 formatted columns
+};
+
+struct TelemetryCache {
+    std::string                      frameLine;
+    std::vector<TelemetryRowCache>   modRows;
+    std::vector<TelemetryRowCache>   hookRows;
+    std::vector<TelemetryRowCache>   legacyRows;
+    bool                             populated{false};
+    int                              statusMode{0}; // 0 idle, 1 hooks active, 2 auto-capture
+    bool                             hasAutoCapture{false};
+    double                           lastCapturePeakMs{0.0};
+};
+
+TelemetryCache g_teleCache;
+uint64_t       g_teleLastRefreshQpc{0};
+bool           g_teleFrozen{false};
+int64_t        g_teleQpcFreq{0};
+uint32_t       g_teleRefreshMs{0}; // 0 = not yet resolved from grml.ini
+
+uint64_t teleNowQpc() noexcept
+{
+    LARGE_INTEGER c{};
+    QueryPerformanceCounter(&c);
+    return static_cast<uint64_t>(c.QuadPart);
+}
+
+int64_t teleQpcFreq() noexcept
+{
+    if (g_teleQpcFreq == 0) {
+        LARGE_INTEGER f{};
+        QueryPerformanceFrequency(&f);
+        g_teleQpcFreq = f.QuadPart;
+    }
+    return g_teleQpcFreq;
+}
+
+uint32_t teleRefreshMs()
+{
+    if (g_teleRefreshMs == 0) {
+        int ms = kTelemetryRefreshMsDefault;
+        if (!g_dataRoot.empty()) {
+            grml::IniFile ini;
+            if (ini.loadFromFile(g_dataRoot / L"grml.ini")) {
+                ms = ini.getInt("telemetry", "ui_refresh_ms", kTelemetryRefreshMsDefault);
+            }
+        }
+        if (ms < 50)   ms = 50;    // clamp: never faster than 20 Hz
+        if (ms > 5000) ms = 5000;  // clamp: never slower than 0.2 Hz
+        g_teleRefreshMs = static_cast<uint32_t>(ms);
+    }
+    return g_teleRefreshMs;
+}
+
+bool teleShouldRefresh() noexcept
+{
+    if (g_teleFrozen)           return false; // Freeze wins over everything
+    if (!g_teleCache.populated) return true;
+    const uint64_t now        = teleNowQpc();
+    const int64_t  freq       = teleQpcFreq();
+    const uint64_t interval   = static_cast<uint64_t>(
+        static_cast<double>(teleRefreshMs()) * static_cast<double>(freq) / 1000.0);
+    return (now - g_teleLastRefreshQpc) >= interval;
+}
+
+void refreshTelemetryCache()
+{
+    auto& reg = grml::telemetry::HookTelemetryRegistry::Get();
+    const auto frameSnap = reg.GetFrameSnapshot();
+    const auto modSnaps  = reg.GetModSnapshots();
+    const auto hookSnaps = reg.GetHookSnapshots();
+
+    std::vector<HookTelemetryEntry> teleCopy;
+    {
+        std::lock_guard lock(g_telemetryMutex);
+        teleCopy = g_telemetry;
+    }
+
+    TelemetryCache fresh;
+    char buf[192];
+
+    std::snprintf(buf, sizeof(buf),
+                  "Frame: %.2f ms (%.1f FPS)  |  EMA: %.2f ms  |  P99: %.2f ms  |  Peak: %.2f ms",
+                  frameSnap.frame_ms, frameSnap.fps, frameSnap.ema_ms,
+                  frameSnap.p99_ms, frameSnap.peak_ms);
+    fresh.frameLine = buf;
+
+    fresh.statusMode        = frameSnap.auto_capture_active ? 2 : (frameSnap.hooks_active ? 1 : 0);
+    fresh.hasAutoCapture    = frameSnap.has_auto_capture;
+    fresh.lastCapturePeakMs = frameSnap.last_capture_peak_ms;
+
+    fresh.modRows.reserve(modSnaps.size());
+    for (const auto& m : modSnaps) {
+        TelemetryRowCache r;
+        r.c[0] = std::string(m.mod_name.data(), m.mod_name.size());
+        std::snprintf(buf, sizeof(buf), "%u", m.hook_count);
+        r.c[1] = buf;
+        std::snprintf(buf, sizeof(buf), "%llu (%llu)",
+                      static_cast<unsigned long long>(m.calls_per_frame > 0 ? m.calls_per_frame : m.last_active_calls),
+                      static_cast<unsigned long long>(m.total_calls));
+        r.c[2] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f (%.4f)", m.frame_ms, m.last_active_ms);
+        r.c[3] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f", m.ema_ms);
+        r.c[4] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f / %.4f", m.p99_ms, m.peak_ms);
+        r.c[5] = buf;
+        fresh.modRows.push_back(std::move(r));
+    }
+
+    fresh.hookRows.reserve(hookSnaps.size());
+    for (const auto& h : hookSnaps) {
+        TelemetryRowCache r;
+        r.c[0] = std::string(h.mod_name.data(), h.mod_name.size());
+        r.c[1] = std::string(h.hook_name.data(), h.hook_name.size());
+        std::snprintf(buf, sizeof(buf), "%llu (%llu)",
+                      static_cast<unsigned long long>(h.calls_per_frame > 0 ? h.calls_per_frame : h.last_active_calls),
+                      static_cast<unsigned long long>(h.total_calls));
+        r.c[2] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f (%.4f)", h.frame_ms, h.last_active_ms);
+        r.c[3] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f", h.ema_ms);
+        r.c[4] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f", h.p99_ms);
+        r.c[5] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f / %.4f", h.peak_ms, h.all_time_max_call_ms);
+        r.c[6] = buf;
+        fresh.hookRows.push_back(std::move(r));
+    }
+
+    fresh.legacyRows.reserve(teleCopy.size());
+    for (const auto& t : teleCopy) {
+        TelemetryRowCache r;
+        r.c[0] = t.pluginId;
+        r.c[1] = t.hookName;
+        std::snprintf(buf, sizeof(buf), "%llu", static_cast<unsigned long long>(t.lastFrameCalls));
+        r.c[2] = buf;
+        std::snprintf(buf, sizeof(buf), "%.4f ms", t.lastFrameMs);
+        r.c[3] = buf;
+        fresh.legacyRows.push_back(std::move(r));
+    }
+
+    fresh.populated      = true;
+    g_teleCache          = std::move(fresh);
+    g_teleLastRefreshQpc = teleNowQpc();
+}
+
+} // namespace
+
 void renderBuiltInLoadedModsView()
 {
     ImGui::TextDisabled("In-game Mod Settings & Diagnostics. Enable or disable mods in the GRML Launcher.");
@@ -1821,41 +1980,44 @@ void renderBuiltInLoadedModsView()
 
     ImGui::Spacing();
 
-    std::vector<HookTelemetryEntry> teleCopy;
-    {
-        std::lock_guard lock(g_telemetryMutex);
-        teleCopy = g_telemetry;
+    // Throttled display: refresh the cached, formatted rows at ~2 Hz (or when
+    // unfrozen) instead of rebuilding the tables every rendered frame.
+    if (teleShouldRefresh()) {
+        refreshTelemetryCache();
     }
 
-    const auto frameSnap = grml::telemetry::HookTelemetryRegistry::Get().GetFrameSnapshot();
-    const auto modSnaps  = grml::telemetry::HookTelemetryRegistry::Get().GetModSnapshots();
-    const auto hookSnaps = grml::telemetry::HookTelemetryRegistry::Get().GetHookSnapshots();
-
     if (beginPanelCard("##card_hook_tele", "Hook Telemetry (Tiered QPC + Flag-Gated TSC)")) {
-        ImGui::Text("Frame: %.2f ms (%.1f FPS)  |  EMA: %.2f ms  |  P99: %.2f ms  |  Peak: %.2f ms",
-                    frameSnap.frame_ms, frameSnap.fps, frameSnap.ema_ms, frameSnap.p99_ms, frameSnap.peak_ms);
+        ImGui::Text("%s", g_teleCache.frameLine.c_str());
 
         bool forceHooks = grml::telemetry::HookTelemetryRegistry::IsForceEnabled();
         if (ImGui::Checkbox("Always profile hooks (--profile-hooks)", &forceHooks)) {
             grml::telemetry::HookTelemetryRegistry::SetForceEnabled(forceHooks);
         }
         ImGui::SameLine();
-        if (frameSnap.auto_capture_active) {
+        if (ImGui::Checkbox("Freeze", &g_teleFrozen)) {
+            if (!g_teleFrozen) g_teleLastRefreshQpc = 0; // force immediate refresh on unfreeze
+        }
+        if (g_teleFrozen) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(0.95f, 0.76f, 0.30f, 1.f), "[FROZEN]");
+        }
+        ImGui::SameLine();
+        if (g_teleCache.statusMode == 2) {
             ImGui::TextColored(ImVec4(0.95f, 0.76f, 0.30f, 1.f), "[AUTO-CAPTURE ACTIVE]");
-        } else if (frameSnap.hooks_active) {
+        } else if (g_teleCache.statusMode == 1) {
             ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.55f, 1.f), "[HOOKS: ACTIVE]");
         } else {
             ImGui::TextDisabled("[HOOKS: IDLE (<1 ns/call)]");
         }
-        if (frameSnap.has_auto_capture && !frameSnap.auto_capture_active) {
-            ImGui::TextDisabled("Last spike auto-capture peak: %.2f ms", frameSnap.last_capture_peak_ms);
+        if (g_teleCache.hasAutoCapture && g_teleCache.statusMode != 2) {
+            ImGui::TextDisabled("Last spike auto-capture peak: %.2f ms", g_teleCache.lastCapturePeakMs);
         }
         ImGui::Spacing();
 
-        if (hookSnaps.empty() && teleCopy.empty()) {
+        if (g_teleCache.hookRows.empty() && g_teleCache.legacyRows.empty()) {
             ImGui::TextDisabled("No hook telemetry reported yet.");
         } else {
-            if (!modSnaps.empty()) {
+            if (!g_teleCache.modRows.empty()) {
                 ImGui::TextDisabled("Per-Mod Summary (sorted by frame cost)");
                 if (ImGui::BeginTable("##grml_mod_tele_tbl", 6,
                                       ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -1867,23 +2029,19 @@ void renderBuiltInLoadedModsView()
                     ImGui::TableSetupColumn("P99 / Peak ms", ImGuiTableColumnFlags_WidthFixed, 115.f);
                     ImGui::TableHeadersRow();
 
-                    for (const auto& m : modSnaps) {
+                    for (const auto& r : g_teleCache.modRows) {
                         ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(m.mod_name.data(), m.mod_name.data() + m.mod_name.size());
-                        ImGui::TableNextColumn(); ImGui::Text("%u", m.hook_count);
-                        ImGui::TableNextColumn(); ImGui::Text("%llu (%llu)",
-                                                              static_cast<unsigned long long>(m.calls_per_frame > 0 ? m.calls_per_frame : m.last_active_calls),
-                                                              static_cast<unsigned long long>(m.total_calls));
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f (%.4f)", m.frame_ms, m.last_active_ms);
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f", m.ema_ms);
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f / %.4f", m.p99_ms, m.peak_ms);
+                        for (int col = 0; col < 6; ++col) {
+                            ImGui::TableNextColumn();
+                            ImGui::TextUnformatted(r.c[col].c_str());
+                        }
                     }
                     ImGui::EndTable();
                 }
                 ImGui::Spacing();
             }
 
-            if (!hookSnaps.empty()) {
+            if (!g_teleCache.hookRows.empty()) {
                 ImGui::TextDisabled("Per-Hook Breakdown (120-frame rolling P99/Peak + all-time max)");
                 if (ImGui::BeginTable("##grml_tsc_tele_tbl", 7,
                                       ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -1896,24 +2054,19 @@ void renderBuiltInLoadedModsView()
                     ImGui::TableSetupColumn("120f / Max Call", ImGuiTableColumnFlags_WidthFixed, 120.f);
                     ImGui::TableHeadersRow();
 
-                    for (const auto& h : hookSnaps) {
+                    for (const auto& r : g_teleCache.hookRows) {
                         ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(h.mod_name.data(), h.mod_name.data() + h.mod_name.size());
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(h.hook_name.data(), h.hook_name.data() + h.hook_name.size());
-                        ImGui::TableNextColumn(); ImGui::Text("%llu (%llu)",
-                                                              static_cast<unsigned long long>(h.calls_per_frame > 0 ? h.calls_per_frame : h.last_active_calls),
-                                                              static_cast<unsigned long long>(h.total_calls));
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f (%.4f)", h.frame_ms, h.last_active_ms);
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f", h.ema_ms);
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f", h.p99_ms);
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f / %.4f", h.peak_ms, h.all_time_max_call_ms);
+                        for (int col = 0; col < 7; ++col) {
+                            ImGui::TableNextColumn();
+                            ImGui::TextUnformatted(r.c[col].c_str());
+                        }
                     }
                     ImGui::EndTable();
                 }
             }
 
-            if (!teleCopy.empty()) {
-                if (!hookSnaps.empty()) ImGui::Spacing();
+            if (!g_teleCache.legacyRows.empty()) {
+                if (!g_teleCache.hookRows.empty()) ImGui::Spacing();
                 if (ImGui::BeginTable("##grml_tele_tbl", 4,
                                       ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
                     ImGui::TableSetupColumn("Plugin (Legacy)");
@@ -1922,12 +2075,12 @@ void renderBuiltInLoadedModsView()
                     ImGui::TableSetupColumn("ms / Frame", ImGuiTableColumnFlags_WidthFixed, 95.f);
                     ImGui::TableHeadersRow();
 
-                    for (const auto& t : teleCopy) {
+                    for (const auto& r : g_teleCache.legacyRows) {
                         ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(t.pluginId.c_str());
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(t.hookName.c_str());
-                        ImGui::TableNextColumn(); ImGui::Text("%llu", static_cast<unsigned long long>(t.lastFrameCalls));
-                        ImGui::TableNextColumn(); ImGui::Text("%.4f ms", t.lastFrameMs);
+                        for (int col = 0; col < 4; ++col) {
+                            ImGui::TableNextColumn();
+                            ImGui::TextUnformatted(r.c[col].c_str());
+                        }
                     }
                     ImGui::EndTable();
                 }
