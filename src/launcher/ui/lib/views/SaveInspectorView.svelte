@@ -42,6 +42,11 @@
 	let wsSort = $state<string>('type');
 	let collapsedGroups = $state<Record<string, boolean>>({});
 
+	// Batch download state (missing Workshop items)
+	const BATCH_CONFIRM_THRESHOLD = 15;
+	let confirmBatch = $state(false);
+	let pendingBatchKind = $state<'install' | 'page'>('install');
+
 	const filteredSaves = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
 		return (app.savesData?.saves || []).filter((s) => {
@@ -54,6 +59,12 @@
 	const selectedSave = $derived(
 		(app.savesData?.saves || []).find((s) => s.path === app.selectedSavePath) ?? null
 	);
+
+	// Reset the inline batch confirmation whenever the selected save changes.
+	$effect(() => {
+		selectedSave?.path;
+		confirmBatch = false;
+	});
 
 	const modNameByWsId = $derived.by(() => {
 		const map = new Map<string, string>();
@@ -258,6 +269,33 @@
 	function webUrl(id: string) {
 		return `https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`;
 	}
+	function steamInstallUrl(id: string) {
+		return `steam://install/${encodeURIComponent(id)}`;
+	}
+
+	/** Launches one protocol URL per id, staggered so Steam isn't hammered at once. */
+	async function launchBatch(ids: string[], kind: 'install' | 'page') {
+		if (ids.length === 0) return;
+		const make = kind === 'install' ? steamInstallUrl : steamUrl;
+		app.setStatus(
+			kind === 'install'
+				? t('saves.subscribingAll', { count: ids.length })
+				: t('saves.openingAll', { count: ids.length })
+		);
+		for (let i = 0; i < ids.length; i++) {
+			void openExternalUrl(make(ids[i]));
+			if (i < ids.length - 1) await new Promise((r) => setTimeout(r, 250));
+		}
+	}
+
+	function requestBatch(ids: string[], kind: 'install' | 'page') {
+		if (ids.length > BATCH_CONFIRM_THRESHOLD) {
+			pendingBatchKind = kind;
+			confirmBatch = true;
+			return;
+		}
+		void launchBatch(ids, kind);
+	}
 	function colorForType(type?: string): string {
 		const s = (type || '').trim();
 		if (!s) return PALETTE[8];
@@ -414,9 +452,32 @@
 			{#if missing.length > 0}
 				<SectionHeader title={t('saves.missingItemsHeader', { count: missing.length })} tone="danger">
 					{#snippet actions()}
-						<Button variant="primary" size="sm" onclick={() => copyMissing(missing)}>
-							{t('saves.copyMissingIds')}
-						</Button>
+						<div class="batch-actions">
+							{#if confirmBatch}
+								<span class="batch-confirm-text">{t('saves.confirmBatch', { count: missing.length })}</span>
+								<Button size="sm" onclick={() => (confirmBatch = false)}>{t('saves.cancel')}</Button>
+								<Button
+									variant="primary"
+									size="sm"
+									onclick={() => {
+										confirmBatch = false;
+										void launchBatch(missing, pendingBatchKind);
+									}}
+								>
+									{t('saves.confirm')}
+								</Button>
+							{:else}
+								<Button size="sm" onclick={() => copyMissing(missing)}>
+									{t('saves.copyMissingIds')}
+								</Button>
+								<Button size="sm" onclick={() => requestBatch(missing, 'page')}>
+									{t('saves.openAllPages')}
+								</Button>
+								<Button variant="primary" size="sm" onclick={() => requestBatch(missing, 'install')}>
+									{t('saves.downloadAll')}
+								</Button>
+							{/if}
+						</div>
 					{/snippet}
 				</SectionHeader>
 				<div class="schema-form" style="margin-bottom:14px;">
@@ -843,6 +904,20 @@
 		color: var(--gold-bright);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* ── Batch download actions (missing items) ──────────────────────────── */
+	.batch-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.batch-confirm-text {
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--danger);
 	}
 
 	/* ── Save hero (Overview header) ─────────────────────────────────────── */

@@ -335,7 +335,14 @@
 			"expandAll": "Expand all",
 			"collapseAll": "Collapse all"
 		},
-		"lastPlayedShort": "Last Played"
+		"lastPlayedShort": "Last Played",
+		"downloadAll": "Download all",
+		"openAllPages": "Open all pages",
+		"subscribingAll": "Subscribing to {count} item(s) in Steam…",
+		"openingAll": "Opening {count} page(s)…",
+		"confirmBatch": "Subscribe to {count} items?",
+		"confirm": "Confirm",
+		"cancel": "Cancel"
 	},
 	"diagnostics": {
 		"title": "Diagnóstico del ejecutable y entorno",
