@@ -25,6 +25,19 @@ function Convert-MarkdownToSteamBBCode {
     return $t
 }
 
+function ConvertTo-VdfString {
+    # Escape a value so it is safe inside a SteamCMD KeyValues (VDF) quoted string:
+    # backslashes first, then quotes, then any newline style -> literal \n.
+    param([string]$Text)
+    if ($null -eq $Text) { return "" }
+    $t = $Text -replace '\\', '\\'
+    $t = $t -replace '"', '\"'
+    $t = $t -replace "`r`n", '\n'
+    $t = $t -replace "`n", '\n'
+    $t = $t -replace "`r", '\n'
+    return $t
+}
+
 function Get-GrmlChangelogData {
     param(
         [string]$RootDir,
@@ -220,7 +233,7 @@ if (Test-Path $VdfSrc) {
     $vdf = $vdf -replace '\{CONTENT_DIR\}', $contentSlash
     $vdf = $vdf -replace '\{PREVIEW_FILE\}', $previewSlash
     $vdf = $vdf -replace '\{VISIBILITY\}', $resolvedVis
-    $vdf = $vdf -replace '\{CHANGENOTE\}', ($note -replace '"', "'")
+    $vdf = $vdf.Replace('{CHANGENOTE}', (ConvertTo-VdfString $note))
 
     # Steam Workshop caps ISteamUGC::SetItemDescription at 8,000 characters.
     $maxDescChars = 7900
@@ -248,7 +261,7 @@ if (Test-Path $VdfSrc) {
             $fittedChangelog = $candidate
         }
     }
-    $vdf = $vdf -replace '\{CHANGELOG_SECTION\}', $fittedChangelog
+    $vdf = $vdf.Replace('{CHANGELOG_SECTION}', (ConvertTo-VdfString $fittedChangelog))
 
     if ($vdf -match '(?s)"description"\s+"(.*?)"\s+"language"') {
         $finalLen = $Matches[1].Length
