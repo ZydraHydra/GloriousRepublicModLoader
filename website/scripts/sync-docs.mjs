@@ -41,6 +41,7 @@ function rewriteDocLinks(content) {
     'OFFSET_CATALOG.md': '/reference/offset-catalog',
     'ARCHITECTURE.md': '/reference/architecture',
     'MCP_SERVER.md': '/reference/mcp-server',
+    'SAVE_INSPECTOR.md': '/reference/save-inspector',
     'TRANSLATING.md': '/guide/translating',
   }
 
@@ -98,6 +99,7 @@ syncMarkdown('docs/ASSET_OVERRIDES.md', 'modders/asset-overrides.md')
 syncMarkdown('docs/ARCHITECTURE.md', 'reference/architecture.md')
 syncMarkdown('docs/OFFSET_CATALOG.md', 'reference/offset-catalog.md')
 syncMarkdown('docs/MCP_SERVER.md', 'reference/mcp-server.md')
+syncMarkdown('docs/SAVE_INSPECTOR.md', 'reference/save-inspector.md')
 
 // 3. Generate curated Player Guide & Downloads pages
 writePage(
@@ -150,8 +152,12 @@ GRML loads all existing WRSR native mod formats out of the box:
     <figcaption>Non-destructive Media VFS Asset Overrides</figcaption>
   </figure>
   <figure>
-    <img src="/screenshots/04_save_inspector.png" alt="GRML Save Inspector" />
-    <figcaption>Save Inspector for missing Workshop IDs</figcaption>
+    <img src="/screenshots/04_save_inspector_overview.png" alt="GRML Save Inspector" />
+    <figcaption>Save Inspector with statistics dashboards and missing Workshop IDs</figcaption>
+  </figure>
+  <figure>
+    <img src="/screenshots/07_settings_launcher.png" alt="GRML Settings" />
+    <figcaption>Loader Settings — launcher, discovery, and in-game options</figcaption>
   </figure>
   <figure>
     <img src="/screenshots/08_offsets.png" alt="GRML Offsets & Signatures" />

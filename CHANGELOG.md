@@ -1,5 +1,42 @@
 # Changelog
 
+## Glorious Republic Mod Loader (GRML) v2.2.0
+
+### Save Inspector, Statistics & SteamCMD
+- **Save statistics dashboards & charts (`src/launcher/ui/lib/views/SaveInspectorView.svelte`, `src/launcher/ui/lib/components/charts/*`, `src/launcher/http_server.cpp`):** Saves now parse bounded `stats.ini` data into historical, current, and per-city samples and expose them through four inspector tabs — **Overview**, **Economy**, **Population**, and **Workshop**. Overview shows headline cards (population, loan balance, happiness, higher education, unemployment, tourism); Economy adds loan-balance/interest and tourism-spend line charts plus top import/export bar charts; Population adds a population trend, education/electricity/household donuts, and births/deaths/immigration bars. Added reusable `LineChart`, `BarChart`, `DonutChart`, `Sparkline`, and a virtualized, searchable Workshop list.
+- **SteamCMD batch downloads (`src/launcher/http_server.cpp`, `src/launcher/main.cpp`, `src/launcher/ui/lib/stores/app.svelte.ts`, `SettingsView.svelte`, `config/grml.ini`):** Detect and configure SteamCMD, then batch-download missing Workshop items with a live progress bar, per-item results, byte/elapsed counters, and optional "enable in Media VFS" toggle. Added save-map Workshop reference detection, downloaded-item cleanup, launcher logging, and localized inspector/settings UI.
+- **Batch Workshop open/subscribe (`src/launcher/ui/lib/views/SaveInspectorView.svelte`):** One-click **open or subscribe to all missing Workshop items** with staggered launches and confirmation for large batches; `steam://install/` URLs are now allowed through the launcher.
+- **Zipped saves outside gameplay (`src/launcher/main.cpp`):** Zipped-save events now proceed regardless of in-game state, and the game is no longer marked previously-active when invoking load callbacks.
+
+### Game Assets / Media VFS
+- **Background asset scanning (`src/launcher/http_server.cpp`, `OverridesView.svelte`):** Media VFS indexing moved off the launcher state request; cached scan status is exposed via `/api/vfs` and the Game Assets view polls until the index is ready, preserving populated results during rebuilds and tolerating transient state-fetch failures.
+- **Nested & bare-root pack discovery (`src/common/vfs*`, `src/launcher/*`):** Media/override directories and ZIP archives are discovered at any depth in local and Workshop packs, including bare-root packs that mirror `media_soviet` without a wrapper (guarded by known media folders + strong game-specific signals to avoid misclassifying generic content).
+- **Streamed ZIP extraction (`src/common/vfs*`):** ZIP media is read from the central directory and extracted entry-by-entry on demand instead of loading whole archives into memory, so large Workshop ZIPs extract reliably.
+- **Deduplication & origin tracking (`src/common/vfs*`, `OverridesView.svelte`):** Duplicate relative paths within a pack keep the first occurrence; each file's original path is preserved so duplicate VFS keys are managed independently, with first-wins effective mapping and per-origin enablement persisted (legacy key-based allowlists still honored).
+- **Case-insensitive allowlist matching (`src/common/vfs*`):** Original file paths are lowercased before per-file allowlist checks so entries match regardless of filename casing.
+- **Documented asset override layouts (`docs/ASSET_OVERRIDES.md`):** New guide to every recognized Media VFS pack layout, setup, priority, and troubleshooting, linked from the README and the modder docs site.
+
+### Playlists & Load Order
+- **Per-playlist mod load order (`grml_playlists.json`, `PlaylistsView.svelte`, `http_server.cpp`, `mcp_server.cpp`):** Playlists persist their own `loadOrder`, restore it on apply (Solo and MCP `apply_playlist`), and merge active playlist orders by priority. Added playlist reordering (`▲`/`▼`), snapshot updates, stale load-order cleanup, and an **Order Active** badge.
+- **Deterministic recompute (`src/launcher/main.cpp`, `PlaylistsView.svelte`):** Load order is rebuilt from the surviving active playlists after reorder, toggle, bulk apply, or delete; uncovered mods stay unranked, the current order is preserved when none are active, and Solo order filters to enabled mods.
+
+### Hook Telemetry & Profiling
+- **Tiered hook telemetry & profiling controls (`src/runtime/hook_manager.cpp`, `SettingsView.svelte`, in-game overlay, `include/grml_api.h`):** Added QPC/TSC-based hook and frame telemetry with spike-triggered auto-capture, optional always-on profiling, and detour call counting. Profiling controls are exposed in launcher Settings and the in-game overlay; legacy timing reports are preserved.
+- **Throttled telemetry UI (`src/launcher/ui/lib/views/*`, `config/grml.ini`):** Formatted telemetry rows are cached and the display refreshes every 500 ms by default (`[telemetry] ui_refresh_ms`), with a **Freeze** toggle while collection continues each frame.
+- **Thread suspension during runtime patches (`src/runtime/*`):** An RAII thread-suspension guard wraps live code and IAT patches to prevent concurrent execution during writes; a loading overlay is shown until plugins are ready when the full loading screen is disabled.
+
+### Offsets & Signatures
+- **Crime & justice offsets (`config/grml_offsets.ini`):** Added verified `1.2.0.9` signatures for the game operator, notification vector insertion, and the world notification vector offset.
+- **C3D WAV parse guard (`src/runtime/*`, `config/grml_offsets.ini`):** Installed an optional `C3DDLL64` `ReadMMIO` guard for 16-byte non-PCM format chunks, added `1.2.0.9` crime and vehicle offset signatures, and registered the unhandled-exception filter earlier during bootstrap.
+
+### Launcher Navigation, Dev Settings & Session Refresh
+- **Grouped navigation & always-visible dev settings (`src/launcher/ui/routes/+page.svelte`, `app.css`, `app.svelte.ts`, `SettingsView.svelte`):** Sidebar organized into collapsible **Library** (Plugins, Playlists, Game Assets, Save Inspector) and **System** (Offsets & Signatures, Diagnostics & Logs, External Mod UI Guide) groups with activity indicators and game-detection status; **Mods → Plugins** and **Asset Overrides → Game Assets** renamed; the developer section is always shown with a safety disclaimer.
+- **Session-change refresh (`src/launcher/http_server.cpp`, `DiagnosticsView.svelte`, `ModInspector.svelte`):** The session timestamp is surfaced in Diagnostics and process/session transitions refresh mod configuration, logs, and saves; reloading mod data updates the inspector without resetting its selected tab.
+
+### Documentation & Tooling
+- **Development screenshots (`scripts/capture_screenshots.ts`, `docs/screenshots/`):** Refreshed launcher screenshots for the grouped navigation and new Save Inspector / Settings sections.
+- **Save Inspector docs (`docs/SAVE_INSPECTOR.md`):** Expanded for statistics dashboards, SteamCMD batch downloads, and zipped-save detection.
+
 ## Glorious Republic Mod Loader (GRML) v2.1.2.1
 
 ### Developer Settings

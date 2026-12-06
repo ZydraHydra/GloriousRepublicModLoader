@@ -233,7 +233,7 @@
 					conflicts: app.vfs.conflictCount
 				})}
 			</Badge>
-			<Button size="sm" onclick={(e) => { e.stopPropagation(); openExternalUrl('https://github.com/ZydraHydra/GloriousRepublicModLoader/blob/main/docs/ASSET_OVERRIDES.md'); }}>Layout guide ↗</Button>
+			<Button size="sm" onclick={(e) => { e.stopPropagation(); openExternalUrl('https://zydrahydra.github.io/GloriousRepublicModLoader/modders/asset-overrides'); }}>Layout guide ↗</Button>
 			<Button size="sm" onclick={reloadPacks}>{t('overrides.reloadPacks')}</Button>
 		</div>
 	</div>

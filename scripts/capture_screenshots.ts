@@ -1,5 +1,6 @@
-// Captures clean 1240x780 screenshots of all 8 GRML Launcher pages into docs/screenshots/
-// using GloriousRepublicModLoader.exe --serve-only + headless Microsoft Edge CDP.
+// Captures clean 1240x780 screenshots of all GRML Launcher pages into docs/screenshots/
+// (long pages such as Save Inspector and Settings produce multiple section shots), using
+// GloriousRepublicModLoader.exe --serve-only + headless Microsoft Edge CDP.
 import { dirname, fromFileUrl, join, resolve } from "jsr:@std/path@1";
 import { decodeBase64 } from "jsr:@std/encoding@1/base64";
 
@@ -219,8 +220,26 @@ try {
     await sleep(250);
   }
   await cdp.eval(`document.querySelector('.save-row')?.click()`);
-  await sleep(350);
-  await cdp.screenshot(join(outDir, "04_save_inspector.png"));
+  await sleep(500);
+
+  // Save Inspector has four statistics tabs — capture each one.
+  const statTabs: Array<[string, string]> = [
+    ["Overview", "04_save_inspector_overview.png"],
+    ["Economy", "04_save_inspector_economy.png"],
+    ["Population", "04_save_inspector_population.png"],
+    ["Workshop", "04_save_inspector_workshop.png"],
+  ];
+  for (const [label, file] of statTabs) {
+    await cdp.eval(`
+      (() => {
+        const tabs = [...document.querySelectorAll('.stat-tab')];
+        const b = tabs.find(el => el.textContent && el.textContent.includes(${JSON.stringify(label)}));
+        if (b) b.click();
+      })()
+    `);
+    await sleep(450);
+    await cdp.screenshot(join(outDir, file));
+  }
 
   await clickNav("Offsets & Signatures");
   await sleep(400);
@@ -266,9 +285,28 @@ try {
       }
     })()
   `);
-  await cdp.screenshot(join(outDir, "07_settings.png"));
+  // Settings is a long page — capture the top, then scroll to the lower groups.
+  await cdp.eval(`document.querySelector('.content')?.scrollTo(0, 0)`);
+  await sleep(350);
+  await cdp.screenshot(join(outDir, "07_settings_launcher.png"));
 
-  console.log(`All 8 screenshots saved to ${outDir}`);
+  const settingsShots: Array<[string, string]> = [
+    ["In-Game Overlay", "07_settings_ingame_backups.png"],
+    ["SteamCMD", "07_settings_steamcmd_dev.png"],
+  ];
+  for (const [title, file] of settingsShots) {
+    await cdp.eval(`
+      (() => {
+        const hdrs = [...document.querySelectorAll('.ui-sec-hdr')];
+        const h = hdrs.find(el => el.textContent && el.textContent.includes(${JSON.stringify(title)}));
+        if (h) h.scrollIntoView({ block: 'start' });
+      })()
+    `);
+    await sleep(450);
+    await cdp.screenshot(join(outDir, file));
+  }
+
+  console.log(`All screenshots saved to ${outDir}`);
 } finally {
   cdp?.close();
   try {

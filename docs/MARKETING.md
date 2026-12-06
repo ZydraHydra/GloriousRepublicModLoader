@@ -22,30 +22,30 @@ Ready-to-use announcements, release notes, and publishing checklists for **Glori
      - `STEAM_USERNAME`
      - `STEAM_CONFIG_VDF` (base64-encoded SteamCMD `config/config.vdf` with cached Steam Guard token) **or** `STEAM_PASSWORD`
    - Push a tag like `git tag v2.1.0-alpha.1 && git push origin v2.1.0-alpha.1` (or trigger **Build, Release & Steam Workshop Publish** via `workflow_dispatch`).
-   - Once verified on Steam Workshop, switch visibility from `2` (Hidden) to `0` (Public) and upload gallery screenshots from `docs/screenshots/` (including `01_mods.png`, `04_save_inspector.png`, `08_offsets.png`, and `09_ingame_overlay.jpg`) on the Workshop item page.
+   - Once verified on Steam Workshop, switch visibility from `2` (Hidden) to `0` (Public) and upload gallery screenshots from `docs/screenshots/` (including `01_mods.png`, `04_save_inspector_overview.png`, `07_settings_launcher.png`, `08_offsets.png`, and `09_ingame_overlay.jpg`) on the Workshop item page.
 
 ---
 
-## 2. GitHub Release Notes (`v2.1.0-alpha.1`)
+## 2. GitHub Release Notes (`v2.2.0`)
 
 ```markdown
-## Glorious Republic Mod Loader (GRML) v2.1.0-alpha.1
+## Glorious Republic Mod Loader (GRML) v2.2.0
 
-> **Alpha Release Notice:** This is an early public alpha. Please back up your saves in `media_soviet\save\` before testing and report any bugs or broken signatures via [GitHub Issues](https://github.com/ZydraHydra/GloriousRepublicModLoader/issues).
+> **Alpha Release Notice:** GRML is in public Alpha. Back up your saves in `media_soviet\save\` before testing and report any bugs or broken signatures via [GitHub Issues](https://github.com/ZydraHydra/GloriousRepublicModLoader/issues).
 
 ### Highlights
-- **Modern Self-Contained Launcher (WebView2 + Svelte 5):** Manage Steam Workshop (`784150`), `plugins/`, and `workshop_wip/` mods, save reusable **Playlists**, and search/filter by name, ID, ABI, or WRSR version—all stored safely in `%LOCALAPPDATA%\GRML`.
-- **In-Game `F9` Settings Hub:** Matching left-sidebar card UI inside WRSR for configuring mods live, inspecting hook telemetry (`Calls/Frame` + `ms/Frame`), and viewing logs—even for legacy `.ini`-only mods.
-- **Game Assets (Media VFS):** Non-destructively layer `media_soviet\` / `override\` folders and `.zip` packs with priority ordering and conflict inspection.
-- **Direct-to-Save Launch & Intro Skip:** Click **▶ Continue `<SaveName>`** to boot straight into your latest save (with anti-crash-loop protection) while skipping the 9.5s intro logo timer.
-- **Save Inspector & CrashGuard:** Spot missing Workshop IDs in any save with one-click copy & Steam links, plus post-crash attribution and live `grml.log` filtering.
-- **Offsets & Signatures Page:** Multi-version AOB pattern tracking (`1.1.1.7`, `1.2.0.8`, `1.2.0.9`), live `OK` / `CACHED` / `MISSING` status, pre-flight mod compatibility checks, and one-click OTA offset updates.
-- **100% Backwards Compatible:** Supports `*.grml.json`, legacy `*.rml.json`, manifestless DLLs, RML API v1, TesmioLoader API v3/v4, and `Local\WRSR_ModOverlay_<PID>` docking.
+- **Save Inspector Statistics & SteamCMD:** Four inspector tabs (**Overview**, **Economy**, **Population**, **Workshop**) with headline cards, population/loan/tourism line charts, import/export bars, and education/electricity/household donuts parsed from each save's `stats.ini` — plus one-click batch **open/subscribe** and optional **SteamCMD batch download** of missing Workshop items with live progress.
+- **Game Assets (Media VFS) Overhaul:** Background indexing, streamed ZIP extraction for large Workshop archives, nested and bare-root pack discovery, per-origin file enablement, deduplication, and case-insensitive allowlist matching.
+- **Playlists & Load Order:** Per-playlist mod load order with reordering, snapshot updates, an **Order Active** badge, and deterministic recompute from the active playlists.
+- **Hook Telemetry & Profiling:** QPC/TSC-based per-hook and frame timing (`Calls/Frame` + `ms/Frame`), spike-triggered auto-capture, optional always-on profiling, and a throttled, freezable telemetry display.
+- **Grouped Navigation & Dev Settings:** Collapsible **Library** / **System** sidebar groups, activity indicators, Plugins/Game Assets renaming, and an always-visible developer section with a safety disclaimer.
+- **Offsets:** Verified `1.2.0.9` crime & justice signatures and a C3D WAV parse guard.
+- **100% Backwards Compatible:** `*.grml.json`, legacy `*.rml.json`, manifestless DLLs, RML API v1, TesmioLoader API v3/v4, and `Local\WRSR_ModOverlay_<PID>` docking.
 
 ### Quick Start
-1. Download `GRML-v2.1.0-alpha.1-win64.zip` below and extract all 3 files (`GloriousRepublicModLoader.exe`, `grml_runtime.dll`, `grml_offsets.ini`) to any folder.
+1. Download `GRML-v2.2.0-win64.zip` below and extract all 3 files (`GloriousRepublicModLoader.exe`, `grml_runtime.dll`, `grml_offsets.ini`).
 2. Run `GloriousRepublicModLoader.exe`.
-3. Enable the mods you want and click **▶ Launch WRSR** (press `F9` in-game for Mod Settings).
+3. Enable plugins and click **▶ Launch WRSR** (press `F9` in-game for Mod Settings).
 ```
 
 ---

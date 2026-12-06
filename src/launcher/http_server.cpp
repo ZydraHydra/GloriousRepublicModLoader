@@ -2100,7 +2100,8 @@ void handleClient(SOCKET client)
         const std::string openUrl = (root && root->get("url")) ? root->get("url")->asString() : "";
         if (openUrl.rfind("https://steamcommunity.com/", 0) != 0 &&
             openUrl.rfind("steam://url/CommunityFilePage/", 0) != 0 &&
-            openUrl.rfind("https://github.com/ZydraHydra/GloriousRepublicModLoader", 0) != 0) {
+            openUrl.rfind("https://github.com/ZydraHydra/GloriousRepublicModLoader", 0) != 0 &&
+            openUrl.rfind("https://zydrahydra.github.io/GloriousRepublicModLoader", 0) != 0) {
             sendHttpResponse(client, 400, "Bad Request", "application/json", "{\"ok\":false,\"error\":\"Unsupported URL\"}");
         } else {
             auto isSteamRunning = []() -> bool {

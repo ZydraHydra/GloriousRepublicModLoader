@@ -60,6 +60,7 @@ export default defineConfig({
             { text: 'Architecture', link: '/reference/architecture' },
             { text: 'Offset Catalog', link: '/reference/offset-catalog' },
             { text: 'MCP Server', link: '/reference/mcp-server' },
+            { text: 'Save Inspector', link: '/reference/save-inspector' },
           ],
         },
       ],

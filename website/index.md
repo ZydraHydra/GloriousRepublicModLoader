@@ -6,8 +6,8 @@ hero:
   text: Native Mod Loader & SDK for WRSR
   tagline: "Manage Steam Workshop, local plugins, Media VFS overrides, Direct-to-Save, and in-game F9 mod settings for Workers & Resources: Soviet Republic."
   image:
-    src: /logo.png
-    alt: GRML Emblem
+    src: /screenshots/01_mods.png
+    alt: GRML Launcher — Plugins
   actions:
     - theme: brand
       text: Get Started
@@ -35,4 +35,13 @@ features:
     details: Layer media_soviet/ and override/ folders or .zip packs with priority ordering and conflict inspection.
   - title: Save Inspector & CrashGuard
     details: Spot missing Workshop IDs in any save, launch Direct-to-Save with intro skip, and inspect post-crash attribution.
+
 ---
+
+<script setup>
+import ScreenshotGallery from './.vitepress/theme/components/ScreenshotGallery.vue'
+</script>
+
+## Screenshots
+
+<ScreenshotGallery />

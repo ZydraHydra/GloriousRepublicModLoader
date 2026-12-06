@@ -2,7 +2,7 @@
   <img src="src/launcher/ui/static/logo.png" width="112" alt="GRML Logo" />
   <h1>Glorious Republic Mod Loader (GRML)</h1>
   <p>
-    <strong>Version 2.1.2.1</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
+    <strong>Version 2.2.0</strong> — A fast, lightweight mod loader, <code>F9</code> in-game settings hub, non-destructive asset override manager, and Save Inspector for <strong>Workers &amp; Resources: Soviet Republic</strong> (<code>SOVIET64.exe 1.2.0.9+</code>).
   </p>
   <p>
     <a href="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml"><img src="https://github.com/ZydraHydra/GloriousRepublicModLoader/actions/workflows/ci-release.yml/badge.svg" alt="Build &amp; Release" /></a>
@@ -37,20 +37,22 @@ GRML lets you manage Steam Workshop (`784150`) and local DLL mods, tweak mod `.i
   - Even legacy mods that only ship an `.ini` file automatically get a structured settings UI.
   - Press **`F9`** in-game (or rebind any key in **Settings**) to open **GRML Mod Settings** right inside WRSR—featuring the same left-sidebar layout, card panels, and toggle switches as the launcher, plus a unified topbar with sidebar-only collapse (auto-expands on item click), maximize/restore, and close controls.
 - **Game Assets (Media VFS):**
-  - Layer `media_soviet\` / `override\` folders or `.zip` packs (`<GameDir>\media_overrides\` and compatible Workshop items) without modifying game files — see [Supported Asset Override Layouts](docs/ASSET_OVERRIDES.md) for every recognized mod packaging layout.
-  - Reorder pack priority and inspect file conflicts before launching.
+  - Layer `media_soviet\` / `override\` folders or `.zip` packs (`<GameDir>\media_overrides\` and compatible Workshop items) without modifying game files — see [Supported Asset Override Layouts](docs/ASSET_OVERRIDES.md) for every recognized mod packaging layout, including nested and bare-root packs.
+  - Background indexing with streamed ZIP extraction (handles large Workshop archives), pack priority reordering, per-origin file enablement, and file-conflict inspection before launching.
 - **Direct-to-Save Launching & Fast Boot:**
   - Click **▶ Continue `<SaveName>`** in the top bar (automatically updated every 5s via `/api/latest-save` from `header.bin` timestamps and `grml_session.json`) or **Launch Save** inside the **Save Inspector** to boot straight into any save.
   - Protected by a one-shot anti-crash-loop guard (`auto_load_save` is cleared in `grml_session.json` before deserialization begins).
   - Automatically skips the 9.5s intro logo timer (`devlogo.dds` / `publogo.dds`) while Workshop & asset indexing runs in the background (toggleable via `skip_intro_logos = 1` in `grml.ini`).
   - Core-first pre-menu plugin loading with a built-in RimWorld/Cities-style loading screen, progress, per-mod status, and live log tail.
-- **Save Inspector, Auto-Backups & Post-Crash Recovery:**
+- **Save Inspector, Statistics, Auto-Backups & Post-Crash Recovery:**
   - Automatically backs up `media_soviet\save\` before each launch into per-game-version timestamped folders (`<backupRoot>\<gameVersion>\save_backup_YYYY-MM-DD_HH-MM-SS\`) with a live progress modal and configurable retention limit (default: 3 backups per game version).
-  - Scan `media_soviet\save\` on demand (sorted newest-first) to see each save's date, size, map template, and referenced Workshop items.
-  - Immediately spot **missing Workshop IDs** with **Copy Missing IDs** and direct Steam Client / Web links to resubscribe.
+  - Scan `media_soviet\save\` on demand (sorted newest-first) to see each save's date, size, map template, and referenced Workshop items — including zipped saves outside gameplay.
+  - **Statistics dashboards:** four inspector tabs (**Overview**, **Economy**, **Population**, **Workshop**) with headline cards, population/loan/tourism line charts, import/export bar charts, and education/electricity/household donuts parsed from each save's `stats.ini`.
+  - Immediately spot **missing Workshop IDs** with **Copy Missing IDs**, batch **open/subscribe** actions, direct Steam Client / Web links, and optional **SteamCMD batch download** with live progress and per-item results.
   - If `SOVIET64.exe` crashes after loading a save, GRML alerts you with a one-click **Inspect Save** banner.
-- **Diagnostics & CrashGuard:**
-  - View live `grml.log` output (with severity highlighting, search, and level filters), Windows crash attribution, and a one-click **Disable Mod** button if a plugin faults.
+- **Diagnostics, Hook Profiling & CrashGuard:**
+  - View live `grml.log` output (with severity highlighting, search, and level filters), Windows crash attribution, the current session timestamp, and a one-click **Disable Mod** button if a plugin faults.
+  - **Tiered hook telemetry & profiling:** QPC/TSC-based per-hook and frame timing (`Calls/Frame` + `ms/Frame`), spike-triggered auto-capture, optional always-on profiling, and a throttled, freezable telemetry display — configurable in **Settings** and the in-game overlay.
 - **Offsets & Pre-Flight Compatibility:**
   - Inspect all 6 categories of `grml_offsets.ini` signatures on the dedicated **Offsets & Signatures** page with live `OK` / `CACHED` / `MISSING` status, latest verified build + hover history, and one-click OTA updates from GitHub.
   - Pre-flight PE scanning cross-checks each mod's `required_offsets` / `optional_offsets` before launch (`Ready`, `Degraded`, `Needs Offset Update`, `Legacy`) and offers one-click temporary disabling of affected mods.
@@ -90,17 +92,32 @@ All user files live in `%LOCALAPPDATA%\GRML`:
 
 ## Screenshots
 
-| Save Inspector | Diagnostics & Logs |
+| Save Inspector — Overview | Save Inspector — Economy |
 | :---: | :---: |
-| ![Save Inspector](docs/screenshots/04_save_inspector.png) | ![Diagnostics & Logs](docs/screenshots/05_diagnostics.png) |
+| ![Save Inspector Overview](docs/screenshots/04_save_inspector_overview.png) | ![Save Inspector Economy](docs/screenshots/04_save_inspector_economy.png) |
 
-| Game Assets | Playlists |
+| Save Inspector — Population | Save Inspector — Workshop & SteamCMD |
 | :---: | :---: |
-| ![Game Assets](docs/screenshots/03_overrides.png) | ![Playlists](docs/screenshots/02_playlists.png) |
+| ![Save Inspector Population](docs/screenshots/04_save_inspector_population.png) | ![Save Inspector Workshop](docs/screenshots/04_save_inspector_workshop.png) |
 
-| Loader Settings | External Mod UI Guide |
+| Plugins | Playlists |
 | :---: | :---: |
-| ![Loader Settings](docs/screenshots/07_settings.png) | ![External Mod UI Guide](docs/screenshots/06_ui_guide.png) |
+| ![Plugins](docs/screenshots/01_mods.png) | ![Playlists](docs/screenshots/02_playlists.png) |
+
+| Game Assets | Diagnostics & Logs |
+| :---: | :---: |
+| ![Game Assets](docs/screenshots/03_overrides.png) | ![Diagnostics & Logs](docs/screenshots/05_diagnostics.png) |
+
+### Loader Settings
+
+| Launcher & Discovery | In-Game & Save Backups |
+| :---: | :---: |
+| ![Settings — Launcher](docs/screenshots/07_settings_launcher.png) | ![Settings — In-Game & Backups](docs/screenshots/07_settings_ingame_backups.png) |
+
+![Settings — SteamCMD & Developer](docs/screenshots/07_settings_steamcmd_dev.png)
+
+### External Mod UI Guide
+![External Mod UI Guide](docs/screenshots/06_ui_guide.png)
 
 ### Offsets & Signatures
 ![Offsets & Signatures](docs/screenshots/08_offsets.png)
