@@ -33,6 +33,7 @@
 		"continueSave": "▶ Продолжить {save}",
 		"continueSaveTitle": "Запустить WRSR сразу с сохранением '{save}'",
 		"launchWrsr": "▶ Запустить WRSR",
+		"docsTitle": "Открыть документацию GRML",
 		"crashBannerText": "SOVIET64.exe аварийно завершился после загрузки '{save}'.",
 		"inspectSave": "Проверить сохранение"
 	},

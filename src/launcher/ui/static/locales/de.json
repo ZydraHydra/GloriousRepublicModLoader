@@ -33,6 +33,7 @@
 		"continueSave": "▶ Fortsetzen: {save}",
 		"continueSaveTitle": "WRSR direkt mit Spielstand '{save}' starten",
 		"launchWrsr": "▶ WRSR starten",
+		"docsTitle": "GRML-Dokumentation öffnen",
 		"crashBannerText": "SOVIET64.exe ist nach dem Laden von '{save}' abgestürzt.",
 		"inspectSave": "Spielstand prüfen"
 	},

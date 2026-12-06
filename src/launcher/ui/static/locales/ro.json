@@ -33,6 +33,7 @@
 		"continueSave": "▶ Continuă {save}",
 		"continueSaveTitle": "Pornește WRSR direct cu salvarea '{save}'",
 		"launchWrsr": "▶ Pornește WRSR",
+		"docsTitle": "Deschide documentația GRML",
 		"crashBannerText": "SOVIET64.exe s-a închis neașteptat după încărcarea '{save}'.",
 		"inspectSave": "Inspectează salvarea"
 	},

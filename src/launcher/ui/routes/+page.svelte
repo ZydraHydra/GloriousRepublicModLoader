@@ -184,6 +184,15 @@
 		</div>
 
 		<div class="game-bar">
+			<button
+				type="button"
+				class="btn docs-help-btn"
+				title={t('header.docsTitle')}
+				aria-label={t('header.docsTitle')}
+				onclick={() => openExternalUrl('https://zydrahydra.github.io/GloriousRepublicModLoader')}
+			>
+				?
+			</button>
 			<span
 				class="pill"
 				class:detecting={!gameDetected}
@@ -380,6 +389,10 @@
 </div>
 
 <style>
+	.docs-help-btn {
+		padding: 6px 10px;
+		font-weight: 700;
+	}
 	.logo-flip-btn {
 		width: 36px;
 		height: 36px;

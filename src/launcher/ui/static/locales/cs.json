@@ -33,6 +33,7 @@
 		"continueSave": "▶ Pokračovat {save}",
 		"continueSaveTitle": "Spustit WRSR přímo s uložením '{save}'",
 		"launchWrsr": "▶ Spustit WRSR",
+		"docsTitle": "Otevřít dokumentaci GRML",
 		"crashBannerText": "SOVIET64.exe spadl po načtení '{save}'.",
 		"inspectSave": "Zkontrolovat uložení"
 	},

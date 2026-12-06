@@ -33,6 +33,7 @@
 		"continueSave": "▶ Devam Et: {save}",
 		"continueSaveTitle": "WRSR'yi doğrudan '{save}' kaydıyla başlat",
 		"launchWrsr": "▶ WRSR'yi Başlat",
+		"docsTitle": "GRML belgelerini aç",
 		"crashBannerText": "SOVIET64.exe '{save}' yüklendikten sonra çöktü.",
 		"inspectSave": "Kaydı İncele"
 	},

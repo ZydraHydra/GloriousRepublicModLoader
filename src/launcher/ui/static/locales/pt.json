@@ -33,6 +33,7 @@
 		"continueSave": "▶ Continuar {save}",
 		"continueSaveTitle": "Iniciar WRSR diretamente no jogo guardado '{save}'",
 		"launchWrsr": "▶ Iniciar WRSR",
+		"docsTitle": "Abrir documentação do GRML",
 		"crashBannerText": "SOVIET64.exe falhou após carregar '{save}'.",
 		"inspectSave": "Inspecionar jogo guardado"
 	},

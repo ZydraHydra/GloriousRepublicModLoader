@@ -33,6 +33,7 @@
 		"continueSave": "▶ Doorgaan: {save}",
 		"continueSaveTitle": "Start WRSR direct met opgeslagen spel '{save}'",
 		"launchWrsr": "▶ WRSR starten",
+		"docsTitle": "GRML-documentatie openen",
 		"crashBannerText": "SOVIET64.exe is gecrasht na het laden van '{save}'.",
 		"inspectSave": "Save inspecteren"
 	},

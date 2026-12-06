@@ -33,6 +33,7 @@
 		"continueSave": "▶ Continuer {save}",
 		"continueSaveTitle": "Lancer WRSR directement avec la sauvegarde '{save}'",
 		"launchWrsr": "▶ Lancer WRSR",
+		"docsTitle": "Ouvrir la documentation GRML",
 		"crashBannerText": "SOVIET64.exe a planté après le chargement de '{save}'.",
 		"inspectSave": "Inspecter la sauvegarde"
 	},

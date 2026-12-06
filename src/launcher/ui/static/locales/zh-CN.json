@@ -33,6 +33,7 @@
 		"continueSave": "▶ 继续 {save}",
 		"continueSaveTitle": "直接加载存档 '{save}' 启动 WRSR",
 		"launchWrsr": "▶ 启动 WRSR",
+		"docsTitle": "打开 GRML 文档",
 		"crashBannerText": "SOVIET64.exe 在加载 '{save}' 后崩溃。",
 		"inspectSave": "检查存档"
 	},

@@ -33,6 +33,7 @@
 		"continueSave": "▶ Folytatás: {save}",
 		"continueSaveTitle": "WRSR indítása közvetlenül a(z) '{save}' mentéssel",
 		"launchWrsr": "▶ WRSR indítása",
+		"docsTitle": "GRML dokumentáció megnyitása",
 		"crashBannerText": "A SOVIET64.exe összeomlott a(z) '{save}' betöltése után.",
 		"inspectSave": "Mentés vizsgálata"
 	},

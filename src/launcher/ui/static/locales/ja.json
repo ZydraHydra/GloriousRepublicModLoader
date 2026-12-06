@@ -33,6 +33,7 @@
 		"continueSave": "▶ 続行 {save}",
 		"continueSaveTitle": "セーブ '{save}' から WRSR を直接起動",
 		"launchWrsr": "▶ WRSR を起動",
+		"docsTitle": "GRML ドキュメントを開く",
 		"crashBannerText": "'{save}' の読み込み後に SOVIET64.exe がクラッシュしました。",
 		"inspectSave": "セーブを検査"
 	},
