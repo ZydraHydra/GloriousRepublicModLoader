@@ -98,21 +98,21 @@ jobs:
             $targetRef = if ($LASTEXITCODE -eq 0 -and $tagExists) { $tagName } else { "HEAD" }
             python scripts/generate_steam_changelog.py --tag $targetRef --out build/steam_changelog.txt
             if ($LASTEXITCODE -ne 0) { throw "Failed to generate Steam changelog" }
-            $changenote = (Get-Content "build/steam_changelog.txt" -Raw).Trim()
+            $changenote = (Get-Content "build/steam_changelog.txt" -Raw -Encoding utf8).Trim()
           } else {
-            [IO.File]::WriteAllText("$PWD/build/steam_changelog.txt", $changenote, [Text.Encoding]::UTF8)
+            [IO.File]::WriteAllText("$PWD/build/steam_changelog.txt", $changenote, (New-Object Text.UTF8Encoding $false))
           }
 
-          "version=$version"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "visibility=$visibility"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "publish=$publish"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=$tagName"             | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "visibility=$visibility"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "publish=$publish"         | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tagName"             | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           @(
             "changenote<<GRML_CHANGENOTE_EOF"
             $changenote
             "GRML_CHANGENOTE_EOF"
-          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          ) | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install Ninja
         shell: pwsh

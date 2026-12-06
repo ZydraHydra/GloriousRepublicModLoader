@@ -83,8 +83,9 @@ def format_steam_bbcode(version: str, prev_tag: str, commits: list[tuple[str, st
     buckets: dict[str, list[str]] = {key: [] for key, _ in CATEGORY_ORDER}
 
     for subject, _body in commits:
-        # Skip automated release-bump commits
-        if subject.lower().startswith(("chore(release):", "release ", "bump version")):
+        # Skip automated release-bump and [skip ci] bot commits
+        lower_subj = subject.lower()
+        if lower_subj.startswith(("chore(release):", "release ", "bump version")) or "[skip ci]" in lower_subj:
             continue
 
         m = CONVENTIONAL_RE.match(subject)
@@ -142,23 +143,27 @@ def format_steam_bbcode(version: str, prev_tag: str, commits: list[tuple[str, st
 
 
 def update_steamcmd_vdf(vdf_path: Path, changenote: str) -> None:
-    """Replaces or inserts the \"changenote\" key in a SteamCMD workshop VDF file."""
-    escaped = (
-        changenote.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\r\n", "\n")
-        .replace("\n", "\\n")
+    """Replaces or inserts the \"changenote\" key in a SteamCMD workshop VDF file.
+
+    SteamCMD's workshop_build_item parses KeyValues with UsesEscapeSequences=false:
+    newlines inside quotes are preserved verbatim and '\"' cannot be escaped with '\\'.
+    """
+    sanitized = (
+        changenote.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace('"', "'")
+        .strip()
     )
     text = vdf_path.read_text(encoding="utf-8")
-    pattern = re.compile(r'("changenote"\s+)"(?:\\.|[^"\\])*"', re.IGNORECASE)
+    pattern = re.compile(r'("changenote"\s+)"[^"]*"', re.IGNORECASE)
     if pattern.search(text):
-        updated = pattern.sub(rf'\1"{escaped}"', text, count=1)
+        updated = pattern.sub(lambda m: f'{m.group(1)}"{sanitized}"', text, count=1)
     else:
         # Insert before the final closing brace
         idx = text.rfind("}")
         if idx == -1:
             raise ValueError(f"Invalid VDF file (missing closing brace): {vdf_path}")
-        updated = text[:idx] + f'\t"changenote"\t\t"{escaped}"\n' + text[idx:]
+        updated = text[:idx] + f'\t"changenote"\t\t"{sanitized}"\n' + text[idx:]
     vdf_path.write_text(updated, encoding="utf-8")
 
 

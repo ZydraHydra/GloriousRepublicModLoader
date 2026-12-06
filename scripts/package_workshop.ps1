@@ -19,23 +19,105 @@ $ErrorActionPreference = "Stop"
 
 function Convert-MarkdownToSteamBBCode {
     param([string]$Text)
-    $t = $Text -replace '\*\*([^*]+)\*\*', '[b]$1[/b]'
-    $t = $t -replace '`([^`]+)`', '[i]$1[/i]'
+    $t = $Text -replace '`([^`]+)`', '[i]$1[/i]'
+    $t = $t -replace '\*\*((?:(?!\*\*).)+?)\*\*', '[b]$1[/b]'
     $t = $t -replace '\[([^\]]+)\]\((https?://[^)]+)\)', '[url=$2]$1[/url]'
     return $t
 }
 
 function ConvertTo-VdfString {
-    # Escape a value so it is safe inside a SteamCMD KeyValues (VDF) quoted string:
-    # backslashes first, then quotes, then any newline style -> literal \n.
+    # SteamCMD's workshop_build_item parses KeyValues with escape sequences disabled
+    # (UsesEscapeSequences = false): backslashes and literal "\n" are kept verbatim,
+    # real newlines are preserved inside quotes, and any '"' terminates the string.
     param([string]$Text)
     if ($null -eq $Text) { return "" }
-    $t = $Text -replace '\\', '\\'
-    $t = $t -replace '"', '\"'
-    $t = $t -replace "`r`n", '\n'
-    $t = $t -replace "`n", '\n'
-    $t = $t -replace "`r", '\n'
+    $t = $Text -replace "`r`n", "`n"
+    $t = $t -replace "`r", "`n"
+    $t = $t -replace '"', "'"
     return $t
+}
+
+function Test-VdfSyntax {
+    # Strict Valve KeyValues tokenizer (UsesEscapeSequences = false) to catch
+    # unescaped quotes, stray tokens, or unbalanced braces before SteamCMD runs.
+    param([string]$VdfText)
+    $tokens = New-Object System.Collections.Generic.List[object]
+    $len = $VdfText.Length
+    $i = 0
+    while ($i -lt $len) {
+        $ch = $VdfText[$i]
+        if ([char]::IsWhiteSpace($ch)) {
+            $i++
+            continue
+        }
+        if ($ch -eq '/' -and ($i + 1) -lt $len -and $VdfText[$i + 1] -eq '/') {
+            while ($i -lt $len -and $VdfText[$i] -ne "`n") { $i++ }
+            continue
+        }
+        if ($ch -eq '"') {
+            $i++
+            $start = $i
+            while ($i -lt $len -and $VdfText[$i] -ne '"') { $i++ }
+            if ($i -ge $len) {
+                throw "VDF syntax error: unterminated quoted string starting at offset $start"
+            }
+            $tokens.Add([pscustomobject]@{ Type = 'String'; Value = $VdfText.Substring($start, $i - $start); Offset = $start })
+            $i++
+            continue
+        }
+        if ($ch -eq '{' -or $ch -eq '}') {
+            $tokens.Add([pscustomobject]@{ Type = [string]$ch; Value = [string]$ch; Offset = $i })
+            $i++
+            continue
+        }
+        $start = $i
+        while ($i -lt $len -and -not [char]::IsWhiteSpace($VdfText[$i]) -and $VdfText[$i] -notin @('"', '{', '}')) { $i++ }
+        $bare = $VdfText.Substring($start, $i - $start)
+        throw "VDF syntax error: unexpected unquoted token '$bare' at offset $start (likely caused by an unescaped quote earlier in the file)"
+    }
+
+    if ($tokens.Count -lt 4 -or $tokens[0].Type -ne 'String' -or $tokens[1].Type -ne '{') {
+        throw "VDF syntax error: expected root object '`"workshopitem`" { ... }'"
+    }
+
+    $state = @{ pos = 2 }
+    $parseObject = $null
+    $parseObject = {
+        param([string]$ObjName)
+        $map = [ordered]@{}
+        while ($state.pos -lt $tokens.Count) {
+            $tok = $tokens[$state.pos]
+            if ($tok.Type -eq '}') {
+                $state.pos++
+                return $map
+            }
+            if ($tok.Type -ne 'String') {
+                throw "VDF syntax error in '$ObjName': expected key string at offset $($tok.Offset), got '$($tok.Value)'"
+            }
+            $key = $tok.Value
+            $state.pos++
+            if ($state.pos -ge $tokens.Count) {
+                throw "VDF syntax error in '$ObjName': unexpected EOF after key '$key'"
+            }
+            $valTok = $tokens[$state.pos]
+            if ($valTok.Type -eq 'String') {
+                $map[$key] = $valTok.Value
+                $state.pos++
+            } elseif ($valTok.Type -eq '{') {
+                $state.pos++
+                $map[$key] = & $parseObject $key
+            } else {
+                throw "VDF syntax error in '$ObjName': expected value or '{' for key '$key' at offset $($valTok.Offset)"
+            }
+        }
+        throw "VDF syntax error in '$ObjName': missing closing '}'"
+    }
+
+    $rootObj = & $parseObject $tokens[0].Value
+    if ($state.pos -ne $tokens.Count) {
+        throw "VDF syntax error: trailing tokens after root object at offset $($tokens[$state.pos].Offset)"
+    }
+    return $rootObj
 }
 
 function Get-GrmlChangelogData {
@@ -78,12 +160,16 @@ function Get-GrmlChangelogData {
             $maxSections = [Math]::Min(3, $sections.Count)
             for ($i = 0; $i -lt $maxSections; $i++) {
                 $sec = $sections[$i]
-                $bb  = "[b]$($sec.title)[/b][list]"
+                $bbItems = @()
                 foreach ($item in $sec.items) {
-                    $bb += "`n[*] $(Convert-MarkdownToSteamBBCode $item)"
+                    $bbItems += "[*] $(Convert-MarkdownToSteamBBCode $item)"
                 }
-                $bb += "`n[/list]"
-                $bbSections += $bb
+                $bb = "[b]$($sec.title)[/b][list]`n" + ($bbItems -join "`n") + "`n[/list]"
+                $bbSections += [pscustomobject]@{
+                    title   = $sec.title
+                    bb      = $bb
+                    bbItems = $bbItems
+                }
             }
         }
     }
@@ -227,19 +313,20 @@ if (Test-Path $VdfSrc) {
     $contentSlash = $ContentDir -replace '\\', '/'
     $previewSlash = $PreviewStage -replace '\\', '/'
     $vdf = Get-Content $VdfSrc -Raw -Encoding UTF8
-    $vdf = $vdf -replace '\{WORKSHOP_TITLE\}', $workshopTitle
-    $vdf = $vdf -replace '\{VERSION\}', $ResolvedVer
-    $vdf = $vdf -replace '\{PUBLISHED_FILE_ID\}', $resolvedId
-    $vdf = $vdf -replace '\{CONTENT_DIR\}', $contentSlash
-    $vdf = $vdf -replace '\{PREVIEW_FILE\}', $previewSlash
-    $vdf = $vdf -replace '\{VISIBILITY\}', $resolvedVis
+    $vdf = $vdf.Replace('{WORKSHOP_TITLE}', (ConvertTo-VdfString $workshopTitle))
+    $vdf = $vdf.Replace('{VERSION}', (ConvertTo-VdfString $ResolvedVer))
+    $vdf = $vdf.Replace('{PUBLISHED_FILE_ID}', (ConvertTo-VdfString $resolvedId))
+    $vdf = $vdf.Replace('{CONTENT_DIR}', (ConvertTo-VdfString $contentSlash))
+    $vdf = $vdf.Replace('{PREVIEW_FILE}', (ConvertTo-VdfString $previewSlash))
+    $vdf = $vdf.Replace('{VISIBILITY}', (ConvertTo-VdfString $resolvedVis))
     $vdf = $vdf.Replace('{CHANGENOTE}', (ConvertTo-VdfString $note))
 
     # Steam Workshop caps ISteamUGC::SetItemDescription at 8,000 characters.
     $maxDescChars = 7900
     $baseDescLen  = 0
-    if ($vdf -match '(?s)"description"\s+"(.*?)"\s+"language"') {
-        $baseDescLen = ($Matches[1] -replace '\{CHANGELOG_SECTION\}', '').Length
+    $vdfWithoutChangelog = $vdf.Replace('{CHANGELOG_SECTION}', '')
+    if ($vdfWithoutChangelog -match '(?s)"description"\s+"([^"]*)"\s+"language"') {
+        $baseDescLen = $Matches[1].Length
     }
     $fittedChangelog = ""
     $sectionsList = @($changelogData.bbSections)
@@ -247,13 +334,35 @@ if (Test-Path $VdfSrc) {
         $header    = "`n`n[h1]Recent Changelog[/h1]"
         $candidate = $header
         $added     = 0
-        foreach ($secBb in $sectionsList) {
-            $cleanSec = $secBb -replace '"', "'"
+        foreach ($secObj in $sectionsList) {
+            $cleanSec = ConvertTo-VdfString $secObj.bb
             $next = if ($added -eq 0) { $candidate + $cleanSec } else { $candidate + "`n" + $cleanSec }
             if (($baseDescLen + $next.Length) -le $maxDescChars) {
                 $candidate = $next
                 $added++
             } else {
+                # If even the latest release section exceeds the remaining description budget,
+                # include as many top highlights as fit rather than dropping Recent Changelog.
+                if ($added -eq 0 -and $secObj.bbItems.Count -gt 0) {
+                    $secPrefix = "[b]$(ConvertTo-VdfString $secObj.title)[/b][list]"
+                    $moreTail  = "`n[*] [i]...and more — see full release notes on GitHub.[/i]`n[/list]"
+                    $partial   = $candidate + $secPrefix
+                    $keptItems = 0
+                    foreach ($itemLine in $secObj.bbItems) {
+                        $cleanItem = ConvertTo-VdfString $itemLine
+                        $withItem  = $partial + "`n" + $cleanItem
+                        if (($baseDescLen + $withItem.Length + $moreTail.Length) -le $maxDescChars) {
+                            $partial = $withItem
+                            $keptItems++
+                        } else {
+                            break
+                        }
+                    }
+                    if ($keptItems -gt 0) {
+                        $candidate = $partial + $moreTail
+                        $added++
+                    }
+                }
                 break
             }
         }
@@ -261,10 +370,11 @@ if (Test-Path $VdfSrc) {
             $fittedChangelog = $candidate
         }
     }
-    $vdf = $vdf.Replace('{CHANGELOG_SECTION}', (ConvertTo-VdfString $fittedChangelog))
+    $vdf = $vdf.Replace('{CHANGELOG_SECTION}', $fittedChangelog)
 
-    if ($vdf -match '(?s)"description"\s+"(.*?)"\s+"language"') {
-        $finalLen = $Matches[1].Length
+    $parsedVdf = Test-VdfSyntax -VdfText $vdf
+    if ($parsedVdf.Contains('description')) {
+        $finalLen = ([string]$parsedVdf['description']).Length
         if ($finalLen -gt 8000) {
             throw "Steam Workshop description exceeds 8,000-char limit ($finalLen chars)"
         }
