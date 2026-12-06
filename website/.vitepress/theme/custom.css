@@ -43,17 +43,72 @@
   text-wrap: balance;
 }
 
-.VPHero .image {
-  max-width: 480px;
-  margin: 0 0 0 auto;
-  padding: 0;
-  cursor: zoom-in;
+/* Command & Conquer / hyper-communist hero frame: rotating gold+red border,
+   pulsing red-star badge, and a bold bloom. */
+@property --grml-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
 }
 
-/* The decorative blob overlays the screenshot; let clicks pass through to the
-   image so the whole hero image is clickable. */
+.VPHero .image {
+  position: relative;
+  max-width: 480px;
+  margin: 0 0 0 auto;
+  padding: 6px;
+  cursor: zoom-in;
+  border-radius: 16px;
+  /* The gradient ring shows through the 6px padding around the screenshot. */
+  background: conic-gradient(
+    from var(--grml-angle),
+    #fff2bf,
+    #f0c850,
+    #c99a3a,
+    #8f6b2a,
+    #d4a853,
+    #fff2bf
+  );
+  box-shadow:
+    0 0 24px rgba(212, 168, 83, 0.5),
+    0 0 64px rgba(212, 168, 83, 0.32),
+    0 18px 46px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+  animation: grml-spin-border 6s linear infinite;
+  transition: transform 0.2s ease, box-shadow 0.3s ease;
+}
+
+.VPHero .image:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow:
+    0 0 32px rgba(240, 200, 80, 0.7),
+    0 0 84px rgba(212, 168, 83, 0.5),
+    0 22px 56px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+/* Pulsing GRML-logo badge. */
+.VPHero .image::after {
+  content: '';
+  position: absolute;
+  top: -18px;
+  left: -18px;
+  z-index: 3;
+  width: 58px;
+  height: 58px;
+  background: #7a1511 url('/logo.png') center / contain no-repeat;
+  border: 2px solid #f0c850;
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgba(240, 200, 80, 0.75);
+  animation: grml-star-pulse 2.4s ease-in-out infinite;
+}
+
+/* The decorative blob is redundant with the new frame; hide it. */
 .VPHero .image-bg {
-  pointer-events: none;
+  display: none;
 }
 
 /* VitePress centers the image with a fixed translate(-32,-32); drop it so the
@@ -68,12 +123,40 @@
 .VPHero .image-src {
   position: static;
   transform: none;
-  max-width: 480px;
+  max-width: 100%;
   max-height: none;
-  border-radius: 12px;
-  border: 1px solid var(--vp-c-divider);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
   cursor: zoom-in;
+}
+
+@keyframes grml-spin-border {
+  to {
+    --grml-angle: 360deg;
+  }
+}
+
+@keyframes grml-star-pulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.12) rotate(8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPHero .image {
+    animation: none;
+    transition: none;
+  }
+  .VPHero .image::after {
+    animation: none;
+  }
+  .VPHero .image:hover {
+    transform: none;
+  }
 }
 
 .grml-gallery {
