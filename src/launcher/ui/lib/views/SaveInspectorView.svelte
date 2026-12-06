@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { app } from '$lib/stores/app.svelte';
 	import { t } from '$lib/i18n/index.svelte';
 	import { openExternalUrl, openFolder, copyText } from '$lib/utils';
@@ -16,7 +17,6 @@
 	import LineChart from '$lib/components/charts/LineChart.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import DonutChart from '$lib/components/charts/DonutChart.svelte';
-	import VirtualList from '$lib/components/charts/VirtualList.svelte';
 	import type { StatSample, TradeRow, SaveInstalledMod } from '$lib/stores/app.svelte';
 
 	type Tab = 'overview' | 'economy' | 'population' | 'workshop';
@@ -45,7 +45,12 @@
 	// Batch download state (missing Workshop items)
 	const BATCH_CONFIRM_THRESHOLD = 15;
 	let confirmBatch = $state(false);
-	let pendingBatchKind = $state<'install' | 'page'>('install');
+	let pendingBatchKind = $state<'steamcmd' | 'page'>('page');
+
+	onMount(() => {
+		void app.fetchSteamCmdStatus();
+		app.resumeSteamCmd();
+	});
 
 	const filteredSaves = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
@@ -253,6 +258,25 @@
 	function fmtPct(v: number): string {
 		return `${Math.round((v || 0) * 100)}%`;
 	}
+	function fmtElapsed(ms: number): string {
+		const s = Math.floor((ms || 0) / 1000);
+		const m = Math.floor(s / 60);
+		const r = s % 60;
+		return `${m}:${String(r).padStart(2, '0')}`;
+	}
+	function fmtBytes(b: number): string {
+		const u = ['B', 'KB', 'MB', 'GB'];
+		let i = 0;
+		let v = b || 0;
+		while (v >= 1024 && i < u.length - 1) {
+			v /= 1024;
+			i++;
+		}
+		return `${v.toFixed(i === 0 ? 0 : 1)} ${u[i]}`;
+	}
+
+	// IDs successfully downloaded in the current session (persists in the store).
+	const downloadedOkSet = $derived(new Set(app.steamcmdResults.filter((r) => r.ok).map((r) => r.id)));
 
 	async function copyMissing(ids: string[]) {
 		await navigator.clipboard.writeText(ids.join('\n'));
@@ -269,32 +293,29 @@
 	function webUrl(id: string) {
 		return `https://steamcommunity.com/sharedfiles/filedetails/?id=${encodeURIComponent(id)}`;
 	}
-	function steamInstallUrl(id: string) {
-		return `steam://install/${encodeURIComponent(id)}`;
-	}
 
-	/** Launches one protocol URL per id, staggered so Steam isn't hammered at once. */
-	async function launchBatch(ids: string[], kind: 'install' | 'page') {
+	/** Opens each item's Workshop page (in Steam when running, else browser). */
+	async function openAllPages(ids: string[]) {
 		if (ids.length === 0) return;
-		const make = kind === 'install' ? steamInstallUrl : steamUrl;
-		app.setStatus(
-			kind === 'install'
-				? t('saves.subscribingAll', { count: ids.length })
-				: t('saves.openingAll', { count: ids.length })
-		);
+		app.setStatus(t('saves.openingAll', { count: ids.length }));
 		for (let i = 0; i < ids.length; i++) {
-			void openExternalUrl(make(ids[i]));
+			void openExternalUrl(steamUrl(ids[i]));
 			if (i < ids.length - 1) await new Promise((r) => setTimeout(r, 250));
 		}
 	}
 
-	function requestBatch(ids: string[], kind: 'install' | 'page') {
+	function launchBatch(ids: string[], kind: 'steamcmd' | 'page') {
+		if (kind === 'steamcmd') void app.startSteamCmdDownload(ids);
+		else void openAllPages(ids);
+	}
+
+	function requestBatch(ids: string[], kind: 'steamcmd' | 'page') {
 		if (ids.length > BATCH_CONFIRM_THRESHOLD) {
 			pendingBatchKind = kind;
 			confirmBatch = true;
 			return;
 		}
-		void launchBatch(ids, kind);
+		launchBatch(ids, kind);
 	}
 	function colorForType(type?: string): string {
 		const s = (type || '').trim();
@@ -338,7 +359,7 @@
 					}}
 				>
 					<div class="save-row-main">
-						<div class="mod-title">{save.name}</div>
+						<div class="mod-title"><span class="save-dot" class:warn={missingCount > 0 || errCount > 0}></span>{save.name}</div>
 						<div class="mod-sub">
 							{save.lastModifiedDisplay || t('saves.unknownTime')} · {t('saves.workshopItemsCount', { count: (save.referencedWorkshopIds || []).length })}
 						</div>
@@ -360,6 +381,10 @@
 			{@const installed = selectedSave.installedMods || []}
 			{@const errors = selectedSave.errors || []}
 			{@const installedCount = refs.length - missing.length}
+			{@const downloadedRows = refs.filter((id) => downloadedOkSet.has(id) && !missing.includes(id))}
+			{@const combinedRows = [...missing, ...downloadedRows].sort((a, b) =>
+				a.localeCompare(b, undefined, { numeric: true })
+			)}
 			{@const hasIssue = errors.length > 0 || missing.length > 0}
 			{@const sizeMb = selectedSave.totalBytes
 				? `${(selectedSave.totalBytes / (1024 * 1024)).toFixed(1)} MB`
@@ -441,17 +466,25 @@
 			</div>
 
 			{#if errors.length > 0}
-				<div style="margin-bottom:12px;">
-					<PanelCard tone="danger">
-						<div class="control-label" style="color:var(--danger);">{t('saves.integrityIssues')}</div>
-						<div class="insp-meta" style="color:var(--text);">{errors.join(' · ')}</div>
-					</PanelCard>
+				<div class="banner banner-danger">
+					<span class="banner-icon" aria-hidden="true">⚠</span>
+					<div class="banner-body">
+						<div class="banner-title">{t('saves.integrityIssues')}</div>
+						<div class="banner-text">{errors.join(' · ')}</div>
+					</div>
 				</div>
 			{/if}
 
 			{#if missing.length > 0}
-				<SectionHeader title={t('saves.missingItemsHeader', { count: missing.length })} tone="danger">
-					{#snippet actions()}
+				<div class="missing-card">
+					<div class="missing-head">
+						<div class="missing-head-main">
+							<span class="missing-title">
+								<span class="missing-title-icon" aria-hidden="true">⚠</span>
+								{t('saves.missingItemsHeader', { count: missing.length })}
+							</span>
+							<span class="missing-sub">{t('saves.missingItemsHint')}</span>
+						</div>
 						<div class="batch-actions">
 							{#if confirmBatch}
 								<span class="batch-confirm-text">{t('saves.confirmBatch', { count: missing.length })}</span>
@@ -461,7 +494,7 @@
 									size="sm"
 									onclick={() => {
 										confirmBatch = false;
-										void launchBatch(missing, pendingBatchKind);
+										launchBatch(missing, pendingBatchKind);
 									}}
 								>
 									{t('saves.confirm')}
@@ -470,30 +503,80 @@
 								<Button size="sm" onclick={() => copyMissing(missing)}>
 									{t('saves.copyMissingIds')}
 								</Button>
-								<Button size="sm" onclick={() => requestBatch(missing, 'page')}>
-									{t('saves.openAllPages')}
-								</Button>
-								<Button variant="primary" size="sm" onclick={() => requestBatch(missing, 'install')}>
-									{t('saves.downloadAll')}
-								</Button>
+								{#if app.steamcmdStatus?.installed}
+									<Button size="sm" onclick={() => requestBatch(missing, 'page')}>
+										{t('saves.openAllPages')}
+									</Button>
+									<Button variant="primary" size="sm" onclick={() => requestBatch(missing, 'steamcmd')}>
+										{t('saves.steamcmdDownload')}
+									</Button>
+								{:else}
+									<Button variant="primary" size="sm" onclick={() => requestBatch(missing, 'page')}>
+										{t('saves.openAllPages')}
+									</Button>
+								{/if}
 							{/if}
 						</div>
-					{/snippet}
-				</SectionHeader>
-				<div class="schema-form" style="margin-bottom:14px;">
-					{#each missing as id (id)}
-						<div class="missing-ws-row">
-							<strong style="font-family:var(--mono);font-size:12px;">{id}</strong>
-							<div class="missing-ws-actions">
-								<Button size="sm" onclick={() => openExternalUrl(steamUrl(id))}>
-									{t('saves.steamClient')}
-								</Button>
-								<Button size="sm" onclick={() => openExternalUrl(webUrl(id))}>
-									{t('saves.webPage')}
-								</Button>
-							</div>
+					</div>
+
+					{#if !app.steamcmdStatus?.installed}
+						<div class="missing-hint">{t('saves.steamcmdNotFound')}</div>
+					{/if}
+
+					{#if app.steamcmdActive || app.steamcmdError}
+						<div class="sc-progress">
+							{#if app.steamcmdError}
+								<div class="sc-error">{t('saves.steamcmdFailed', { error: app.steamcmdError })}</div>
+							{/if}
+							{#if app.steamcmdActive}
+								<div class="sc-bar" class:indeterminate={app.steamcmdIndeterminate}>
+									<div class="sc-fill" style={`width:${app.steamcmdTotal ? (app.steamcmdCompleted / app.steamcmdTotal) * 100 : 0}%;`}></div>
+								</div>
+								<div class="sc-line">
+									{t('saves.steamcmdDownloading', { id: app.steamcmdCurrent || '…', time: fmtElapsed(app.steamcmdElapsedMs) })}
+									· {app.steamcmdCompleted}/{app.steamcmdTotal}
+								</div>
+								{#if app.steamcmdCurrentOutput}
+									<div class="sc-output">{app.steamcmdCurrentOutput}</div>
+								{/if}
+								{#if app.steamcmdCurrentBytes > 0}
+									<div class="sc-bytes">{t('saves.steamcmdBytes', { size: fmtBytes(app.steamcmdCurrentBytes) })}</div>
+								{/if}
+							{/if}
 						</div>
-					{/each}
+					{/if}
+					<div class="missing-list">
+						{#each combinedRows as id (id)}
+							{@const isDownloaded = downloadedOkSet.has(id)}
+							<div class="missing-row" class:downloaded={isDownloaded}>
+								<div class="missing-id-wrap">
+									<span class="missing-id">{id}</span>
+									{#if selectedSave.mapWorkshopId === id}
+										<Badge variant="grml">{t('saves.mapBadge')}</Badge>
+									{/if}
+									{#if isDownloaded}
+										<Badge variant="ready">{t('saves.downloadedBadge')}</Badge>
+									{/if}
+								</div>
+								<div class="missing-row-actions">
+									<button
+										class="row-action"
+										title={t('saves.steamClient')}
+										onclick={() => openExternalUrl(steamUrl(id))}
+									>
+										{t('saves.steamShort')}
+									</button>
+									<button
+										class="row-action"
+										title={t('saves.webPage')}
+										onclick={() => openExternalUrl(webUrl(id))}
+									>
+										{t('saves.webShort')}
+									</button>
+								</div>
+							</div>
+						{/each}
+					</div>
 				</div>
 			{/if}
 
@@ -731,8 +814,8 @@
 							</button>
 						{/if}
 					</div>
-					<VirtualList items={wsRows} rowHeight={56} height="560px">
-						{#snippet children(row)}
+					<div class="ws-list">
+						{#each wsRows as row (row.kind === 'header' ? `h:${row.group}` : `i:${row.mod.id}`)}
 							{#if row.kind === 'header'}
 								<button class="ws-group-head" onclick={() => toggleGroup(row.group)}>
 									<span class="ws-chevron" class:collapsed={!wsSearching && collapsedGroups[row.group]}>▾</span>
@@ -751,6 +834,9 @@
 										<span class="ws-id">{im.id}</span>
 									</div>
 									<div class="ws-badges">
+										{#if selectedSave.mapWorkshopId === im.id}
+											<Badge variant="grml">{t('saves.mapBadge')}</Badge>
+										{/if}
 										{#if assetCount > 0}
 											<Badge>{t('saves.assetsPrefix', { assets: assetCount })}</Badge>
 										{/if}
@@ -773,8 +859,8 @@
 									</div>
 								</div>
 							{/if}
-						{/snippet}
-					</VirtualList>
+						{/each}
+					</div>
 				{/if}
 			{/if}
 		{/if}
@@ -805,10 +891,12 @@
 	}
 	.stat-tab:hover {
 		color: var(--text);
+		background: rgba(255, 255, 255, 0.03);
 	}
 	.stat-tab.active {
 		color: var(--gold-bright);
 		border-bottom-color: var(--gold);
+		background: rgba(212, 168, 83, 0.06);
 	}
 	.stat-tab-count {
 		background: #282c34;
@@ -828,10 +916,15 @@
 	.metric-card {
 		background: var(--panel);
 		border: 1px solid var(--border);
-		border-radius: 6px;
-		padding: 9px 11px;
+		border-radius: 8px;
+		padding: 11px 13px;
 		min-width: 0;
 		overflow: hidden;
+		transition: border-color 0.12s ease, background 0.12s ease;
+	}
+	.metric-card:hover {
+		border-color: var(--border-strong);
+		background: var(--panel-alt);
 	}
 	.metric-label {
 		font-size: 10px;
@@ -904,6 +997,224 @@
 		color: var(--gold-bright);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* ── Save list status dot ────────────────────────────────────────────── */
+	.save-dot {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--green);
+		margin-right: 7px;
+		vertical-align: middle;
+		box-shadow: 0 0 0 2px rgba(105, 184, 100, 0.18);
+		flex-shrink: 0;
+	}
+	.save-dot.warn {
+		background: var(--warn);
+		box-shadow: 0 0 0 2px rgba(229, 169, 60, 0.18);
+	}
+
+	/* ── Banners (integrity errors) ──────────────────────────────────────── */
+	.banner {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: 8px;
+		margin-bottom: 14px;
+		border: 1px solid var(--border);
+	}
+	.banner-danger {
+		background: rgba(226, 88, 77, 0.08);
+		border-color: rgba(226, 88, 77, 0.45);
+	}
+	.banner-icon {
+		color: var(--danger);
+		font-size: 14px;
+		line-height: 1.2;
+		flex-shrink: 0;
+	}
+	.banner-title {
+		font-size: 12px;
+		font-weight: 700;
+		color: var(--danger);
+	}
+	.banner-text {
+		font-size: 11px;
+		color: var(--text);
+		margin-top: 2px;
+		word-break: break-word;
+	}
+
+	/* ── Missing items card ──────────────────────────────────────────────── */
+	.missing-card {
+		background: var(--panel);
+		border: 1px solid rgba(226, 88, 77, 0.4);
+		border-radius: 8px;
+		padding: 12px 14px;
+		margin-bottom: 14px;
+	}
+	.missing-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+		padding-bottom: 10px;
+		border-bottom: 1px solid var(--border);
+	}
+	.missing-head-main {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+	.missing-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		color: var(--danger);
+		font-size: 11px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.6px;
+	}
+	.missing-title-icon {
+		font-size: 12px;
+	}
+	.missing-sub {
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.missing-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-top: 10px;
+		max-height: 260px;
+		overflow-y: auto;
+	}
+	.missing-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 6px 10px;
+		background: var(--panel-alt);
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		transition: border-color 0.12s ease;
+	}
+	.missing-row:hover {
+		border-color: var(--border-strong);
+	}
+	.missing-id-wrap {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+	.missing-id {
+		font-family: var(--mono);
+		font-size: 12px;
+		color: var(--text);
+	}
+	.missing-row-actions {
+		display: flex;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+	.row-action {
+		background: var(--panel-elev);
+		border: 1px solid var(--border-strong);
+		color: var(--muted);
+		border-radius: 4px;
+		padding: 3px 9px;
+		font-size: 11px;
+		font-weight: 600;
+		cursor: pointer;
+		transition: all 0.12s ease;
+	}
+	.row-action:hover {
+		border-color: var(--gold);
+		color: var(--gold-bright);
+	}
+	.missing-hint {
+		margin-top: 10px;
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.sc-progress {
+		margin-top: 10px;
+		padding-top: 10px;
+		border-top: 1px solid var(--border);
+	}
+	.sc-error {
+		font-size: 11px;
+		color: var(--danger);
+		margin-bottom: 6px;
+		word-break: break-word;
+	}
+	.sc-bar {
+		height: 8px;
+		border-radius: 4px;
+		background: #0f1114;
+		border: 1px solid var(--border);
+		overflow: hidden;
+	}
+	.sc-bar.indeterminate {
+		position: relative;
+	}
+	.sc-bar.indeterminate .sc-fill {
+		width: 35% !important;
+		animation: sc-slide 1.1s ease-in-out infinite;
+	}
+	@keyframes sc-slide {
+		0% { transform: translateX(-110%); }
+		100% { transform: translateX(320%); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sc-bar.indeterminate .sc-fill { animation: none; width: 100% !important; opacity: 0.5; }
+	}
+	.sc-output {
+		margin-top: 5px;
+		font-family: var(--mono);
+		font-size: 10px;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sc-bytes {
+		margin-top: 2px;
+		font-size: 10px;
+		color: var(--gold);
+		font-variant-numeric: tabular-nums;
+	}
+	.missing-row.downloaded {
+		border-color: rgba(105, 184, 100, 0.4);
+		background: rgba(105, 184, 100, 0.06);
+	}
+	.sc-fill {
+		height: 100%;
+		background: linear-gradient(90deg, var(--gold) 0%, var(--gold-bright) 100%);
+		transition: width 0.3s ease;
+	}
+	.sc-line {
+		margin-top: 5px;
+		font-size: 11px;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* Unify the shared PanelCard look with the rest of the inspector. */
+	:global(.control-card) {
+		border-radius: 8px;
+		padding: 14px;
 	}
 
 	/* ── Batch download actions (missing items) ──────────────────────────── */
@@ -1093,23 +1404,29 @@
 		color: var(--gold-bright);
 		text-decoration: underline;
 	}
+	.ws-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
 	.ws-group-head {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		width: 100%;
-		height: calc(100% - 4px);
-		margin-top: 2px;
+		padding: 8px 11px;
 		background: var(--panel-alt);
 		border: 1px solid var(--border);
 		border-radius: 5px;
 		color: var(--text);
 		font-size: 12px;
 		font-weight: 700;
-		padding: 0 11px;
 		cursor: pointer;
 		text-align: left;
 		transition: border-color 0.12s ease, background 0.12s ease;
+	}
+	.ws-group-head + .ws-group-head {
+		margin-top: 4px;
 	}
 	.ws-group-head:hover {
 		border-color: var(--gold);
@@ -1142,9 +1459,7 @@
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		height: calc(100% - 4px);
-		margin-top: 2px;
-		padding: 0 10px;
+		padding: 8px 10px;
 		background: var(--panel);
 		border: 1px solid var(--border);
 		border-radius: 6px;

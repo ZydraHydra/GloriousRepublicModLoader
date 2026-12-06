@@ -342,7 +342,17 @@
 		"openingAll": "Opening {count} page(s)…",
 		"confirmBatch": "Subscribe to {count} items?",
 		"confirm": "Confirm",
-		"cancel": "Cancel"
+		"cancel": "Cancel",
+		"missingItemsHint": "These items aren't installed — subscribe to restore save integrity.",
+		"steamcmdDownload": "Download with SteamCMD",
+		"steamcmdNotFound": "SteamCMD not found — set its path in Settings.",
+		"steamcmdProgress": "Downloading {completed}/{total} — {current}",
+		"steamcmdDone": "SteamCMD finished: {ok}/{total} installed",
+		"steamcmdFailed": "SteamCMD error: {error}",
+		"mapBadge": "Map",
+		"steamcmdDownloading": "Downloading {id} · {time}",
+		"steamcmdBytes": "{size} downloaded",
+		"downloadedBadge": "Downloaded"
 	},
 	"diagnostics": {
 		"title": "Диагностика на изпълнимия файл и средата",
@@ -473,7 +483,19 @@
 		"mcpCopyConfigBtn": "Copy Client Config",
 		"mcpCopiedStatus": "Copied MCP client config JSON to clipboard.",
 		"profileHooksLabel": "Always Profile Hooks (TSC Telemetry)",
-		"profileHooksTip": "Keep per-hook TSC timing active even when the in-game <code>F9</code> overlay is closed (<code>profile_hooks</code> in <code>grml.ini</code>, or pass <code>--profile-hooks</code>). When off, per-hook overhead is &lt;1 ns/call unless <code>F9</code> is open or a frame spike triggers auto-capture."
+		"profileHooksTip": "Keep per-hook TSC timing active even when the in-game <code>F9</code> overlay is closed (<code>profile_hooks</code> in <code>grml.ini</code>, or pass <code>--profile-hooks</code>). When off, per-hook overhead is &lt;1 ns/call unless <code>F9</code> is open or a frame spike triggers auto-capture.",
+		"sectionSteamcmd": "SteamCMD",
+		"steamcmdLabel": "SteamCMD Executable",
+		"steamcmdFound": "Found",
+		"steamcmdNotFound": "Not Found",
+		"steamcmdTip": "Optional. If <code>steamcmd.exe</code> is installed, the Save Inspector can batch-download missing Workshop items. We reuse your existing SteamCMD login if you've signed in there (stored in its <code>config\\loginusers.vdf</code>), otherwise anonymous. Leave blank to auto-detect.",
+		"steamcmdCachedUser": "Using cached SteamCMD login: <code>{user}</code>",
+		"steamcmdDestLabel": "Download Destination",
+		"steamcmdDestTip": "Where SteamCMD downloads are placed. Defaults to the game's <code>media_overrides</code> folder (next to <code>media_soviet</code>) and the downloaded packs are auto-enabled in the Media VFS (<code>steamcmd_dest_path</code> in <code>grml.ini</code>).",
+		"steamcmdCleanupBtn": "Remove downloaded items",
+		"steamcmdCleanupConfirm": "Remove {count} downloaded item(s) from {dest}?",
+		"steamcmdCleanupDone": "Removed {count} downloaded item(s).",
+		"steamcmdCleanupNone": "No downloaded items were found in the log."
 	},
 	"backupModal": {
 		"title": "Backing Up Savegames",

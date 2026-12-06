@@ -286,6 +286,7 @@ export interface SaveEntry {
 	population?: number;
 	avgLifespan?: number;
 	originalMapName?: string;
+	mapWorkshopId?: string;
 	stats?: SaveStats;
 	errors?: string[];
 	referencedWorkshopIds: string[];
@@ -355,6 +356,33 @@ class AppStore {
 	chkAutoBackupSaves = $state(true);
 	maxSaveBackups = $state(3);
 	saveBackupPath = $state('');
+	steamcmdPath = $state('');
+	steamcmdDestPath = $state('');
+	chkSteamcmd = $state(false);
+	chkSteamcmdDest = $state(false);
+	steamcmdStatus = $state<{
+		installed: boolean;
+		enabled: boolean;
+		destEnabled: boolean;
+		path: string;
+		source: string;
+		cachedUser: string;
+		destPath: string;
+		destSource: string;
+	} | null>(null);
+	// SteamCMD batch-download job (persists across view switches).
+	steamcmdJobId = $state<string | null>(null);
+	steamcmdActive = $state(false);
+	steamcmdCompleted = $state(0);
+	steamcmdTotal = $state(0);
+	steamcmdCurrent = $state('');
+	steamcmdResults = $state<{ id: string; ok: boolean; error: string }[]>([]);
+	steamcmdError = $state('');
+	steamcmdCurrentOutput = $state('');
+	steamcmdElapsedMs = $state(0);
+	steamcmdCurrentBytes = $state(0);
+	steamcmdIndeterminate = $state(false);
+	private steamcmdPollTimer: ReturnType<typeof setInterval> | null = null;
 	overlayHotkey = $state('F9');
 	chkDevMode = $state(false);
 	chkLoadingScreenHoldMenu = $state(false);
@@ -535,6 +563,10 @@ class AppStore {
 		const parsedMaxBackups = Number.parseInt(gen.max_save_backups ?? '3', 10);
 		this.maxSaveBackups = Number.isFinite(parsedMaxBackups) && parsedMaxBackups >= 1 ? parsedMaxBackups : 3;
 		this.saveBackupPath = gen.save_backup_path ?? '';
+		this.steamcmdPath = gen.steamcmd_path ?? '';
+		this.steamcmdDestPath = gen.steamcmd_dest_path ?? '';
+		this.chkSteamcmd = gen.steamcmd_enabled === '1';
+		this.chkSteamcmdDest = gen.steamcmd_dest_enabled === '1';
 		this.overlayHotkey = (gen.overlay_hotkey || 'F9').trim() || 'F9';
 		this.chkDevMode = gen.dev_mode === '1';
 		this.chkLoadingScreenHoldMenu = gen.loading_screen_hold_menu === '1';
@@ -601,6 +633,146 @@ class AppStore {
 			this.mcpLiveUrl = info.mcpUrl ?? '';
 		} catch {
 			// Ignore transient error
+		}
+	}
+
+	async fetchSteamCmdStatus() {
+		try {
+			const resp = await fetch('/api/steamcmd-status');
+			if (!resp.ok) return;
+			const info = await resp.json();
+			this.steamcmdStatus = {
+				installed: !!info.installed,
+				enabled: !!info.enabled,
+				destEnabled: !!info.destEnabled,
+				path: info.path ?? '',
+				source: info.source ?? 'none',
+				cachedUser: info.cachedUser ?? '',
+				destPath: info.destPath ?? '',
+				destSource: info.destSource ?? 'none'
+			};
+			// Prefill the setting with the auto-resolved path when unset.
+			if (!this.steamcmdPath.trim() && info.path) {
+				this.steamcmdPath = info.path;
+			}
+			if (!this.steamcmdDestPath.trim() && info.destPath) {
+				this.steamcmdDestPath = info.destPath;
+			}
+		} catch {
+			// Ignore transient error
+		}
+	}
+
+	// ---- SteamCMD batch download (survives view switches) ----------------------
+	async startSteamCmdDownload(ids: string[]) {
+		if (!ids.length || this.steamcmdActive) return;
+		this.steamcmdError = '';
+		this.steamcmdResults = [];
+		this.steamcmdCompleted = 0;
+		this.steamcmdTotal = ids.length;
+		this.steamcmdCurrent = '';
+		this.steamcmdCurrentOutput = '';
+		this.steamcmdElapsedMs = 0;
+		this.steamcmdCurrentBytes = 0;
+		this.steamcmdIndeterminate = true;
+		this.steamcmdActive = true;
+		this.setStatus(t('saves.steamcmdProgress', { completed: 0, total: ids.length, current: '' }));
+		try {
+			const resp = await fetch('/api/steamcmd-download', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ ids })
+			});
+			const data = await resp.json();
+			if (!data.ok) {
+				this.steamcmdError = data.error || 'failed';
+				this.steamcmdActive = false;
+				return;
+			}
+			this.steamcmdJobId = data.jobId;
+			try {
+				localStorage.setItem('grml.steamcmdJob', data.jobId);
+			} catch {
+				// ignore storage errors
+			}
+			this.pollSteamCmd();
+		} catch (e) {
+			this.steamcmdError = (e as Error).message;
+			this.steamcmdActive = false;
+		}
+	}
+
+	private pollSteamCmd() {
+		if (this.steamcmdPollTimer) return;
+		this.steamcmdPollTimer = setInterval(() => {
+			void this.pollSteamCmdOnce();
+		}, 1000);
+	}
+
+	private async pollSteamCmdOnce() {
+		if (!this.steamcmdJobId || !this.steamcmdActive) return;
+		try {
+			const resp = await fetch(`/api/steamcmd-job?id=${encodeURIComponent(this.steamcmdJobId)}`);
+			const data = await resp.json();
+			if (!data.ok) {
+				// Job no longer exists (e.g. app restarted): stop and clean up.
+				this.stopSteamCmdPoll();
+				this.steamcmdActive = false;
+				try {
+					localStorage.removeItem('grml.steamcmdJob');
+				} catch {
+					// ignore storage errors
+				}
+				return;
+			}
+			this.steamcmdActive = !!data.active;
+			this.steamcmdCompleted = data.completed ?? 0;
+			this.steamcmdTotal = data.total ?? 0;
+			this.steamcmdCurrent = data.currentId ?? '';
+			this.steamcmdCurrentOutput = data.currentOutput ?? '';
+			this.steamcmdElapsedMs = data.elapsedMs ?? 0;
+			this.steamcmdCurrentBytes = data.currentBytes ?? 0;
+			this.steamcmdIndeterminate = !!data.indeterminate;
+			this.steamcmdResults = data.results ?? [];
+			if (!this.steamcmdActive) {
+				this.stopSteamCmdPoll();
+				try {
+					localStorage.removeItem('grml.steamcmdJob');
+				} catch {
+					// ignore storage errors
+				}
+				const okCount = this.steamcmdResults.filter((r) => r.ok).length;
+				this.setStatus(t('saves.steamcmdDone', { ok: okCount, total: this.steamcmdTotal }));
+				if (this.savesData !== null) await this.fetchSaves();
+			}
+		} catch {
+			// ignore transient poll errors
+		}
+	}
+
+	private stopSteamCmdPoll() {
+		if (this.steamcmdPollTimer) {
+			clearInterval(this.steamcmdPollTimer);
+			this.steamcmdPollTimer = null;
+		}
+	}
+
+	/** Reattaches to an in-flight job (e.g. after a view switch or app restart). */
+	resumeSteamCmd() {
+		if (this.steamcmdActive && this.steamcmdJobId) {
+			this.pollSteamCmd();
+			return;
+		}
+		let saved: string | null = null;
+		try {
+			saved = localStorage.getItem('grml.steamcmdJob');
+		} catch {
+			saved = null;
+		}
+		if (saved) {
+			this.steamcmdJobId = saved;
+			this.steamcmdActive = true;
+			this.pollSteamCmd();
 		}
 	}
 
@@ -681,6 +853,10 @@ class AppStore {
 			auto_backup_saves: this.chkAutoBackupSaves ? '1' : '0',
 			max_save_backups: String(Math.max(1, Math.min(50, Math.round(Number(this.maxSaveBackups) || 3)))),
 			save_backup_path: this.saveBackupPath.trim(),
+			steamcmd_path: this.steamcmdPath.trim(),
+			steamcmd_enabled: this.chkSteamcmd ? '1' : '0',
+			steamcmd_dest_path: this.steamcmdDestPath.trim(),
+			steamcmd_dest_enabled: this.chkSteamcmdDest ? '1' : '0',
 			scan_workshop: this.chkWorkshop ? '1' : '0',
 			scan_workshop_wip: this.chkWip ? '1' : '0',
 			overlay_hotkey: this.overlayHotkey || 'F9',

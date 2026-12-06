@@ -1,11 +1,13 @@
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "launcher/http_server.hpp"
 #include "launcher/launcher_api.hpp"
+#include "launcher/launcher_log.hpp"
 #include "launcher/mcp_server.hpp"
 #include "common/ini_util.hpp"
 #include "common/json_min.hpp"
 #include "common/offset_resolver.hpp"
 #include "common/pe_scanner.hpp"
+#include "common/vfs_index.hpp"
 #include "common/zip_reader.hpp"
 #include "embedded_grml_offsets.hpp"
 #include "embedded_ui_assets.hpp"
@@ -23,15 +25,18 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <regex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace grml::http_server {
@@ -164,6 +169,12 @@ std::string buildLogsListJson(const std::filesystem::path& dataDir)
         add("grml.log", ec ? 0 : static_cast<uint64_t>(sz), true);
     }
 
+    const auto launcherLogPath = dataDir / L"grml_launcher.log";
+    if (std::filesystem::exists(launcherLogPath, ec)) {
+        const auto sz = std::filesystem::file_size(launcherLogPath, ec);
+        add("grml_launcher.log", ec ? 0 : static_cast<uint64_t>(sz), true);
+    }
+
     const auto logsDir = dataDir / L"logs";
     if (std::filesystem::is_directory(logsDir, ec)) {
         std::vector<std::pair<std::string, uint64_t>> files;
@@ -190,6 +201,8 @@ std::string readLogFileJson(const std::filesystem::path& dataDir, const std::str
     std::filesystem::path p;
     if (name == "grml.log") {
         p = dataDir / L"grml.log";
+    } else if (name == "grml_launcher.log") {
+        p = dataDir / L"grml_launcher.log";
     } else {
         std::string base = name;
         const auto slash = base.find_last_of("/\\");
@@ -1067,6 +1080,534 @@ void writeMcpDiscoveryFile(const std::filesystem::path& dataDir, uint16_t port, 
     grml::writeFileBytesW(mcpJsonPath, json);
 }
 
+// ============================================================================
+// SteamCMD batch download service
+// ============================================================================
+// Reuses an existing SteamCMD install (and its cached login, if any) to
+// download Workshop items for app 784150 into the game's workshop folder.
+// Runs as a single background job at a time; the UI polls for progress.
+// ============================================================================
+
+struct SteamCmdResult {
+    std::string id;
+    bool        ok{false};
+    std::string error;
+};
+
+struct SteamCmdJob {
+    std::atomic<bool>       active{false};
+    std::atomic<int>        completed{0};
+    std::atomic<int>        total{0};
+    std::string             currentId;
+    uint64_t                currentStartedMs{0};
+    std::vector<SteamCmdResult> results;
+    std::mutex              m;
+};
+
+std::unordered_map<std::string, std::shared_ptr<SteamCmdJob>> g_steamJobs;
+std::mutex                                                    g_steamJobsMutex;
+std::atomic<uint64_t>                                         g_steamJobSeq{0};
+
+bool pathExists(const std::filesystem::path& p)
+{
+    std::error_code ec;
+    return std::filesystem::exists(p, ec) && !ec;
+}
+
+bool isNonEmptyDir(const std::filesystem::path& p)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_directory(p, ec) || ec) return false;
+    auto it = std::filesystem::directory_iterator(p, ec);
+    return !ec && it != std::filesystem::directory_iterator{};
+}
+
+// Best-effort recursive size of a directory (0 if missing). Bounded to avoid
+// pathological trees.
+uint64_t dirSizeBytes(const std::filesystem::path& p)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_directory(p, ec) || ec) return 0;
+    uint64_t total = 0;
+    std::filesystem::recursive_directory_iterator it(p, ec), end;
+    while (!ec && it != end) {
+        const auto& e = *it;
+        if (e.is_regular_file(ec)) total += static_cast<uint64_t>(e.file_size(ec));
+        it.increment(ec);
+        if (total > (64ull << 20)) break;  // cap ~64 MB scanned
+    }
+    return total;
+}
+
+// Resolve the SteamCMD executable: explicit setting first, then PATH, then
+// common install locations. Returns empty if not found.
+std::filesystem::path findSteamCmdExe(const std::filesystem::path& settingPath)
+{
+    if (!settingPath.empty() && pathExists(settingPath)) return settingPath;
+
+    // Search PATH for steamcmd.exe.
+    const char* pathEnv = std::getenv("PATH");
+    if (pathEnv) {
+        std::string_view paths(pathEnv);
+        size_t start = 0;
+        while (start <= paths.size()) {
+            size_t end = paths.find(';', start);
+            if (end == std::string_view::npos) end = paths.size();
+            std::string_view dir = paths.substr(start, end - start);
+            if (!dir.empty()) {
+                std::error_code ec;
+                std::filesystem::path cand = std::filesystem::path(std::string(dir)) / L"steamcmd.exe";
+                if (std::filesystem::is_regular_file(cand, ec)) return cand;
+            }
+            if (end == paths.size()) break;
+            start = end + 1;
+        }
+    }
+
+    const wchar_t* common[] = {
+        L"C:\\steamcmd\\steamcmd.exe",
+        L"C:\\Program Files (x86)\\steamcmd\\steamcmd.exe",
+        L"C:\\Program Files\\steamcmd\\steamcmd.exe",
+        L"C:\\SteamCMD\\steamcmd.exe",
+    };
+    for (const wchar_t* c : common) {
+        std::error_code ec;
+        std::filesystem::path cand(c);
+        if (std::filesystem::is_regular_file(cand, ec)) return cand;
+    }
+    return {};
+}
+
+// Reads the most-recent cached login account from <steamcmd>\config\loginusers.vdf.
+std::string readCachedLoginUser(const std::filesystem::path& steamCmdExe)
+{
+    const std::filesystem::path vdf = steamCmdExe.parent_path() / L"config" / L"loginusers.vdf";
+    std::string raw;
+    if (!grml::readFileBytesW(vdf, raw)) return {};
+
+    auto quotedAfter = [](const std::string& line, std::string_view key) -> std::string {
+        const size_t k = line.find(key);
+        if (k == std::string::npos) return {};
+        const size_t q1 = line.find('"', k + key.size());
+        if (q1 == std::string::npos) return {};
+        const size_t q2 = line.find('"', q1 + 1);
+        if (q2 == std::string::npos) return {};
+        return line.substr(q1 + 1, q2 - q1 - 1);
+    };
+
+    std::string curAccount;
+    std::string recentAccount;
+    size_t pos = 0;
+    while (pos <= raw.size()) {
+        size_t e = raw.find('\n', pos);
+        if (e == std::string::npos) e = raw.size();
+        const std::string line = raw.substr(pos, e - pos);
+        pos = e + 1;
+        if (line.find("AccountName") != std::string::npos) {
+            const std::string a = quotedAfter(line, "AccountName");
+            if (!a.empty()) curAccount = a;
+        } else if (line.find("MostRecent") != std::string::npos) {
+            const std::string v = quotedAfter(line, "MostRecent");
+            if (v == "1" && !curAccount.empty()) recentAccount = curAccount;
+        }
+    }
+    return recentAccount;
+}
+
+// Resolves where SteamCMD downloads should be placed: the configured
+// steamcmd_dest_path (only when steamcmd_dest_enabled=1), otherwise the game's
+// media_soviet\workshop_wip folder (native local Workshop content). Returns the
+// path and a source tag.
+std::pair<std::filesystem::path, std::string> resolveSteamCmdDest()
+{
+    grml::IniFile cfg;
+    cfg.loadFromFile(grml::getAppDataDir(g_loaderDir) / L"grml.ini");
+    const bool enabled = cfg.getBool("general", "steamcmd_dest_enabled", false);
+    const std::string setting = enabled ? cfg.getString("general", "steamcmd_dest_path", "") : "";
+    if (!setting.empty()) {
+        const std::filesystem::path p = grml::utf8ToWide(setting);
+        if (pathExists(p)) return {p, "setting"};
+    }
+    const grml::EffectiveGamePaths eff = grml::resolveEffectiveGamePaths(g_cachedGameDir, cfg);
+    if (!eff.workshopWipRoot.empty()) return {eff.workshopWipRoot, "default"};
+    if (!eff.overridesRoot.empty()) return {eff.overridesRoot, "default"};
+    return {std::filesystem::path{}, "none"};
+}
+
+// Resolves the SteamCMD executable, honouring steamcmd_enabled (off → auto).
+std::pair<std::filesystem::path, std::string> resolveSteamCmdExe()
+{
+    grml::IniFile cfg;
+    cfg.loadFromFile(grml::getAppDataDir(g_loaderDir) / L"grml.ini");
+    const bool enabled = cfg.getBool("general", "steamcmd_enabled", false);
+    const std::string setting = enabled ? cfg.getString("general", "steamcmd_path", "") : "";
+    const std::filesystem::path settingPath = setting.empty() ? std::filesystem::path{} : std::filesystem::path(grml::utf8ToWide(setting));
+    const std::filesystem::path exe = findSteamCmdExe(settingPath);
+    const std::string source = exe.empty() ? "none"
+        : ((!settingPath.empty() && pathExists(settingPath)) ? "setting" : "auto");
+    return {exe, source};
+}
+
+// Reads the bare [EnabledFiles] keys from grml_vfs.ini (one path per line).
+std::vector<std::string> readEnabledFilesSection(const std::filesystem::path& iniPath)
+{
+    std::vector<std::string> keys;
+    std::string raw;
+    if (!grml::readFileBytesW(iniPath, raw)) return keys;
+    bool inSection = false;
+    size_t pos = 0;
+    while (pos <= raw.size()) {
+        size_t e = raw.find('\n', pos);
+        if (e == std::string::npos) e = raw.size();
+        std::string line = raw.substr(pos, e - pos);
+        pos = e + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        if (line.empty()) continue;
+        if (line[0] == '[') {
+            inSection = (line.rfind("[EnabledFiles]", 0) == 0);
+            continue;
+        }
+        if (inSection) keys.push_back(line);
+    }
+    return keys;
+}
+
+// Enables the given "local:<id>" packs (and their files, in per-file mode) and
+// triggers a background VFS rebuild so the game loads them.
+void enableVfsPacks(const std::vector<std::string>& packIds)
+{
+    if (packIds.empty()) return;
+    const std::filesystem::path loaderDir = g_loaderDir;
+    const std::filesystem::path iniPath   = loaderDir / L"grml_vfs.ini";
+
+    const std::vector<std::string> existingFiles = readEnabledFilesSection(iniPath);
+    const bool perFileMode = !existingFiles.empty();
+
+    // Discover packs (no zip extraction) so we can see the new packs' files.
+    grml::vfs::VfsIndex::get().build(loaderDir, g_cachedGameDir, false, {}, {});
+
+    std::vector<std::string> orderedIds;
+    std::unordered_map<std::string, bool> enabledMap;
+    std::unordered_set<std::string> enabledFiles(existingFiles.begin(), existingFiles.end());
+    const bool globalEnabled = grml::vfs::VfsIndex::get().isEnabled();
+
+    for (const auto& p : grml::vfs::VfsIndex::get().packs()) {
+        orderedIds.push_back(p.id);
+        bool on = p.enabled;
+        for (const auto& want : packIds) {
+            if (p.id == want) {
+                on = true;
+                if (perFileMode) {
+                    for (const auto& f : p.files) enabledFiles.insert(f.key);
+                }
+            }
+        }
+        enabledMap[p.id] = on;
+    }
+
+    grml::vfs::VfsIndex::saveConfig(loaderDir, globalEnabled, orderedIds, enabledMap, enabledFiles);
+    grml::launcher_api::rebuildVfs(loaderDir, {});
+    grml::launcher_log::info("vfs: auto-enabled packs=" + std::to_string(packIds.size()) +
+                             (perFileMode ? " (per-file)" : " (legacy)"));
+}
+
+// Parses grml_launcher.log for successfully downloaded IDs ("steamcmd: id=<id> ok").
+std::vector<std::string> parseDownloadedIds(const std::filesystem::path& dataDir)
+{
+    std::vector<std::string> ids;
+    std::string raw;
+    if (!grml::readFileBytesW(dataDir / L"grml_launcher.log", raw)) return ids;
+    std::set<std::string> seen;
+    size_t pos = 0;
+    while (pos < raw.size()) {
+        const size_t eol = raw.find('\n', pos);
+        const std::string line = raw.substr(pos, (eol == std::string::npos ? raw.size() : eol) - pos);
+        pos = (eol == std::string::npos) ? raw.size() : eol + 1;
+        const size_t k = line.find("steamcmd: id=");
+        if (k == std::string::npos) continue;
+        const size_t s = k + 13;
+        size_t e = s;
+        while (e < line.size() && line[e] >= '0' && line[e] <= '9') ++e;
+        if (e == s) continue;
+        const std::string id = line.substr(s, e - s);
+        // Must be an "ok" line (not failed/warn).
+        if (line.find(" ok") == std::string::npos) continue;
+        if (seen.insert(id).second) ids.push_back(id);
+    }
+    return ids;
+}
+
+// Deletes the given downloaded item folders and prunes them from the VFS config.
+std::vector<std::string> cleanupDownloaded(const std::filesystem::path& loaderDir,
+                                           const std::vector<std::string>& ids)
+{
+    std::vector<std::string> removed;
+    if (ids.empty()) return removed;
+    const auto destPair = resolveSteamCmdDest();
+    const std::filesystem::path dest = destPair.first;
+    const std::filesystem::path iniPath = loaderDir / L"grml_vfs.ini";
+    const std::vector<std::string> existingFiles = readEnabledFilesSection(iniPath);
+    const bool perFileMode = !existingFiles.empty();
+
+    // Snapshot current VFS state before deleting.
+    grml::vfs::VfsIndex::get().build(loaderDir, g_cachedGameDir, false, {}, {});
+    const bool globalEnabled = grml::vfs::VfsIndex::get().isEnabled();
+
+    std::vector<std::string> orderedIds;
+    std::unordered_map<std::string, bool> enabledMap;
+    std::unordered_set<std::string> enabledFiles(existingFiles.begin(), existingFiles.end());
+
+    for (const auto& p : grml::vfs::VfsIndex::get().packs()) {
+        bool isRemoved = false;
+        for (const auto& id : ids) if (p.id == "local:" + id) isRemoved = true;
+        if (isRemoved) {
+            if (perFileMode) {
+                for (const auto& f : p.files) {
+                    enabledFiles.erase(f.key);
+                    enabledFiles.erase(f.origin);
+                }
+            }
+            continue;  // drop from order/enabled
+        }
+        orderedIds.push_back(p.id);
+        enabledMap[p.id] = p.enabled;
+    }
+
+    // Delete the folders.
+    for (const auto& id : ids) {
+        if (dest.empty()) break;
+        std::error_code ec;
+        const std::filesystem::path target = dest / grml::utf8ToWide(id);
+        if (std::filesystem::is_directory(target, ec)) {
+            const auto n = std::filesystem::remove_all(target, ec);
+            if (!ec) {
+                removed.push_back(id);
+                grml::launcher_log::info("cleanup: removed id=" + id + " files=" + std::to_string(n) +
+                                         " from " + grml::wideToUtf8(dest.wstring()));
+            } else {
+                grml::launcher_log::warn("cleanup: id=" + id + " remove failed: " + ec.message());
+            }
+        }
+    }
+
+    grml::vfs::VfsIndex::saveConfig(loaderDir, globalEnabled, orderedIds, enabledMap, enabledFiles);
+    grml::launcher_api::rebuildVfs(loaderDir, {});
+    grml::launcher_log::info("cleanup: done removed=" + std::to_string(removed.size()) + "/" +
+                             std::to_string(ids.size()));
+    return removed;
+}
+
+// Runs one workshop_download_item and copies the result into workshopRoot.
+bool runSteamCmdItem(const std::filesystem::path& steamCmdExe,
+                     const std::string& loginUser,
+                     const std::string& id,
+                     const std::filesystem::path& stagingDir,
+                     const std::filesystem::path& workshopRoot,
+                     std::string& errOut)
+{
+    std::error_code ec;
+    // SteamCMD always downloads Workshop content into its OWN steamapps folder.
+    const std::filesystem::path contentDir = steamCmdExe.parent_path() / L"steamapps" / L"workshop" / L"content" / L"784150";
+    const std::filesystem::path itemSrc    = contentDir / grml::utf8ToWide(id);
+    // Fallback (in case a build honours force_install_dir into the staging dir).
+    const std::filesystem::path itemSrcAlt = stagingDir / L"steamapps" / L"workshop" / L"content" / L"784150" / grml::utf8ToWide(id);
+    const std::filesystem::path logPath    = stagingDir / (L"steamcmd_" + grml::utf8ToWide(id) + L".log");
+
+    HANDLE hLog = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hLog == INVALID_HANDLE_VALUE) hLog = nullptr;
+    HANDLE hNul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+    const std::wstring user = loginUser.empty() ? L"anonymous" : grml::utf8ToWide(loginUser);
+    const std::wstring cmd = L"\"" + steamCmdExe.wstring() + L"\" +login " + user +
+                             L" +workshop_download_item 784150 " + grml::utf8ToWide(id) + L" +quit";
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = hLog ? hLog : nullptr;
+    si.hStdError  = hLog ? hLog : nullptr;
+    si.hStdInput  = hNul;
+
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
+    cmdBuf.push_back(L'\0');
+
+    grml::launcher_log::info("steamcmd: id=" + id + " login=" + (loginUser.empty() ? "anonymous" : loginUser) +
+                             " exe=" + grml::wideToUtf8(steamCmdExe.wstring()));
+
+    BOOL ok = CreateProcessW(steamCmdExe.c_str(), cmdBuf.data(), nullptr, nullptr, TRUE,
+                             CREATE_NO_WINDOW, nullptr, steamCmdExe.parent_path().wstring().c_str(), &si, &pi);
+    if (hNul) CloseHandle(hNul);
+    if (!ok) {
+        if (hLog) CloseHandle(hLog);
+        errOut = "CreateProcessW failed";
+        grml::launcher_log::error("steamcmd: id=" + id + " CreateProcessW failed");
+        return false;
+    }
+
+    constexpr DWORD kTimeoutMs = 15u * 60u * 1000u;
+    const DWORD wr = WaitForSingleObject(pi.hProcess, kTimeoutMs);
+    const bool timedOut = (wr == WAIT_TIMEOUT);
+    DWORD exitCode = 1;
+    if (!timedOut) GetExitCodeProcess(pi.hProcess, &exitCode);
+    else TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    if (hLog) CloseHandle(hLog);
+
+    // Tail of the captured SteamCMD output, for diagnostics.
+    std::string outTail;
+    {
+        std::string raw;
+        if (grml::readFileBytesW(logPath, raw)) {
+            const size_t n = std::min<size_t>(raw.size(), 400);
+            outTail = raw.substr(raw.size() - n);
+        }
+    }
+    auto lastLine = [&]() -> std::string {
+        std::string s = outTail;
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+        const size_t p = s.find_last_of('\n');
+        return p == std::string::npos ? s : s.substr(p + 1);
+    };
+
+    if (timedOut) {
+        errOut = "timed out";
+        grml::launcher_log::warn("steamcmd: id=" + id + " timed out");
+        return false;
+    }
+
+    const std::filesystem::path src = isNonEmptyDir(itemSrc) ? itemSrc
+                                      : (isNonEmptyDir(itemSrcAlt) ? itemSrcAlt : std::filesystem::path{});
+    if (src.empty()) {
+        errOut = (exitCode != 0) ? "steamcmd exit " + std::to_string(exitCode)
+                                 : "no content downloaded";
+        if (!outTail.empty()) errOut += " — " + lastLine();
+        grml::launcher_log::warn("steamcmd: id=" + id + " failed: " + errOut);
+        return false;
+    }
+
+    // Copy the downloaded item into the game's workshop folder.
+    const std::filesystem::path itemDst = workshopRoot / grml::utf8ToWide(id);
+    std::filesystem::create_directories(workshopRoot, ec);
+    ec.clear();
+    std::filesystem::copy(src, itemDst,
+                          std::filesystem::copy_options::recursive |
+                              std::filesystem::copy_options::overwrite_existing,
+                          ec);
+    if (ec) {
+        errOut = "copy failed";
+        grml::launcher_log::error("steamcmd: id=" + id + " copy failed: " + ec.message());
+        return false;
+    }
+    grml::launcher_log::info("steamcmd: id=" + id + " ok (exit " + std::to_string(exitCode) + ") -> " +
+                             grml::wideToUtf8(itemDst.wstring()));
+    return true;
+}
+
+void steamCmdWorker(std::string jobId,
+                    std::vector<std::string> ids,
+                    std::filesystem::path steamCmdExe,
+                    std::string loginUser,
+                    std::filesystem::path stagingDir,
+                    std::filesystem::path destDir,
+                    bool autoEnableVfs)
+{
+    auto jobIt = [&]() -> std::shared_ptr<SteamCmdJob> {
+        std::lock_guard lk(g_steamJobsMutex);
+        const auto it = g_steamJobs.find(jobId);
+        return it == g_steamJobs.end() ? nullptr : it->second;
+    };
+
+    std::error_code ec;
+    std::filesystem::create_directories(stagingDir, ec);
+    std::filesystem::create_directories(destDir, ec);
+
+    grml::launcher_log::info("steamcmd: job " + jobId + " start (" + std::to_string(ids.size()) +
+                             " ids, login=" + (loginUser.empty() ? "anonymous" : loginUser) +
+                             ", dest=" + grml::wideToUtf8(destDir.wstring()) + ")");
+
+    std::vector<std::string> okIds;
+    for (const auto& id : ids) {
+        {
+            auto job = jobIt();
+            std::lock_guard lk(job->m);
+            job->currentId = id;
+            job->currentStartedMs = nowMs();
+        }
+        std::string err;
+        bool ok = runSteamCmdItem(steamCmdExe, loginUser, id, stagingDir, destDir, err);
+        // Retry once with anonymous if a cached account was used and failed.
+        if (!ok && !loginUser.empty()) {
+            ok = runSteamCmdItem(steamCmdExe, std::string{}, id, stagingDir, destDir, err);
+            if (ok) err.clear();
+        }
+        if (ok) okIds.push_back(id);
+        {
+            auto job = jobIt();
+            std::lock_guard lk(job->m);
+            job->results.push_back({id, ok, err});
+            job->completed.fetch_add(1);
+        }
+    }
+
+    // Auto-enable in the VFS only for the media_overrides destination; the game
+    // loads workshop_wip (and other folders) natively.
+    if (autoEnableVfs && !okIds.empty()) {
+        std::vector<std::string> packIds;
+        for (const auto& id : okIds) packIds.push_back("local:" + id);
+        enableVfsPacks(packIds);
+    }
+
+    auto job = jobIt();
+    {
+        std::lock_guard lk(job->m);
+        job->currentId.clear();
+    }
+    job->active.store(false);
+
+    int okCount = 0;
+    {
+        std::lock_guard lk(job->m);
+        for (const auto& r : job->results) if (r.ok) ++okCount;
+    }
+    grml::launcher_log::info("steamcmd: job " + jobId + " done (" + std::to_string(okCount) + "/" +
+                             std::to_string(ids.size()) + " installed)");
+}
+
+std::string steamCmdStatusJson()
+{
+    grml::IniFile cfg;
+    cfg.loadFromFile(grml::getAppDataDir(g_loaderDir) / L"grml.ini");
+    const bool enabled     = cfg.getBool("general", "steamcmd_enabled", false);
+    const bool destEnabled = cfg.getBool("general", "steamcmd_dest_enabled", false);
+
+    const auto exePair = resolveSteamCmdExe();
+    const std::filesystem::path exe = exePair.first;
+    const bool installed = !exe.empty();
+    const std::string resolved = installed ? grml::wideToUtf8(exe.wstring()) : std::string{};
+    const std::string source = exePair.second;
+    const std::string cachedUser = installed ? readCachedLoginUser(exe) : std::string{};
+    const auto destPair = resolveSteamCmdDest();
+    const std::string destPath = destPair.first.empty() ? std::string{} : grml::wideToUtf8(destPair.first.wstring());
+    const std::string destSource = destPair.second;
+
+    std::string out = "{";
+    out += "\"ok\":true,";
+    out += "\"installed\":" + std::string(installed ? "true" : "false") + ",";
+    out += "\"enabled\":" + std::string(enabled ? "true" : "false") + ",";
+    out += "\"destEnabled\":" + std::string(destEnabled ? "true" : "false") + ",";
+    out += "\"path\":\"" + grml::launcher_api::jsonEscape(resolved) + "\",";
+    out += "\"source\":\"" + grml::launcher_api::jsonEscape(source) + "\",";
+    out += "\"cachedUser\":\"" + grml::launcher_api::jsonEscape(cachedUser) + "\",";
+    out += "\"destPath\":\"" + grml::launcher_api::jsonEscape(destPath) + "\",";
+    out += "\"destSource\":\"" + grml::launcher_api::jsonEscape(destSource) + "\"";
+    out += "}";
+    return out;
+}
+
 void handleClient(SOCKET client)
 {
     std::string reqBuf;
@@ -1378,12 +1919,187 @@ void handleClient(SOCKET client)
         } else {
             sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", "{\"ok\":false,\"cancelled\":true}");
         }
+    } else if (method == "GET" && path == "/api/steamcmd-status") {
+        std::lock_guard lock(g_apiMutex);
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", steamCmdStatusJson());
+    } else if (method == "POST" && path == "/api/steamcmd-download") {
+        std::lock_guard lock(g_apiMutex);
+        const auto root = grml::parseJson(body);
+        std::vector<std::string> ids;
+        if (root && root->get("ids") && root->get("ids")->isArray()) {
+            ids = root->get("ids")->asStringArray();
+        }
+        if (ids.empty()) {
+            sendHttpResponse(client, 400, "Bad Request", "application/json", "{\"ok\":false,\"error\":\"No ids\"}");
+            return;
+        }
+        const auto exePair = resolveSteamCmdExe();
+        const std::filesystem::path exe = exePair.first;
+        if (exe.empty()) {
+            grml::launcher_log::warn("steamcmd: download requested but steamcmd.exe not found");
+            sendHttpResponse(client, 400, "Bad Request", "application/json",
+                             "{\"ok\":false,\"error\":\"SteamCMD not found\"}");
+            return;
+        }
+        const auto destPair = resolveSteamCmdDest();
+        const std::filesystem::path destDir = destPair.first;
+        if (destDir.empty()) {
+            grml::launcher_log::warn("steamcmd: download requested but destination folder not resolved");
+            sendHttpResponse(client, 400, "Bad Request", "application/json",
+                             "{\"ok\":false,\"error\":\"Destination folder not resolved\"}");
+            return;
+        }
+        // Only auto-enable in the VFS when downloading into media_overrides.
+        bool autoEnableVfs = false;
+        {
+            grml::IniFile vcfg;
+            vcfg.loadFromFile(dataDir / L"grml.ini");
+            const grml::EffectiveGamePaths eff = grml::resolveEffectiveGamePaths(g_cachedGameDir, vcfg);
+            autoEnableVfs = (!eff.overridesRoot.empty() && destDir == eff.overridesRoot);
+        }
+        // Only one job at a time (SteamCMD is single-instance).
+        {
+            std::lock_guard lk(g_steamJobsMutex);
+            for (const auto& kv : g_steamJobs) {
+                if (kv.second->active.load()) {
+                    sendHttpResponse(client, 409, "Conflict", "application/json",
+                                     "{\"ok\":false,\"error\":\"A download is already running\"}");
+                    return;
+                }
+            }
+        }
+        const std::string jobId = "s" + std::to_string(++g_steamJobSeq);
+        auto job = std::make_shared<SteamCmdJob>();
+        job->total.store(static_cast<int>(ids.size()));
+        job->active.store(true);
+        {
+            std::lock_guard lk(g_steamJobsMutex);
+            g_steamJobs[jobId] = job;
+        }
+        const std::string loginUser = readCachedLoginUser(exe);
+        const std::filesystem::path stagingDir = dataDir / L"steamcmd_stage";
+        std::thread(steamCmdWorker, jobId, ids, exe, loginUser, stagingDir, destDir, autoEnableVfs).detach();
+        sendHttpResponse(client, 200, "OK", "application/json",
+                         "{\"ok\":true,\"jobId\":\"" + jobId + "\"}");
+    } else if (method == "GET" && path == "/api/steamcmd-job") {
+        std::lock_guard lock(g_apiMutex);
+        const auto it = query.find("id");
+        const std::string jobId = (it != query.end()) ? it->second : std::string{};
+        std::shared_ptr<SteamCmdJob> job;
+        {
+            std::lock_guard lk(g_steamJobsMutex);
+            const auto j = g_steamJobs.find(jobId);
+            if (j != g_steamJobs.end()) job = j->second;
+        }
+        if (!job) {
+            sendHttpResponse(client, 200, "OK", "application/json", "{\"ok\":false,\"error\":\"Job not found\"}");
+            return;
+        }
+        std::string currentId;
+        uint64_t currentStartedMs = 0;
+        std::vector<SteamCmdResult> results;
+        {
+            std::lock_guard lk(job->m);
+            currentId = job->currentId;
+            currentStartedMs = job->currentStartedMs;
+            results = job->results;
+        }
+        const bool active = job->active.load();
+        const uint64_t elapsedMs = (active && currentStartedMs) ? (nowMs() - currentStartedMs) : 0;
+
+        // Live SteamCMD output tail for the active item.
+        std::string currentOutput;
+        uint64_t currentBytes = 0;
+        if (active && !currentId.empty()) {
+            std::string raw;
+            const std::filesystem::path logPath = dataDir / L"steamcmd_stage" / (L"steamcmd_" + grml::utf8ToWide(currentId) + L".log");
+            if (grml::readFileBytesW(logPath, raw)) {
+                const size_t n = std::min<size_t>(raw.size(), 400);
+                std::string tail = raw.substr(raw.size() - n);
+                while (!tail.empty() && (tail.back() == '\n' || tail.back() == '\r')) tail.pop_back();
+                const size_t p = tail.find_last_of('\n');
+                currentOutput = (p == std::string::npos) ? tail : tail.substr(p + 1);
+            }
+            const auto exePair = resolveSteamCmdExe();
+            if (!exePair.first.empty()) {
+                currentBytes = dirSizeBytes(exePair.first.parent_path() / L"steamapps" / L"workshop" / L"content" / L"784150" / grml::utf8ToWide(currentId));
+            }
+        }
+
+        std::string out = "{";
+        out += "\"ok\":true,";
+        out += "\"active\":" + std::string(active ? "true" : "false") + ",";
+        out += "\"indeterminate\":" + std::string(active ? "true" : "false") + ",";
+        out += "\"completed\":" + std::to_string(job->completed.load()) + ",";
+        out += "\"total\":" + std::to_string(job->total.load()) + ",";
+        out += "\"elapsedMs\":" + std::to_string(elapsedMs) + ",";
+        out += "\"currentBytes\":" + std::to_string(currentBytes) + ",";
+        out += "\"currentOutput\":\"" + grml::launcher_api::jsonEscape(currentOutput) + "\",";
+        out += "\"currentId\":\"" + grml::launcher_api::jsonEscape(currentId) + "\",";
+        out += "\"results\":[";
+        for (size_t i = 0; i < results.size(); ++i) {
+            if (i > 0) out += ',';
+            out += "{\"id\":\"" + grml::launcher_api::jsonEscape(results[i].id) + "\",";
+            out += "\"ok\":" + std::string(results[i].ok ? "true" : "false") + ",";
+            out += "\"error\":\"" + grml::launcher_api::jsonEscape(results[i].error) + "\"}";
+        }
+        out += "]}";
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", out);
+    } else if (method == "GET" && path == "/api/steamcmd-cleanup-preview") {
+        std::lock_guard lock(g_apiMutex);
+        const auto ids = parseDownloadedIds(dataDir);
+        const auto destPair = resolveSteamCmdDest();
+        const std::filesystem::path dest = destPair.first;
+        std::vector<std::string> existing;
+        for (const auto& id : ids) {
+            std::error_code ec;
+            if (std::filesystem::is_directory(dest / grml::utf8ToWide(id), ec)) existing.push_back(id);
+        }
+        std::string out = "{";
+        out += "\"ok\":true,";
+        out += "\"destPath\":\"" + grml::launcher_api::jsonEscape(dest.empty() ? std::string{} : grml::wideToUtf8(dest.wstring())) + "\",";
+        out += "\"ids\":[";
+        for (size_t i = 0; i < existing.size(); ++i) { if (i) out += ','; out += "\"" + grml::launcher_api::jsonEscape(existing[i]) + "\""; }
+        out += "]}";
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", out);
+    } else if (method == "POST" && path == "/api/steamcmd-cleanup") {
+        std::lock_guard lock(g_apiMutex);
+        const auto root = grml::parseJson(body);
+        std::vector<std::string> ids;
+        if (root && root->get("ids") && root->get("ids")->isArray()) ids = root->get("ids")->asStringArray();
+        const auto removed = cleanupDownloaded(g_loaderDir, ids);
+        std::string out = "{\"ok\":true,\"removed\":[";
+        for (size_t i = 0; i < removed.size(); ++i) { if (i) out += ','; out += "\"" + grml::launcher_api::jsonEscape(removed[i]) + "\""; }
+        out += "]}";
+        sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", out);
+    } else if (method == "GET" && path == "/api/browse-steamcmd") {
+        const auto it = query.find("current");
+        std::wstring initialDir;
+        if (it != query.end() && !it->second.empty()) {
+            const std::filesystem::path p = grml::utf8ToWide(it->second);
+            if (std::filesystem::exists(p.parent_path())) initialDir = p.parent_path().wstring();
+        }
+        wchar_t fileBuf[MAX_PATH * 4]{};
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize     = sizeof(ofn);
+        ofn.lpstrFilter     = L"SteamCMD (steamcmd.exe)\0steamcmd.exe\0Executables (*.exe)\0*.exe\0All Files\0*.*\0";
+        ofn.lpstrFile       = fileBuf;
+        ofn.nMaxFile        = _countof(fileBuf);
+        ofn.lpstrInitialDir = initialDir.empty() ? nullptr : initialDir.c_str();
+        ofn.lpstrTitle      = L"Locate steamcmd.exe";
+        ofn.Flags           = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        if (GetOpenFileNameW(&ofn)) {
+            const std::string chosen = grml::wideToUtf8(fileBuf);
+            sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8",
+                             "{\"ok\":true,\"path\":\"" + grml::launcher_api::jsonEscape(chosen) + "\"}");
+        } else {
+            sendHttpResponse(client, 200, "OK", "application/json; charset=utf-8", "{\"ok\":false,\"cancelled\":true}");
+        }
     } else if (method == "POST" && path == "/api/open-url") {
         const auto root = grml::parseJson(body);
         const std::string openUrl = (root && root->get("url")) ? root->get("url")->asString() : "";
         if (openUrl.rfind("https://steamcommunity.com/", 0) != 0 &&
             openUrl.rfind("steam://url/CommunityFilePage/", 0) != 0 &&
-            openUrl.rfind("steam://install/", 0) != 0 &&
             openUrl.rfind("https://github.com/ZydraHydra/GloriousRepublicModLoader", 0) != 0) {
             sendHttpResponse(client, 400, "Bad Request", "application/json", "{\"ok\":false,\"error\":\"Unsupported URL\"}");
         } else {

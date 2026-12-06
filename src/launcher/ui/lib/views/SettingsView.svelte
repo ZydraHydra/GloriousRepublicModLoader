@@ -1,10 +1,58 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { app } from '$lib/stores/app.svelte';
 	import { i18n, t } from '$lib/i18n/index.svelte';
 	import { openExternalUrl } from '$lib/utils';
 	import { Badge, Button, PanelCard, SectionHeader, Select, TextInput, ToggleSwitch } from '$lib/components/ui';
 
 	let listeningHotkey = $state(false);
+	let cleanupIds = $state<string[] | null>(null);
+	let cleanupConfirm = $state(false);
+	let cleanupDest = $state('');
+	let cleanupBusy = $state(false);
+
+	onMount(() => {
+		void app.fetchSteamCmdStatus();
+	});
+
+	async function previewCleanup() {
+		try {
+			const resp = await fetch('/api/steamcmd-cleanup-preview');
+			const data = await resp.json();
+			cleanupDest = data.destPath || '';
+			const ids: string[] = data.ids || [];
+			cleanupIds = ids;
+			if (ids.length === 0) {
+				cleanupConfirm = false;
+				app.setStatus(t('settings.steamcmdCleanupNone'));
+				return;
+			}
+			cleanupConfirm = true;
+		} catch (e) {
+			app.setStatus((e as Error).message);
+		}
+	}
+
+	async function doCleanup() {
+		if (!cleanupIds || cleanupIds.length === 0) return;
+		cleanupBusy = true;
+		try {
+			const resp = await fetch('/api/steamcmd-cleanup', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ ids: cleanupIds })
+			});
+			const data = await resp.json();
+			app.setStatus(t('settings.steamcmdCleanupDone', { count: (data.removed || []).length }));
+			await app.fetchSteamCmdStatus();
+		} catch (e) {
+			app.setStatus((e as Error).message);
+		} finally {
+			cleanupBusy = false;
+			cleanupConfirm = false;
+			cleanupIds = null;
+		}
+	}
 
 	const languageOptions = $derived.by(() => {
 		const detected = i18n.detectedGameLocale;
@@ -155,6 +203,42 @@
 		const n = Math.round(Number(app.maxSaveBackups) || 3);
 		app.maxSaveBackups = Math.max(1, Math.min(50, n));
 		await app.saveGrmlIni();
+	}
+
+	async function browseSteamcmd() {
+		const resp = await fetch(`/api/browse-steamcmd?current=${encodeURIComponent(app.steamcmdPath.trim())}`);
+		const data = await resp.json();
+		if (data.ok && data.path) {
+			app.steamcmdPath = data.path;
+			await app.saveGrmlIni();
+			await app.fetchSteamCmdStatus();
+		}
+	}
+
+	async function browseSteamcmdDest() {
+		const resp = await fetch(`/api/browse-folder?current=${encodeURIComponent(app.steamcmdDestPath.trim())}`);
+		const data = await resp.json();
+		if (data.ok && data.path) {
+			app.steamcmdDestPath = data.path;
+			await app.saveGrmlIni();
+			await app.fetchSteamCmdStatus();
+		}
+	}
+
+	async function onSteamcmdToggle() {
+		if (app.chkSteamcmd && !app.steamcmdPath.trim() && app.steamcmdStatus?.path) {
+			app.steamcmdPath = app.steamcmdStatus.path;
+		}
+		await app.saveGrmlIni();
+		await app.fetchSteamCmdStatus();
+	}
+
+	async function onSteamcmdDestToggle() {
+		if (app.chkSteamcmdDest && !app.steamcmdDestPath.trim() && app.steamcmdStatus?.destPath) {
+			app.steamcmdDestPath = app.steamcmdStatus.destPath;
+		}
+		await app.saveGrmlIni();
+		await app.fetchSteamCmdStatus();
 	}
 
 	async function browseDevFolder(field: 'save' | 'workshop' | 'wip' | 'overrides') {
@@ -390,6 +474,73 @@
 					onchange={() => app.saveGrmlIni()}
 				/>
 				<Button disabled={!app.chkAutoBackupSaves} onclick={browseBackupFolder}>{t('settings.browseBtn')}</Button>
+			</div>
+		</PanelCard>
+
+		<SectionHeader title={t('settings.sectionSteamcmd')} />
+
+		<PanelCard>
+			<div class="control-top">
+				<div class="control-label">{t('settings.steamcmdLabel')}</div>
+				<div style="display:flex;align-items:center;gap:8px;">
+					{#if app.steamcmdStatus}
+						{#if app.steamcmdStatus.installed}
+							<Badge variant="ready">{t('settings.steamcmdFound')}</Badge>
+						{:else}
+							<Badge variant="warn">{t('settings.steamcmdNotFound')}</Badge>
+						{/if}
+					{/if}
+					<ToggleSwitch bind:checked={app.chkSteamcmd} onchange={onSteamcmdToggle} />
+				</div>
+			</div>
+			<div class="control-tip">
+				{@html t('settings.steamcmdTip')}
+			</div>
+			<div class="control-input-row">
+				<TextInput
+					bind:value={app.steamcmdPath}
+					mono={true}
+					disabled={!app.chkSteamcmd}
+					placeholder={app.steamcmdStatus?.path || 'C:\\steamcmd\\steamcmd.exe'}
+					onchange={() => app.saveGrmlIni()}
+				/>
+				<Button disabled={!app.chkSteamcmd} onclick={browseSteamcmd}>{t('settings.browseBtn')}</Button>
+			</div>
+			{#if app.steamcmdStatus?.cachedUser}
+				<div class="control-tip" style="margin-top:6px;">
+					{t('settings.steamcmdCachedUser', { user: app.steamcmdStatus.cachedUser })}
+				</div>
+			{/if}
+			<div class="control-top" style="margin-top:12px;">
+				<div class="control-label">{t('settings.steamcmdDestLabel')}</div>
+				<ToggleSwitch bind:checked={app.chkSteamcmdDest} onchange={onSteamcmdDestToggle} />
+			</div>
+			<div class="control-tip">
+				{@html t('settings.steamcmdDestTip')}
+			</div>
+			<div class="control-input-row">
+				<TextInput
+					bind:value={app.steamcmdDestPath}
+					mono={true}
+					disabled={!app.chkSteamcmdDest}
+					placeholder={app.steamcmdStatus?.destPath || t('settings.devPathPlaceholder')}
+					onchange={() => app.saveGrmlIni()}
+				/>
+				<Button disabled={!app.chkSteamcmdDest} onclick={browseSteamcmdDest}>{t('settings.browseBtn')}</Button>
+			</div>
+			<div class="control-input-row" style="margin-top:12px;flex-wrap:wrap;">
+				<Button size="sm" disabled={cleanupBusy} onclick={previewCleanup}>
+					{t('settings.steamcmdCleanupBtn')}
+				</Button>
+				{#if cleanupConfirm}
+					<span class="control-tip" style="margin:0;">
+						{t('settings.steamcmdCleanupConfirm', { count: cleanupIds?.length ?? 0, dest: cleanupDest })}
+					</span>
+					<Button size="sm" onclick={() => (cleanupConfirm = false)}>{t('saves.cancel')}</Button>
+					<Button size="sm" variant="primary" disabled={cleanupBusy} onclick={doCleanup}>
+						{t('saves.confirm')}
+					</Button>
+				{/if}
 			</div>
 		</PanelCard>
 

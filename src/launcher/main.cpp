@@ -44,6 +44,7 @@
 #include "launcher/http_server.hpp"
 #include "launcher/injector.hpp"
 #include "launcher/launcher_api.hpp"
+#include "launcher/launcher_log.hpp"
 #include "launcher/webview_host.hpp"
 
 #include <shellapi.h>
@@ -1098,6 +1099,8 @@ struct StatSample {
 struct SaveStats {
     int                     format{0};
     std::string             originalMapName;
+    std::string             mapWorkshopId;       // e.g. "3794995185" from workshop_subscribed/<id>
+    std::vector<std::string> subscribedIds;      // all workshop_subscribed/<id> & workshop/<id> found
     std::vector<StatSample> history;
     StatSample              current;
     bool                    hasCurrent{false};
@@ -1223,6 +1226,26 @@ std::vector<TradeEntry>* tradeTable(StatSample& s, std::string_view marker)
 
 } // namespace stats_detail
 
+// Scans a raw buffer for "workshop_subscribed/<digits>" and "workshop/<digits>"
+// references (e.g. the map: $OriginalMapName workshop_subscribed/3794995185),
+// collecting the numeric IDs into `out`.
+void scanSubscribedInto(std::string_view buf, std::set<std::string>& out)
+{
+    auto scan = [&](std::string_view pat) {
+        size_t p = 0;
+        while ((p = buf.find(pat, p)) != std::string_view::npos) {
+            const size_t s = p + pat.size();
+            size_t e = s;
+            while (e < buf.size() && buf[e] >= '0' && buf[e] <= '9' && (e - s) <= 13) ++e;
+            const size_t len = e - s;
+            if (len >= 8 && len <= 12) out.insert(std::string(buf.substr(s, len)));
+            p = (e > s) ? e : (p + pat.size());
+        }
+    };
+    scan("workshop_subscribed/");
+    scan("workshop/");
+}
+
 SaveStats parseStatsIniBytes(std::string_view buf)
 {
     using namespace stats_detail;
@@ -1275,6 +1298,10 @@ SaveStats parseStatsIniBytes(std::string_view buf)
                     out.format = toI(rest);
                 } else if (marker == "$OriginalMapName") {
                     out.originalMapName = std::string(trim(rest));
+                    // Map may be a Workshop item: "workshop_subscribed/<id>" or "workshop/<id>".
+                    std::set<std::string> mapIds;
+                    scanSubscribedInto(out.originalMapName, mapIds);
+                    if (!mapIds.empty()) out.mapWorkshopId = *mapIds.begin();
                 } else if (marker == "$STAT_RECORD") {
                     if (static_cast<int>(out.history.size()) < static_cast<int>(kMaxHistory)) {
                         out.history.emplace_back();
@@ -1309,6 +1336,12 @@ SaveStats parseStatsIniBytes(std::string_view buf)
         }
         if (pos > buf.size()) break;
     }
+
+    // Collect every workshop_subscribed/<id> & workshop/<id> reference in the buffer.
+    std::set<std::string> subscribed;
+    scanSubscribedInto(buf, subscribed);
+    out.subscribedIds.assign(subscribed.begin(), subscribed.end());
+
     return out;
 }
 
@@ -1482,6 +1515,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
         return "{\"ok\":false,\"error\":\"WRSR executable not found.\",\"saves\":[]}\n";
     }
     outOk = true;
+    grml::launcher_log::info("save scan: start (game=" + grml::wideToUtf8(gameExe.wstring()) + ")");
 
     const grml::EffectiveGamePaths effPaths = grml::resolveEffectiveGamePaths(gameExe, cfg);
     const std::filesystem::path gameDir      = gameExe.parent_path();
@@ -1537,6 +1571,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
         uint32_t                     fileCount{0};
         std::string                  worldSize;
         SaveStats                    stats;
+        std::string                  mapWorkshopId;
         std::vector<std::string>     errors;
         std::vector<std::string>     referencedIds;
         std::vector<std::string>     missingIds;
@@ -1552,6 +1587,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
 
             SaveInfo info;
             HeaderInspection hi;
+            std::set<std::string> subscribedIds;
 
             if (isDir) {
                 const std::filesystem::path headerPath = entry.path() / L"header.bin";
@@ -1594,6 +1630,11 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                 readScriptIniMeta(entry.path() / L"script.ini", info.worldSize);
                 info.stats = readStatsIni(entry.path() / L"stats.ini");
                 hi         = inspectHeaderBin(headerPath);
+                {
+                    std::string b;
+                    if (grml::readFileBytesW(entry.path() / L"script.ini", b)) scanSubscribedInto(b, subscribedIds);
+                    if (grml::readFileBytesW(headerPath, b)) scanSubscribedInto(b, subscribedIds);
+                }
             } else {
                 grml::vfs::zip::SaveArchiveContents arc;
                 if (!grml::vfs::zip::readSaveArchive(entry.path().wstring(), arc)) continue;
@@ -1634,11 +1675,27 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
                     !arc.statsIniBytes.empty() ? std::string_view(arc.statsIniBytes)
                                                : std::string_view(arc.statsIniTailBytes));
                 hi         = inspectHeaderBinBytes(arc.headerBytes);
+                scanSubscribedInto(arc.scriptIniBytes, subscribedIds);
+                scanSubscribedInto(arc.headerBytes, subscribedIds);
             }
 
             info.headerVersion = hi.headerVersion;
             info.displayName   = std::move(hi.displayName);
             info.referencedIds = std::move(hi.workshopIds);
+            // Merge workshop_subscribed/<id> references (e.g. the map) so they are not forgotten.
+            {
+                std::set<std::string> merged(info.referencedIds.begin(), info.referencedIds.end());
+                for (const auto& id : info.stats.subscribedIds) merged.insert(id);
+                for (const auto& id : subscribedIds) merged.insert(id);
+                if (!info.stats.mapWorkshopId.empty()) merged.insert(info.stats.mapWorkshopId);
+                info.referencedIds.assign(merged.begin(), merged.end());
+                info.mapWorkshopId = info.stats.mapWorkshopId;
+                if (!info.mapWorkshopId.empty()) {
+                    grml::launcher_log::info("save map: name=" + info.stats.originalMapName +
+                                             " id=" + info.mapWorkshopId +
+                                             " refs=" + std::to_string(info.referencedIds.size()));
+                }
+            }
             for (const auto& id : info.referencedIds) {
                 auto it = installedIds.find(id);
                 if (it == installedIds.end()) {
@@ -1662,6 +1719,8 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
             saves.push_back(std::move(info));
         }
     }
+
+    grml::launcher_log::info("save scan: done (" + std::to_string(saves.size()) + " saves)");
 
     std::sort(saves.begin(), saves.end(), [](const SaveInfo& a, const SaveInfo& b) {
         if (a.lastModifiedMs != b.lastModifiedMs) return a.lastModifiedMs > b.lastModifiedMs;
@@ -1711,6 +1770,7 @@ std::string buildInspectSavesJsonStr(const std::filesystem::path& loaderDir, con
             addFmt("      \"avgLifespan\": %.1f,\n", latest.avgLifespan);
         }
         out += "      \"originalMapName\": \"" + jsonEsc(s.stats.originalMapName) + "\",\n";
+        out += "      \"mapWorkshopId\": \"" + jsonEsc(s.mapWorkshopId) + "\",\n";
         out += "      \"stats\": " + saveStatsToJson(s.stats) + ",\n";
         out += "      \"errors\": " + jsonStrArray(s.errors) + ",\n";
         out += "      \"referencedWorkshopIds\": " + jsonStrArray(s.referencedIds) + ",\n";
@@ -2288,6 +2348,8 @@ bool saveConfigFromJson(const std::filesystem::path& loaderDir, const std::strin
     const std::filesystem::path iniPath = dataDir / L"grml.ini";
     if (clearLoadOrder) grml::removeIniSection(iniPath, "load_order");
     const bool ok = grml::updateIniFilePreservingComments(iniPath, updates);
+    grml::launcher_log::info(std::string("config save: ") + (ok ? "ok" : "failed") + " (" +
+                             std::to_string(updates.size()) + " keys)");
     outJson = std::string("{\"ok\":") + (ok ? "true" : "false") + "}\n";
     return ok;
 }
@@ -2485,6 +2547,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int)
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const std::filesystem::path loaderDir = getExeDir();
+    grml::launcher_log::init(grml::getAppDataDir(loaderDir));
+    grml::launcher_log::info("launcher starting (build " GRML_BUILD_VERSION ")");
 
     bool hasDevFlag = false;
     bool forceBrowser = false;
