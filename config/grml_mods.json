@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-08 18:54:00 UTC",
+  "last_scanned_utc": "2026-12-09 21:28:56 UTC",
   "mods": [
     {
       "publishedfileid": "3845533384",
@@ -27,7 +27,7 @@
       ],
       "time_created": 1795570064,
       "time_updated": 1796242522,
-      "subscriptions": 158,
+      "subscriptions": 165,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -52,7 +52,7 @@
       ],
       "time_created": 1795642353,
       "time_updated": 1796242503,
-      "subscriptions": 207,
+      "subscriptions": 214,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -77,7 +77,7 @@
       ],
       "time_created": 1795660420,
       "time_updated": 1796242500,
-      "subscriptions": 234,
+      "subscriptions": 243,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -102,7 +102,7 @@
       ],
       "time_created": 1795662819,
       "time_updated": 1796242507,
-      "subscriptions": 175,
+      "subscriptions": 183,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -127,7 +127,7 @@
       ],
       "time_created": 1795663216,
       "time_updated": 1796242522,
-      "subscriptions": 582,
+      "subscriptions": 589,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -152,7 +152,7 @@
       ],
       "time_created": 1795713650,
       "time_updated": 1796266084,
-      "subscriptions": 296,
+      "subscriptions": 305,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -176,7 +176,7 @@
       ],
       "time_created": 1795999603,
       "time_updated": 1796452347,
-      "subscriptions": 207,
+      "subscriptions": 213,
       "first_seen_utc": "2026-12-02 17:35:47 UTC"
     },
     {
@@ -201,7 +201,7 @@
       ],
       "time_created": 1796185653,
       "time_updated": 1796246871,
-      "subscriptions": 65,
+      "subscriptions": 70,
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
@@ -225,7 +225,7 @@
       ],
       "time_created": 1796252527,
       "time_updated": 1796255439,
-      "subscriptions": 113,
+      "subscriptions": 125,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -250,8 +250,119 @@
       ],
       "time_created": 1796265340,
       "time_updated": 1796313093,
-      "subscriptions": 37,
+      "subscriptions": 39,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3831794777",
+      "title": "Bulk Vehicle Purchase [RML / Tesmio]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3831794777",
+      "preview_url": "https://images.steamusercontent.com/ugc/12376864399441606339/9AEC43DF6CC19B6280A3CF2C301164D16B7B3A7B/",
+      "short_description": "[b]Created by Codex GPT 6-6.2 Astra/Sol, with a small amount of support from sMali during testing.[/b] [url=https://boosty.to/smali/donate][img]https://imgur.c\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1793551118,
+      "time_updated": 1796436002,
+      "subscriptions": 437,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3831864823",
+      "title": "Road Splitter Prefabs [RML / Tesmio]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3831864823",
+      "preview_url": "https://images.steamusercontent.com/ugc/10307981085194935994/577833EAEB4EBE0334EA9A646BF1D7B1F756E632/",
+      "short_description": "[b]Created by Codex GPT 6-6.2 Astra/Sol, with a small amount of support from sMali during testing.[/b] [url=https://boosty.to/smali/donate][img]https://imgur.c\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Building"
+      ],
+      "time_created": 1793556579,
+      "time_updated": 1795823183,
+      "subscriptions": 1439,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3831871089",
+      "title": "Signal Everywhere [RML / Tesmio]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3831871089",
+      "preview_url": "https://images.steamusercontent.com/ugc/9773509617960909146/CA39CBCB1926742A72DE749BF2B88C3F22900DF1/",
+      "short_description": "[b]Created by Codex GPT 6-6.2 Astra/Sol, with a small amount of support from sMali during testing.[/b] [url=https://boosty.to/smali/donate][img]https://imgur.c\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1793557182,
+      "time_updated": 1795814019,
+      "subscriptions": 2011,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3833279754",
+      "title": "Flexible Road Design (Multi-Lane Roads) [Alpha]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754",
+      "preview_url": "https://images.steamusercontent.com/ugc/13489679767044755521/059AEA9DADE876C3592143DB6514EAE0474A99C0/",
+      "short_description": "Build multi-lane roads, bridges and tunnels in Workers & Resources: Soviet Republic. Set the road profile before drawing and edit lane connections and traffic\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [],
+      "time_created": 1793746245,
+      "time_updated": 1796851387,
+      "subscriptions": 357,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3835497940",
+      "title": "Rail Construction Coordinator [RML / Tesmio]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3835497940",
+      "preview_url": "https://images.steamusercontent.com/ugc/13774965633763883216/9DC3704226EFCFC2568A622BE781AE22162AA836/",
+      "short_description": "[b]Created by Codex GPT 6-6.2 Astra/Sol, with support from sMali during testing.[/b] [url=https://boosty.to/smali/donate][img]https://imgur.com/0EWNPRk.png[/im\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [],
+      "time_created": 1794073944,
+      "time_updated": 1796320539,
+      "subscriptions": 1647,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
       "publishedfileid": "3845998630",
@@ -275,8 +386,52 @@
       ],
       "time_created": 1795651759,
       "time_updated": 1796242511,
-      "subscriptions": 204,
+      "subscriptions": 214,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
+    },
+    {
+      "publishedfileid": "3846399703",
+      "title": "Terrain Grid [Alpha]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3846399703",
+      "preview_url": "https://images.steamusercontent.com/ugc/17255322951543941171/434A7995AA2153FD78EA6AB299DE18B79B829BD2/",
+      "short_description": "Use the gear beside the terrain grid button to choose a nominal cell size of 5\u00d75, 10\u00d710, 20\u00d720, or 40\u00d740 m. All four modes share the game's grid origin. Their\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1795723787,
+      "time_updated": 1796650066,
+      "subscriptions": 208,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3850941814",
+      "title": "Power Lines Plus [RML / Tesmio] [Alpha]",
+      "author_steamid": "76561199054231756",
+      "author_name": "smalinovsky32768",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3850941814",
+      "preview_url": "https://images.steamusercontent.com/ugc/16965983530127557728/2F7CC5EEF66487690560F10DB8FEF2E5C51FB8EF/",
+      "short_description": "While drawing an overhead line, press E to raise its supports or Q to lower them by 1 m per press, down to the original height. Simple poles extend and metal p\u2026",
+      "match_reasons": [
+        "keyword:GRML"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [],
+      "time_created": 1796441584,
+      "time_updated": 1796650091,
+      "subscriptions": 659,
+      "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
       "publishedfileid": "3846470422",
@@ -300,7 +455,7 @@
       ],
       "time_created": 1795734168,
       "time_updated": 1796242509,
-      "subscriptions": 65,
+      "subscriptions": 72,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
