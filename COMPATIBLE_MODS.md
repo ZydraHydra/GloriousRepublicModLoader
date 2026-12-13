@@ -4,7 +4,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 - **GRML on Steam Workshop:** https://steamcommunity.com/sharedfiles/filedetails/?id=3846999477
 - **Steam Workshop Collection:** *(Coming soon — set `collection_url` in `config/grml_mods.json`)*
-- **Last Registry Update:** `2026-12-12 22:34:10 UTC`
+- **Last Registry Update:** `2026-12-13 22:02:19 UTC`
 
 > This file is generated automatically from [`config/grml_mods.json`](config/grml_mods.json) by [`scripts/scan_grml_mods.py`](scripts/scan_grml_mods.py).
 
@@ -14,22 +14,22 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 | Mod | Author | Support | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | :---: | ---: |
-| [WRSR Tweaks: Multi-Bay Station Entry (No Queues)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 603 |
-| [WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 322 |
+| [WRSR Tweaks: Multi-Bay Station Entry (No Queues)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 604 |
+| [WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 326 |
 | [WRSR Tweaks: Construction Office Vehicle Sizing](https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 259 |
-| [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | Compatible | Mentioned | 2026-12-10 | 241 |
-| [WRSR Tweaks: Customs Loading Speed (0.25x–100x)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 221 |
+| [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | Compatible | Mentioned | 2026-12-10 | 248 |
+| [WRSR Tweaks: Customs Loading Speed (0.25x–100x)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 222 |
 | [WRSR Tweaks: Tech Services Dispatch Thresholds](https://steamcommunity.com/sharedfiles/filedetails/?id=3846052185) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 193 |
-| [WRSR Tweaks: Customs Price Limits (Buy & Sell)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 169 |
-| [WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694) | ZydraHydra | GRML Native | Mentioned | 2026-12-02 | 141 |
-| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 78 |
+| [WRSR Tweaks: Customs Price Limits (Buy & Sell)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 170 |
+| [WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694) | ZydraHydra | GRML Native | Mentioned | 2026-12-02 | 142 |
+| [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 80 |
 | [VEB Klangwerk: Unlimited Music (GRML)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849919149) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 45 |
 
 ## Newly Discovered / Pending Review (8)
 
 | Mod | Author | Detection | Updated |
 | :--- | :--- | :--- | :---: |
-| [Flexible Road Design (Multi-Lane Roads) [Beta]](https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754) | smalinovsky32768 | `keyword:GRML` | 2026-12-12 |
+| [Flexible Road Design (Multi-Lane Roads) [Beta]](https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754) | smalinovsky32768 | `keyword:GRML` | 2026-12-13 |
 | [Power Lines Plus [RML / Tesmio] [Alpha]](https://steamcommunity.com/sharedfiles/filedetails/?id=3850941814) | smalinovsky32768 | `keyword:GRML` | 2026-12-07 |
 | [Terrain Grid [Alpha]](https://steamcommunity.com/sharedfiles/filedetails/?id=3846399703) | smalinovsky32768 | `keyword:GRML` | 2026-12-07 |
 | [Bulk Vehicle Purchase [RML / Tesmio]](https://steamcommunity.com/sharedfiles/filedetails/?id=3831794777) | smalinovsky32768 | `keyword:GRML` | 2026-12-05 |

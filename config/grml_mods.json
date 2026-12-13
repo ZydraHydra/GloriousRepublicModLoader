@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-12 22:34:10 UTC",
+  "last_scanned_utc": "2026-12-13 22:02:19 UTC",
   "mods": [
     {
       "publishedfileid": "3845533384",
@@ -27,7 +27,7 @@
       ],
       "time_created": 1795570064,
       "time_updated": 1796242522,
-      "subscriptions": 169,
+      "subscriptions": 170,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -52,7 +52,7 @@
       ],
       "time_created": 1795642353,
       "time_updated": 1796242503,
-      "subscriptions": 221,
+      "subscriptions": 222,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -127,7 +127,7 @@
       ],
       "time_created": 1795663216,
       "time_updated": 1796242522,
-      "subscriptions": 603,
+      "subscriptions": 604,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -152,7 +152,7 @@
       ],
       "time_created": 1795713650,
       "time_updated": 1796266084,
-      "subscriptions": 322,
+      "subscriptions": 326,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -176,7 +176,7 @@
       ],
       "time_created": 1795999603,
       "time_updated": 1796875753,
-      "subscriptions": 241,
+      "subscriptions": 248,
       "first_seen_utc": "2026-12-02 17:35:47 UTC"
     },
     {
@@ -201,7 +201,7 @@
       ],
       "time_created": 1796185653,
       "time_updated": 1796246871,
-      "subscriptions": 78,
+      "subscriptions": 80,
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
@@ -225,7 +225,7 @@
       ],
       "time_created": 1796252527,
       "time_updated": 1796255439,
-      "subscriptions": 141,
+      "subscriptions": 142,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -273,7 +273,7 @@
       ],
       "time_created": 1793551118,
       "time_updated": 1796436002,
-      "subscriptions": 452,
+      "subscriptions": 460,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -296,7 +296,7 @@
       ],
       "time_created": 1793556579,
       "time_updated": 1795823183,
-      "subscriptions": 1464,
+      "subscriptions": 1474,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -319,7 +319,7 @@
       ],
       "time_created": 1793557182,
       "time_updated": 1795814019,
-      "subscriptions": 2070,
+      "subscriptions": 2099,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -329,7 +329,7 @@
       "author_name": "smalinovsky32768",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754",
       "preview_url": "https://images.steamusercontent.com/ugc/13489679767044755521/059AEA9DADE876C3592143DB6514EAE0474A99C0/",
-      "short_description": "Build multi-lane roads, bridges and tunnels in Workers & Resources: Soviet Republic. Set the road profile before drawing and edit lane connections and traffic\u2026",
+      "short_description": "Multi-lane roads, bridges and tunnels for Workers & Resources: Soviet Republic. [h2]Roads and junctions[/h2] Choose profiles with up to eight lanes on a one-wa\u2026",
       "match_reasons": [
         "keyword:GRML"
       ],
@@ -339,8 +339,8 @@
       "in_collection": false,
       "tags": [],
       "time_created": 1793746245,
-      "time_updated": 1797106959,
-      "subscriptions": 537,
+      "time_updated": 1797189713,
+      "subscriptions": 620,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -361,7 +361,7 @@
       "tags": [],
       "time_created": 1794073944,
       "time_updated": 1796320539,
-      "subscriptions": 1694,
+      "subscriptions": 1717,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -409,7 +409,7 @@
       ],
       "time_created": 1795723787,
       "time_updated": 1796650066,
-      "subscriptions": 221,
+      "subscriptions": 229,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -430,7 +430,7 @@
       "tags": [],
       "time_created": 1796441584,
       "time_updated": 1796650091,
-      "subscriptions": 873,
+      "subscriptions": 896,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -455,7 +455,7 @@
       ],
       "time_created": 1795734168,
       "time_updated": 1796242509,
-      "subscriptions": 75,
+      "subscriptions": 76,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
