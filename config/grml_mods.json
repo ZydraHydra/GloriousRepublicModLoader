@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-19 12:37:33 UTC",
+  "last_scanned_utc": "2026-12-20 12:43:27 UTC",
   "mods": [
     {
       "publishedfileid": "3845533384",
@@ -27,7 +27,7 @@
       ],
       "time_created": 1795570064,
       "time_updated": 1796242522,
-      "subscriptions": 169,
+      "subscriptions": 172,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -52,7 +52,7 @@
       ],
       "time_created": 1795642353,
       "time_updated": 1796242503,
-      "subscriptions": 225,
+      "subscriptions": 228,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -77,7 +77,7 @@
       ],
       "time_created": 1795660420,
       "time_updated": 1796242500,
-      "subscriptions": 262,
+      "subscriptions": 265,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -102,7 +102,7 @@
       ],
       "time_created": 1795662819,
       "time_updated": 1796242507,
-      "subscriptions": 190,
+      "subscriptions": 191,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -127,7 +127,7 @@
       ],
       "time_created": 1795663216,
       "time_updated": 1796242522,
-      "subscriptions": 608,
+      "subscriptions": 614,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -152,7 +152,7 @@
       ],
       "time_created": 1795713650,
       "time_updated": 1796266084,
-      "subscriptions": 340,
+      "subscriptions": 346,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -176,7 +176,7 @@
       ],
       "time_created": 1795999603,
       "time_updated": 1796875753,
-      "subscriptions": 275,
+      "subscriptions": 278,
       "first_seen_utc": "2026-12-02 17:35:47 UTC"
     },
     {
@@ -201,7 +201,7 @@
       ],
       "time_created": 1796185653,
       "time_updated": 1796246871,
-      "subscriptions": 83,
+      "subscriptions": 85,
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
@@ -225,7 +225,7 @@
       ],
       "time_created": 1796252527,
       "time_updated": 1796255439,
-      "subscriptions": 146,
+      "subscriptions": 149,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -250,7 +250,7 @@
       ],
       "time_created": 1796265340,
       "time_updated": 1796313093,
-      "subscriptions": 47,
+      "subscriptions": 48,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -273,7 +273,7 @@
       ],
       "time_created": 1793551118,
       "time_updated": 1797378115,
-      "subscriptions": 468,
+      "subscriptions": 476,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -296,7 +296,7 @@
       ],
       "time_created": 1793556579,
       "time_updated": 1797378161,
-      "subscriptions": 1500,
+      "subscriptions": 1511,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -319,7 +319,7 @@
       ],
       "time_created": 1793557182,
       "time_updated": 1797378102,
-      "subscriptions": 2172,
+      "subscriptions": 2197,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -329,7 +329,7 @@
       "author_name": "smalinovsky32768",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754",
       "preview_url": "https://images.steamusercontent.com/ugc/13489679767044755521/059AEA9DADE876C3592143DB6514EAE0474A99C0/",
-      "short_description": "Design multi-lane roads, bridges and tunnels. The new tabs group lanes, medians and roadside equipment. Street trams can turn between the median and curb lanes\u2026",
+      "short_description": "Build a boulevard with a tram down the middle, add parking along the curb and give left turns their own lane. New Roads lets you choose how each street works,\u2026",
       "match_reasons": [
         "keyword:GRML"
       ],
@@ -339,8 +339,8 @@
       "in_collection": false,
       "tags": [],
       "time_created": 1793746245,
-      "time_updated": 1797644754,
-      "subscriptions": 841,
+      "time_updated": 1797745795,
+      "subscriptions": 879,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -361,7 +361,7 @@
       "tags": [],
       "time_created": 1794073944,
       "time_updated": 1797378095,
-      "subscriptions": 1773,
+      "subscriptions": 1793,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -386,7 +386,7 @@
       ],
       "time_created": 1795651759,
       "time_updated": 1796242511,
-      "subscriptions": 227,
+      "subscriptions": 229,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -409,7 +409,7 @@
       ],
       "time_created": 1795723787,
       "time_updated": 1797378109,
-      "subscriptions": 241,
+      "subscriptions": 247,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -430,7 +430,7 @@
       "tags": [],
       "time_created": 1796441584,
       "time_updated": 1797378088,
-      "subscriptions": 941,
+      "subscriptions": 959,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -455,7 +455,7 @@
       ],
       "time_created": 1795734168,
       "time_updated": 1796242509,
-      "subscriptions": 74,
+      "subscriptions": 76,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     }
   ]
