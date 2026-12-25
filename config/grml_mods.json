@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-24 14:12:10 UTC",
+  "last_scanned_utc": "2026-12-25 14:09:13 UTC",
   "mods": [
     {
       "publishedfileid": "3845533384",
@@ -52,7 +52,7 @@
       ],
       "time_created": 1795642353,
       "time_updated": 1796242503,
-      "subscriptions": 233,
+      "subscriptions": 234,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -77,7 +77,7 @@
       ],
       "time_created": 1795660420,
       "time_updated": 1796242500,
-      "subscriptions": 273,
+      "subscriptions": 274,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -102,7 +102,7 @@
       ],
       "time_created": 1795662819,
       "time_updated": 1796242507,
-      "subscriptions": 196,
+      "subscriptions": 197,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -152,7 +152,7 @@
       ],
       "time_created": 1795713650,
       "time_updated": 1796266084,
-      "subscriptions": 366,
+      "subscriptions": 365,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -176,7 +176,7 @@
       ],
       "time_created": 1795999603,
       "time_updated": 1796875753,
-      "subscriptions": 297,
+      "subscriptions": 298,
       "first_seen_utc": "2026-12-02 17:35:47 UTC"
     },
     {
@@ -273,7 +273,7 @@
       ],
       "time_created": 1793551118,
       "time_updated": 1798036137,
-      "subscriptions": 486,
+      "subscriptions": 488,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -296,7 +296,7 @@
       ],
       "time_created": 1793556579,
       "time_updated": 1798036114,
-      "subscriptions": 1545,
+      "subscriptions": 1546,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -319,7 +319,7 @@
       ],
       "time_created": 1793557182,
       "time_updated": 1798036121,
-      "subscriptions": 2257,
+      "subscriptions": 2265,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -329,7 +329,7 @@
       "author_name": "smalinovsky32768",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3833279754",
       "preview_url": "https://images.steamusercontent.com/ugc/13489679767044755521/059AEA9DADE876C3592143DB6514EAE0474A99C0/",
-      "short_description": "Build a boulevard with a tram down the middle, add parking along the curb and give left turns their own lane. New Roads lets you choose how each street works,\u2026",
+      "short_description": "Build interchanges, tram boulevards, curb parking and turn lanes. [h2]Installation and compatibility[/h2] Windows x64. WRSR 1.2.0.9 works with RML, TesmioLoade\u2026",
       "match_reasons": [
         "keyword:GRML"
       ],
@@ -339,8 +339,8 @@
       "in_collection": false,
       "tags": [],
       "time_created": 1793746245,
-      "time_updated": 1798084885,
-      "subscriptions": 961,
+      "time_updated": 1798199373,
+      "subscriptions": 981,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -361,7 +361,7 @@
       "tags": [],
       "time_created": 1794073944,
       "time_updated": 1798036087,
-      "subscriptions": 1849,
+      "subscriptions": 1856,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -432,6 +432,30 @@
       "time_updated": 1797378088,
       "subscriptions": 972,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
+    },
+    {
+      "publishedfileid": "3862026063",
+      "title": "Quota - Building Stats & Dashboard - BETA (for WRSR 1.2.0.9)",
+      "author_steamid": "76561198053241647",
+      "author_name": "WhiteAeros",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3862026063",
+      "preview_url": "https://images.steamusercontent.com/ugc/15747591530985508461/5B502B4EDA16AEEE7A2BA3A3A5B758B6FC7E8FA0/",
+      "short_description": "[h1]Quota - Building Stats & Dashboard (BETA)[/h1] WRSR shows what a building is doing right now and gives you republic-wide charts, but it does not keep day-b\u2026",
+      "match_reasons": [
+        "keyword:GRML",
+        "keyword:Glorious Republic Mod Loader"
+      ],
+      "requires_grml": false,
+      "support_tier": "compatible",
+      "status": "pending",
+      "in_collection": false,
+      "tags": [
+        "Script"
+      ],
+      "time_created": 1798074979,
+      "time_updated": 1798155863,
+      "subscriptions": 30,
+      "first_seen_utc": "2026-12-25 14:09:13 UTC"
     },
     {
       "publishedfileid": "3846470422",
