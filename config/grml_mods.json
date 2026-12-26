@@ -3,7 +3,7 @@
   "app_id": "784150",
   "grml_workshop_id": "3846999477",
   "collection_url": "",
-  "last_scanned_utc": "2026-12-25 14:09:13 UTC",
+  "last_scanned_utc": "2026-12-26 13:34:09 UTC",
   "mods": [
     {
       "publishedfileid": "3845533384",
@@ -77,7 +77,7 @@
       ],
       "time_created": 1795660420,
       "time_updated": 1796242500,
-      "subscriptions": 274,
+      "subscriptions": 273,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -127,7 +127,7 @@
       ],
       "time_created": 1795663216,
       "time_updated": 1796242522,
-      "subscriptions": 624,
+      "subscriptions": 628,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -152,7 +152,7 @@
       ],
       "time_created": 1795713650,
       "time_updated": 1796266084,
-      "subscriptions": 365,
+      "subscriptions": 370,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -201,7 +201,7 @@
       ],
       "time_created": 1796185653,
       "time_updated": 1796246871,
-      "subscriptions": 87,
+      "subscriptions": 88,
       "first_seen_utc": "2026-12-02 17:14:38 UTC"
     },
     {
@@ -250,7 +250,7 @@
       ],
       "time_created": 1796265340,
       "time_updated": 1796313093,
-      "subscriptions": 48,
+      "subscriptions": 49,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -273,7 +273,7 @@
       ],
       "time_created": 1793551118,
       "time_updated": 1798036137,
-      "subscriptions": 488,
+      "subscriptions": 492,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -296,7 +296,7 @@
       ],
       "time_created": 1793556579,
       "time_updated": 1798036114,
-      "subscriptions": 1546,
+      "subscriptions": 1553,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -319,7 +319,7 @@
       ],
       "time_created": 1793557182,
       "time_updated": 1798036121,
-      "subscriptions": 2265,
+      "subscriptions": 2275,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -339,8 +339,8 @@
       "in_collection": false,
       "tags": [],
       "time_created": 1793746245,
-      "time_updated": 1798199373,
-      "subscriptions": 981,
+      "time_updated": 1798261483,
+      "subscriptions": 999,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -361,7 +361,7 @@
       "tags": [],
       "time_created": 1794073944,
       "time_updated": 1798036087,
-      "subscriptions": 1856,
+      "subscriptions": 1866,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -386,7 +386,7 @@
       ],
       "time_created": 1795651759,
       "time_updated": 1796242511,
-      "subscriptions": 235,
+      "subscriptions": 234,
       "first_seen_utc": "2026-12-04 06:44:27 UTC"
     },
     {
@@ -409,7 +409,7 @@
       ],
       "time_created": 1795723787,
       "time_updated": 1798036125,
-      "subscriptions": 260,
+      "subscriptions": 264,
       "first_seen_utc": "2026-12-09 21:28:56 UTC"
     },
     {
@@ -454,7 +454,7 @@
       ],
       "time_created": 1798074979,
       "time_updated": 1798155863,
-      "subscriptions": 30,
+      "subscriptions": 34,
       "first_seen_utc": "2026-12-25 14:09:13 UTC"
     },
     {
