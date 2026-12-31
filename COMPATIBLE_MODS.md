@@ -4,7 +4,7 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 - **GRML on Steam Workshop:** https://steamcommunity.com/sharedfiles/filedetails/?id=3846999477
 - **Steam Workshop Collection:** *(Coming soon — set `collection_url` in `config/grml_mods.json`)*
-- **Last Registry Update:** `2026-12-30 14:36:43 UTC`
+- **Last Registry Update:** `2026-12-31 14:47:09 UTC`
 
 > This file is generated automatically from [`config/grml_mods.json`](config/grml_mods.json) by [`scripts/scan_grml_mods.py`](scripts/scan_grml_mods.py).
 
@@ -14,12 +14,12 @@ Community and first-party **Workers & Resources: Soviet Republic** mods that pro
 
 | Mod | Author | Support | Requires GRML | Updated | Subscriptions |
 | :--- | :--- | :---: | :---: | :---: | ---: |
-| [WRSR Tweaks: Multi-Bay Station Entry (No Queues)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 639 |
+| [WRSR Tweaks: Multi-Bay Station Entry (No Queues)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846054095) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 638 |
 | [WRSR Tweaks: Adaptive Sim Speed (Smooth Fast-Forward)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846322975) | ZydraHydra | GRML Native | Yes | 2026-12-03 | 390 |
 | [Sun's Time Tweaks — Work, Wait & Ride (WRSR 1.2.0.9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848369206) | Leesun | Compatible | Mentioned | 2026-12-10 | 305 |
-| [WRSR Tweaks: Construction Office Vehicle Sizing](https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 286 |
+| [WRSR Tweaks: Construction Office Vehicle Sizing](https://steamcommunity.com/sharedfiles/filedetails/?id=3846041311) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 285 |
 | [WRSR Tweaks: Customs Loading Speed (0.25x–100x)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845944617) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 241 |
-| [WRSR Tweaks: Tech Services Dispatch Thresholds](https://steamcommunity.com/sharedfiles/filedetails/?id=3846052185) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 205 |
+| [WRSR Tweaks: Tech Services Dispatch Thresholds](https://steamcommunity.com/sharedfiles/filedetails/?id=3846052185) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 203 |
 | [WRSR Tweaks: Customs Price Limits (Buy & Sell)](https://steamcommunity.com/sharedfiles/filedetails/?id=3845533384) | ZydraHydra | GRML Native | Yes | 2026-12-02 | 181 |
 | [WRSR Tweaks: LPG-Mechanisierung (Zero Field Workers)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849854694) | ZydraHydra | GRML Native | Mentioned | 2026-12-02 | 164 |
 | [WRSR Tweaks: Westpaket (Family Remittances & Intershop)](https://steamcommunity.com/sharedfiles/filedetails/?id=3849443768) | ZydraHydra | Compatible | Yes | 2026-12-02 | 94 |
